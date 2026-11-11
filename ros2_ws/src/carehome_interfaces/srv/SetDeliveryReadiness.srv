@@ -1,0 +1,9 @@
+carehome_interfaces/MissionReadiness readiness
+---
+bool accepted
+bool quiescent
+string reason
+string run_id
+string ownership_id
+string map_session_id
+float64 timestamp

@@ -55,7 +55,10 @@ python3 -m task_manager.demo
 ```
 
 Verified with Python 3.9.6. The deterministic demo reports mock arrivals at
-Room 2, Room 1, then Room 3. ROS/Webots integration is not implemented or verified.
+Room 2, Room 1, then Room 3. ROS adapter and mock action-server source is available;
+its build and runtime remain unverified here because ROS 2 is unavailable. Shared Jazzy build and smoke
+test instructions are in [the interface guide](docs/interfaces.md#configuration-and-shared-jazzy-checks).
+Webots integration is not implemented.
 
 ## Evaluation
 

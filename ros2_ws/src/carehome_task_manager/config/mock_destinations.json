@@ -1,0 +1,11 @@
+{
+  "test_fixture": true,
+  "provenance": "Arbitrary mock coordinates and costs for action transport tests only; not care-home or SLAM poses",
+  "map_session_id": "mock-map",
+  "frame_id": "map",
+  "destinations": {
+    "room_1": {"x": 1.0, "y": 0.0, "yaw": 0.0, "path_cost": 2.0},
+    "room_2": {"x": 2.0, "y": 0.0, "yaw": 0.0, "path_cost": 10.0},
+    "room_3": {"x": 3.0, "y": 0.0, "yaw": 0.0, "path_cost": 5.0}
+  }
+}
