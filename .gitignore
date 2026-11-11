@@ -1,0 +1,44 @@
+# ROS/colcon outputs at any workspace depth
+build/
+install/
+log/
+
+# Python-generated files and local environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+*.egg-info/
+.venv/
+.venv-*/
+venv/
+env/
+.env
+
+# Credentials and machine-local environment files; retain safe templates
+.env.*
+.envrc
+!.env.example
+!.env.sample
+*.local.env
+.aws/
+credentials/
+secrets/
+*.pem
+*.key
+
+# OS clutter
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# Generated run products: keep fixtures, configs and scripts elsewhere tracked
+/experiments/outputs/
+/experiments/results/
+/experiments/rosbags/
+/simulation/outputs/
