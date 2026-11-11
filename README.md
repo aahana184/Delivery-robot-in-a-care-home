@@ -19,11 +19,11 @@ The intended system uses autonomous exploration to choose where to go,
 while SLAM Toolbox builds a map and estimates pose from sensor
 observations. Nav2 handles navigation to the selected destination.
 
-The proposed task manager chooses deliveries using urgency and path
-cost. When a route remains blocked, it would postpone the request,
+The Python task manager chooses deliveries using urgency and path
+cost. The proposed adaptive policy would postpone a persistently blocked request,
 serve another room and reconsider the blocked destination later.
 Postponed requests keep their original priority, with retry limits
-to bound repeated attempts. These behaviours are not implemented yet.
+to bound repeated attempts. This adaptive extension is not implemented yet.
 
 For example, if Room 2 has the most urgent request but cannot be
 reached, the robot can deliver to Room 1 first. It then reassesses
@@ -43,6 +43,19 @@ compartment control and real clinical deployment are outside the scope.
 Webots is our confirmed simulator. Abdulmajeed is already designing the
 care-home environment in it. Only the Webots version and robot model
 remain unconfirmed.
+
+## Run locally
+
+The scheduler, explicit states, injected clock and navigation/path-cost mocks
+use only the Python standard library. From the repository root:
+
+```sh
+python3 -m unittest discover -v
+python3 -m task_manager.demo
+```
+
+Verified with Python 3.9.6. The deterministic demo reports mock arrivals at
+Room 2, Room 1, then Room 3. ROS/Webots integration is not implemented or verified.
 
 ## Evaluation
 

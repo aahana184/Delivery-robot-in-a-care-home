@@ -1,8 +1,35 @@
 # Integration contracts
 
-These are proposed contracts. The task-manager core and ROS adapters are not
-implemented. Keep the Python core independent of ROS imports; adapters translate
-its data and asynchronous notifications to ROS 2 Jazzy.
+The [Python core](../task_manager/core.py) implements request validation, scheduling,
+states, navigation callbacks and structured events without ROS imports. ROS,
+mission-controller, destination-resolution and blockage integrations below remain
+proposed; there is no functioning ROS adapter.
+
+## Python API
+
+Construct `TaskManager(navigation, path_costs, clock=clock, run_id=run_id)`.
+`add(DeliveryRequest(...))` returns true on admission, false for exact duplicates,
+and raises on invalid/conflicting input. Invalid model fields raise `ValueError`
+at construction; an adapter must log those admission errors. `pending` is an
+admission-order tuple; `state_of(request_id)` and `active` expose current state.
+`dispatch()` selects/submits one request or returns `None`; it does not dispatch
+automatically after callbacks. Unavailable costs are reassessed on explicit calls.
+
+`set_readiness(True, ownership_id)` applies a delivery grant; `set_readiness(False)`
+pauses and requests cancellation. `cancel(request_id)` cancels pending work or
+requests cancellation of the active goal. Navigation notifications use
+`on_goal_response(attempt_id, accepted)`, `on_feedback(attempt_id, feedback)`,
+`on_cancel_response(attempt_id, accepted)`, `on_result(attempt_id, outcome, reason)`
+and `on_transport_error(attempt_id, operation, reason)`. Operations are `submit`,
+`cancel`, `result`; terminal outcomes are `SUCCEEDED`, `FAILED`, `CANCELLED`, while
+rejection is a negative goal response. Notifications return false if stale or
+inapplicable. `events` holds JSON-compatible dictionaries in emission order.
+
+Serialize all calls in the future adapter (for example, one mutually exclusive
+callback group). The core has no timers, thread synchronization or background
+workers. `PathCostProvider.get_cost(destination_id)` must read a fast cached
+snapshot; provider exceptions leave requests pending and propagate to the caller.
+The adapter must prevent unresolved destinations from becoming eligible.
 
 ## Module boundaries
 
@@ -99,8 +126,10 @@ at configurable action name `navigate_to_pose`. The goal contains
 pose with ROS time. Map request/attempt/ownership IDs to the ROS goal UUID locally;
 these are not additional Nav2 fields.
 
-Proposed operations: asynchronous `submit(request_id, attempt_id, ownership_id,
-resolved_goal)` and `cancel(attempt_id)`. Notifications identify run and attempt,
+The [navigation port](../task_manager/ports.py) exposes `submit(attempt)` and
+`cancel(attempt_id)`. `NavigationAttempt` carries `run_id`, `request_id`,
+`attempt_id`, `ownership_id`, `destination_id`; the future adapter resolves the
+logical destination to a map pose before submission. Notifications identify run and attempt,
 timestamp, acceptance/rejection, feedback or terminal result. Feedback includes
 estimated pose, distance remaining in metres, navigation/estimated remaining time
 in seconds and recovery count. Feedback cannot establish delivery.
@@ -118,6 +147,14 @@ slot. Ignore stale notifications from other attempts, grants or runs. Resolve
 success/cancellation races using the actual terminal outcome. Lost results or
 transport timeouts retain the reservation until reconciliation/cancellation and
 raise an alert. Use futures/timers, never sleeps inside ROS callbacks.
+
+Cancellation acknowledgements retain the slot, including negative responses;
+rejection raises a staff-alert event. Repeated transport alerts are deduplicated
+per attempt/operation. An observed backwards or invalid clock permanently
+invalidates this manager: operational calls raise even if time catches up. The
+reservation remains visible; an adapter must stop/reconcile the old goal
+externally before starting a fresh manager, run ID and ownership grant.
+Raw ROS result/status preservation is adapter work, outside the normalized core.
 
 ## Delivery states and decisions
 
@@ -145,6 +182,18 @@ Proposed policy decisions: `CONTINUE`, `WAIT`, `POSTPONE`, `REORDER`, `RETRY`,
 Retry budgets and timer rules are policy configuration; Nav2 internal recovery
 steps do not automatically count as separate task-manager attempts.
 
+The proposed adaptive policy allows Nav2 recovery and an initial 20-second wait,
+then temporarily postpones persistent blockages. Reassess after completed
+deliveries and a configurable cooldown; a newly reachable urgent request can be
+next. Record wait/cooldown values and all policy configuration per run.
+The starting budget is three submissions per request (one initial plus two
+additional attempts), including rejected, cancelled and transport-uncertain
+submissions. Unresolved destinations/cost checks and internal Nav2 recovery do
+not consume submissions. Exhaustion produces failure and a staff-alert event.
+When all destinations are blocked, use bounded timer-based waiting and rechecking.
+This policy is documented only; the core currently makes one submission per
+request and treats confirmed failure/rejection/cancellation as terminal.
+
 ## Blockage and logger events
 
 Blockage fields: `run_id`, `observation_id`, `timestamp`, `source`, `status`
@@ -160,7 +209,7 @@ timestamps alone do not impose total ordering across nodes.
 
 Event types: request accepted/duplicate/rejected, state changed, decision, goal
 submitted/accepted/rejected, navigation feedback/result, cancellation
-requested/confirmed, ownership changed, blockage observed, staff alert,
+requested/response/confirmed, ownership changed, blockage observed, staff alert,
 run started/finished. State details include old/new states and reason; decision
 details include policy/configuration and supporting costs/observations. Staff
 alerts include reason, relevant IDs, severity and suggested staff action; repeated
