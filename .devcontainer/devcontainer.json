@@ -1,0 +1,24 @@
+{
+  "name": "Care-home ROS 2 Jazzy",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/Robot-carehome,type=bind,consistency=cached",
+  "workspaceFolder": "/workspaces/Robot-carehome",
+  "remoteUser": "ros",
+  "init": true,
+  "containerEnv": {
+    "ROS_DOMAIN_ID": "74",
+    "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "bash"
+      }
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "shutdownAction": "stopContainer"
+}

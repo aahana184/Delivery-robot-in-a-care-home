@@ -1,1 +1,1 @@
-ROS 2 Jazzy packages and adapters will live here, following the [integration contracts](../../docs/interfaces.md).
+ROS 2 Jazzy delivery interfaces and node packages live here; see the [contracts and shared-environment checks](../../docs/interfaces.md).

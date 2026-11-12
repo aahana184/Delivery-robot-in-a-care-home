@@ -19,11 +19,11 @@ The intended system uses autonomous exploration to choose where to go,
 while SLAM Toolbox builds a map and estimates pose from sensor
 observations. Nav2 handles navigation to the selected destination.
 
-The proposed task manager chooses deliveries using urgency and path
-cost. When a route remains blocked, it would postpone the request,
+The Python task manager chooses deliveries using urgency and path
+cost. The proposed adaptive policy would postpone a persistently blocked request,
 serve another room and reconsider the blocked destination later.
 Postponed requests keep their original priority, with retry limits
-to bound repeated attempts. These behaviours are not implemented yet.
+to bound repeated attempts. This adaptive extension is not implemented yet.
 
 For example, if Room 2 has the most urgent request but cannot be
 reached, the robot can deliver to Room 1 first. It then reassesses
@@ -43,6 +43,45 @@ compartment control and real clinical deployment are outside the scope.
 Webots is our confirmed simulator. Abdulmajeed is already designing the
 care-home environment in it. Only the Webots version and robot model
 remain unconfirmed.
+
+## Run locally
+
+The scheduler, explicit states, injected clock and navigation/path-cost mocks
+use only the Python standard library. From the repository root:
+
+```sh
+python3 -m unittest discover -v
+python3 -m task_manager.demo
+```
+
+The deterministic demo reports mock arrivals at Room 2, Room 1, then Room 3.
+The core has been tested with Python 3.9.6 and 3.12.3.
+
+## ROS 2 Dev Container
+
+With Docker Desktop running and Microsoft's Dev Containers extension installed,
+open this repository in VS Code and select **Dev Containers: Reopen in Container**
+from the Command Palette (Cmd+Shift+P on Mac). First creation installs the package
+dependencies and builds both ROS packages. The whole repository stays mounted;
+changes remain in your checkout. Rebuild the container after changing package
+manifests or its Dockerfile.
+
+From a terminal inside the container, at the repository root:
+
+```sh
+bash .devcontainer/setup.sh
+bash .devcontainer/verify.sh
+```
+
+The setup command rebuilds the packages after source changes. Verification runs
+Python tests, colcon tests and a real ROS mock smoke test, then stops its mock
+processes. Logs are under the ignored `ros2_ws/log/` directory. Build, launch and
+matching navigation-success/`DELIVERED` status were verified on Apple Silicon
+using Ubuntu 24.04 arm64, ROS 2 Jazzy and Python 3.12.3. No colcon package tests are
+registered yet; the Python suite and ROS smoke test provide the current checks.
+
+See [the interface guide](docs/interfaces.md#configuration-and-shared-jazzy-checks)
+for manual commands. Webots GUI and the real Nav2 stack are outside this setup.
 
 ## Evaluation
 
