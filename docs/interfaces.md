@@ -2,10 +2,11 @@
 
 The [Python core](../task_manager/core.py) remains independent of ROS. Source for
 explicit ROS interfaces, a delivery-only Jazzy node and a mock Nav2 action server
-is in [ros2_ws/src](../ros2_ws/src/). ROS is unavailable on the development host:
-Python boundary tests pass, but ROS interface generation, package builds, launch,
-DDS transport and the ROS smoke test have not been run. Fatima's mission
-controller, exploration, SLAM and adaptive policy remain outside this adapter.
+is in [ros2_ws/src](../ros2_ws/src/). Interface generation, package builds, launch
+and the matching navigation-success/delivery-status path have been verified in
+our Ubuntu 24.04 arm64 Jazzy Dev Container on Apple Silicon. Fatima's mission
+controller, exploration, SLAM and adaptive policy remain outside this adapter;
+Webots and real Nav2 integration are not verified.
 
 ## Python API
 
@@ -267,16 +268,25 @@ truth. Real path costs are currently unknown; only test fixtures accept static
 are arbitrary transport-test fixtures. `mock_delivery.launch.py` opts into them
 and starts the mock action server; it does not start Webots, SLAM or Nav2 servers.
 
-Verified locally from the repository root (Python 3.9.6, no ROS required):
+Verified from the repository root with Python 3.9.6 and 3.12.3 (no ROS required):
 
 ```sh
 python3 -m unittest discover -v
 python3 -m task_manager.demo
 ```
 
-The following are commands for the shared Ubuntu/Jazzy environment, **not verified
-on this host**. In a Bash terminal from the repository root, with ROS Jazzy,
-rosdep and colcon installed/configured:
+For VS Code, use [the Dev Container configuration](../.devcontainer/devcontainer.json)
+and run `bash .devcontainer/setup.sh`, then `bash .devcontainer/verify.sh` at the
+repository root inside the container. The official Jazzy/Noble base is pinned to
+a multi-architecture digest; Docker selects native arm64 on Apple Silicon.
+Dependencies come from the package manifests. `ROS_DOMAIN_ID=74` and local-only
+DDS discovery apply to both launch and smoke processes in this same container;
+there is no host-network or Webots GUI requirement. No colcon tests are registered
+yet: `colcon test-result` reports zero tests; the Python suite and ROS smoke run
+separately. The verification script retains logs and stops its mock process group.
+
+For manual testing in an existing Ubuntu/Jazzy environment, from the repository
+root with rosdep/colcon installed and rosdep configured:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -284,6 +294,8 @@ rosdep install --from-paths ros2_ws/src --ignore-src --rosdistro jazzy -y
 cd ros2_ws
 colcon build --symlink-install --packages-up-to carehome_task_manager
 source install/setup.bash
+colcon test --packages-select carehome_interfaces carehome_task_manager
+colcon test-result --verbose
 export ROS_DOMAIN_ID=74
 ros2 launch carehome_task_manager mock_delivery.launch.py
 ```
@@ -300,4 +312,7 @@ ros2 run carehome_task_manager mock_smoke_test
 The smoke executable requests ownership, publishes an explicit delivery request,
 and requires both a successful raw Nav2 result and matching `DELIVERED` status
 before exiting zero. It has a 20-second wall-time limit and tests mock arrival
-only. It has not been executed on ROS here.
+only. This build/launch/smoke path passed in the arm64 Dev Container. Stop the
+manual launch with Ctrl-C when finished. The mock launch explicitly sets
+`use_sim_time=false` and enables its test-coordinate fixture; real destinations
+remain disabled by default.

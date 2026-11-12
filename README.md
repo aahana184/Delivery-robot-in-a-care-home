@@ -54,11 +54,34 @@ python3 -m unittest discover -v
 python3 -m task_manager.demo
 ```
 
-Verified with Python 3.9.6. The deterministic demo reports mock arrivals at
-Room 2, Room 1, then Room 3. ROS adapter and mock action-server source is available;
-its build and runtime remain unverified here because ROS 2 is unavailable. Shared Jazzy build and smoke
-test instructions are in [the interface guide](docs/interfaces.md#configuration-and-shared-jazzy-checks).
-Webots integration is not implemented.
+The deterministic demo reports mock arrivals at Room 2, Room 1, then Room 3.
+The core has been tested with Python 3.9.6 and 3.12.3.
+
+## ROS 2 Dev Container
+
+With Docker Desktop running and Microsoft's Dev Containers extension installed,
+open this repository in VS Code and select **Dev Containers: Reopen in Container**
+from the Command Palette (Cmd+Shift+P on Mac). First creation installs the package
+dependencies and builds both ROS packages. The whole repository stays mounted;
+changes remain in your checkout. Rebuild the container after changing package
+manifests or its Dockerfile.
+
+From a terminal inside the container, at the repository root:
+
+```sh
+bash .devcontainer/setup.sh
+bash .devcontainer/verify.sh
+```
+
+The setup command rebuilds the packages after source changes. Verification runs
+Python tests, colcon tests and a real ROS mock smoke test, then stops its mock
+processes. Logs are under the ignored `ros2_ws/log/` directory. Build, launch and
+matching navigation-success/`DELIVERED` status were verified on Apple Silicon
+using Ubuntu 24.04 arm64, ROS 2 Jazzy and Python 3.12.3. No colcon package tests are
+registered yet; the Python suite and ROS smoke test provide the current checks.
+
+See [the interface guide](docs/interfaces.md#configuration-and-shared-jazzy-checks)
+for manual commands. Webots GUI and the real Nav2 stack are outside this setup.
 
 ## Evaluation
 

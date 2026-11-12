@@ -64,7 +64,9 @@ class Nav2Bridge:
             self.manager.on_goal_response(attempt.attempt_id, False)
             return
         self._handles[attempt.attempt_id] = handle
-        self.audit("nav2_goal_accepted", attempt, {"goal_uuid": list(handle.goal_id.uuid)})
+        self.audit("nav2_goal_accepted", attempt, {
+            "goal_uuid": [int(value) for value in handle.goal_id.uuid],
+        })
         if self._stopping:
             # Clock faults may prevent the core accepting further callbacks.
             # Cancel the physical goal while retaining the core reservation.

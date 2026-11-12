@@ -1,6 +1,7 @@
 """Test adapter logic with standard-library futures, without claiming ROS runtime coverage."""
 
 from concurrent.futures import Future
+import json
 from pathlib import Path
 from types import SimpleNamespace
 import sys
@@ -131,6 +132,30 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(self.manager.state_of("r"), RequestState.DELIVERED)
         self.assertEqual(self.audit[-1][1], attempt)
         self.assertEqual(self.audit[-1][2]["status"], 4)
+
+    def test_native_uuid_bytes_are_normalized_before_json_publication(self):
+        class NativeByte:
+            # Like generated ROS NumPy uint8 fields: int-convertible, not JSON-native.
+            def __init__(self, value):
+                self.value = value
+
+            def __int__(self):
+                return self.value
+
+        published = []
+
+        def publish(event_type, attempt, details):
+            published.append(json.loads(json.dumps(details, allow_nan=False)))
+
+        self.bridge.audit = publish
+        self.submit()
+        handle = FakeHandle()
+        handle.goal_id.uuid = [NativeByte(value) for value in range(16)]
+        self.client.sent[-1][1].set_result(handle)
+        self.assertEqual(self.manager.state_of("r"), RequestState.ACTIVE)
+        self.assertEqual(published[0]["goal_uuid"], list(range(16)))
+        self.result(handle)
+        self.assertEqual(self.manager.state_of("r"), RequestState.DELIVERED)
 
     def test_rejected_action_does_not_deliver(self):
         self.submit()
