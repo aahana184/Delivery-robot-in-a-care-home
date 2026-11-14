@@ -5,8 +5,9 @@ explicit ROS interfaces, a delivery-only Jazzy node and a mock Nav2 action serve
 is in [ros2_ws/src](../ros2_ws/src/). Interface generation, package builds, launch
 and the matching navigation-success/delivery-status path have been verified in
 our Ubuntu 24.04 arm64 Jazzy Dev Container on Apple Silicon. Fatima's mission
-controller, exploration, SLAM and adaptive policy remain outside this adapter;
-Webots and real Nav2 integration are not verified.
+controller, exploration, SLAM and adaptive policy remain outside this adapter.
+Real Nav2 integration remains unverified; the separate
+[Gazebo setup](../simulation/README.md) provides motion, sensors and simulation time.
 
 ## Python API
 
@@ -35,7 +36,7 @@ cached/configured snapshot. Unresolved destinations are unavailable.
 
 ## ROS interfaces and ownership
 
-Two packages: `carehome_interfaces` generates messages/services;
+Delivery packages: `carehome_interfaces` generates messages/services;
 `carehome_task_manager` installs the adapter and the existing root Python package
 without copying or modifying the core. Build from the whole repository checkout.
 
@@ -80,7 +81,8 @@ run/source/sequence. Repeated requests remain idempotent.
 | Nur: task manager | Requests, readiness, destination poses, path costs, navigation outcomes, blockage observations, injected clock | Delivery selection, one navigation attempt at a time, state/decision/staff-alert events |
 | Fatima: exploration | Robot-built map, estimated pose, exploration ownership | Exploration goals, coverage/readiness information |
 | Fatima: SLAM and mission controller | Sensors, odometry, TF, navigation status, room labels | SLAM map and estimated pose, exploration/delivery phases, exclusive navigation grants, destination associations |
-| Abdulmajeed: simulation and safety | World/robot configuration, navigation commands, sensor hazards | Webots sensors, odometry, TF, simulation clock, enforced stopping and safety status |
+| Nur: simulation | World/robot configuration, ROS velocity commands | Gazebo sensors, odometry, TF and simulation clock |
+| Abdulmajeed: safety | Sensor hazards and motion commands | Enforced stopping and safety status (integration pending) |
 | Aahana: sender and detector | Scenario configuration, sensor/navigation observations, run clock | Delivery requests, blockage/clear observations, repeatable scenarios |
 | Jinda: logger, baseline and runner | Events, requests, seeds, policy/navigation configuration, run limits | Recorded runs, baseline behaviour and metrics defined in [experiments](../experiments/README.md) |
 
@@ -88,6 +90,25 @@ Exploration chooses goals; SLAM Toolbox builds the map and estimates pose; Nav2
 plans and executes routes. Fatima's mission controller coordinates phases. Nur's
 scheduler selects deliveries and handles outcomes. Navigation and safety own
 collision avoidance and physical stopping; scheduling must not bypass them.
+
+## Simulation boundary
+
+`carehome_simulation` uses the packaged TurtleBot3 Burger in Gazebo Harmonic.
+`/cmd_vel` accepts `geometry_msgs/Twist`; `/scan` publishes `sensor_msgs/LaserScan`
+in `base_scan` with sensor-data QoS; `/odom` publishes `nav_msgs/Odometry` in
+`odom` with child `base_footprint`. Gazebo supplies `odom -> base_footprint`;
+robot_state_publisher supplies the remaining robot transforms, including
+`base_footprint -> base_link -> base_scan`, from `/joint_states` and the URDF.
+`/clock` drives all simulation nodes with `use_sim_time=true`. There is no
+`map -> odom` transform or localisation node in this increment.
+
+`/simulation/ground_truth` (`tf2_msgs/TFMessage`, child `carehome_robot`) is a
+world-pose diagnostic used only by the simulation smoke check. It is never
+published into `/tf` or `/odom` and must not feed localisation, room labels or
+controller decisions. The delivery mock uses its own wall clock and action
+fixtures; it does not control this simulated robot. SLAM, mission handover and
+real Nav2 remain teammate integration work. Commands are in
+[simulation setup](../simulation/README.md).
 
 ## Requests, identifiers and time
 
@@ -130,7 +151,7 @@ quaternions. There are no known room poses at startup and no pre-built-map/AMCL
 startup workflow.
 
 Proposed room association: an operator labels entrances observed in the SLAM map.
-Fatima and Abdulmajeed must agree the procedure. Automatic room recognition is
+Fatima and Nur must agree the procedure. Automatic room recognition is
 not assumed. Map resets invalidate labels; major map corrections require
 revalidation. Simulator ground truth must not supply localisation or silent room
 coordinates; any evaluation-only ground truth stays outside controller inputs.
@@ -266,7 +287,7 @@ truth. Real path costs are currently unknown; only test fixtures accept static
 
 [Mock coordinates](../ros2_ws/src/carehome_task_manager/config/mock_destinations.json)
 are arbitrary transport-test fixtures. `mock_delivery.launch.py` opts into them
-and starts the mock action server; it does not start Webots, SLAM or Nav2 servers.
+and starts the mock action server; it does not start Gazebo, SLAM or Nav2 servers.
 
 Verified from the repository root with Python 3.9.6 and 3.12.3 (no ROS required):
 
@@ -281,7 +302,7 @@ repository root inside the container. The official Jazzy/Noble base is pinned to
 a multi-architecture digest; Docker selects native arm64 on Apple Silicon.
 Dependencies come from the package manifests. `ROS_DOMAIN_ID=74` and local-only
 DDS discovery apply to both launch and smoke processes in this same container;
-there is no host-network or Webots GUI requirement. No colcon tests are registered
+there is no host-network or simulator GUI requirement. No colcon tests are registered
 yet: `colcon test-result` reports zero tests; the Python suite and ROS smoke run
 separately. The verification script retains logs and stops its mock process group.
 

@@ -63,7 +63,7 @@ run start; log delivery-ready time separately. Never mix clock domains.
 
 Run manifests record run/controller IDs, complete policy/Nav2 configuration,
 seed/request schedule, world/robot versions, Git revision and dirty state,
-ROS/Nav2/SLAM/Webots versions, clock semantics, start/ready/stop timestamps, stop
+ROS/Nav2/SLAM/Gazebo versions, clock semantics, start/ready/stop timestamps, stop
 reason, run limit and recovery/attempt settings. Retain request state transitions,
 attempt IDs, navigation outcomes, blockage evidence and staff alerts.
 

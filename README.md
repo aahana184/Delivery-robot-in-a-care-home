@@ -35,14 +35,14 @@ compartment control and real clinical deployment are outside the scope.
 ## Tools
 
 - ROS 2 Jazzy
-- Webots
+- Gazebo Harmonic
 - Nav2
 - SLAM Toolbox
 - Python
 
-Webots is our confirmed simulator. Abdulmajeed is already designing the
-care-home environment in it. Only the Webots version and robot model
-remain unconfirmed.
+Gazebo Harmonic is our confirmed simulator for ROS 2 Jazzy. Nur owns the
+care-home world, robot and simulation setup. The initial simulation uses
+a TurtleBot3 Burger in a simple room; the full care-home interior is not built.
 
 ## Run locally
 
@@ -62,7 +62,7 @@ The core has been tested with Python 3.9.6 and 3.12.3.
 With Docker Desktop running and Microsoft's Dev Containers extension installed,
 open this repository in VS Code and select **Dev Containers: Reopen in Container**
 from the Command Palette (Cmd+Shift+P on Mac). First creation installs the package
-dependencies and builds both ROS packages. The whole repository stays mounted;
+dependencies and builds the ROS packages. The whole repository stays mounted;
 changes remain in your checkout. Rebuild the container after changing package
 manifests or its Dockerfile.
 
@@ -81,7 +81,9 @@ using Ubuntu 24.04 arm64, ROS 2 Jazzy and Python 3.12.3. No colcon package tests
 registered yet; the Python suite and ROS smoke test provide the current checks.
 
 See [the interface guide](docs/interfaces.md#configuration-and-shared-jazzy-checks)
-for manual commands. Webots GUI and the real Nav2 stack are outside this setup.
+for manual delivery commands. For Gazebo launch, browser GUI and sensor/motion
+checks, see [simulation setup](simulation/README.md). Real Nav2 integration
+remains separate.
 
 ## Evaluation
 
@@ -99,9 +101,9 @@ Module contracts are in [docs/interfaces.md](docs/interfaces.md).
 
 | Member | Main responsibility |
 | --- | --- |
-| Nur | Task manager, decision policy and unit tests |
+| Nur | Task manager, decision policy, unit tests and simulation setup |
 | Fatima | Exploration, SLAM and mission controller |
-| Abdulmajeed | Simulation, robot model, development environment and safety stop |
+| Abdulmajeed | Development support and safety stop |
 | Aahana | Request sender, blockage detection and test scenarios |
 | Jinda | Logging, baseline controller and experiments |
 

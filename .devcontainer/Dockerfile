@@ -10,11 +10,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY ros2_ws/src/carehome_interfaces/package.xml /tmp/rosdeps/carehome_interfaces/package.xml
 COPY ros2_ws/src/carehome_task_manager/package.xml /tmp/rosdeps/carehome_task_manager/package.xml
+COPY ros2_ws/src/carehome_simulation/package.xml /tmp/rosdeps/carehome_simulation/package.xml
 RUN if [ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]; then rosdep init; fi \
     && rosdep update --rosdistro jazzy \
     && apt-get update \
     && rosdep install --from-paths /tmp/rosdeps --ignore-src --rosdistro jazzy -y \
     && rm -rf /var/lib/apt/lists/* /tmp/rosdeps
+
+# Software-rendered browser desktop; no host X server or GPU passthrough required.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    xvfb fluxbox x11vnc novnc python3-websockify python3-pil \
+    libgl1-mesa-dri libegl1 libglx-mesa0 mesa-utils x11-utils curl \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home --uid 1001 --shell /bin/bash ros \
     && echo 'ros ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/ros \
