@@ -2,13 +2,15 @@
 
 import time
 
-from task_manager import NavigationOutcome
+from task_manager import NavigationOutcome, FailureReason
 
 
 class Nav2Bridge:
     def __init__(self, client, make_goal, *, audit=lambda *args: None,
                  changed=lambda: None, fault=lambda message: None,
-                 steady_clock=time.monotonic, response_timeout=30.0, result_timeout=120.0):
+                 steady_clock=time.monotonic, response_timeout=30.0, result_timeout=120.0,
+                 classify_failure=lambda status, code, message: FailureReason.UNKNOWN):
+        self.classify_failure = classify_failure
         self.client = client
         self.make_goal = make_goal
         self.audit = audit
@@ -97,7 +99,9 @@ class Nav2Bridge:
         else:
             self._error(attempt, "result", "unrecognized/nonterminal action result")
             return
-        self.manager.on_result(attempt.attempt_id, outcome, message)
+        failure = (self.classify_failure(response.status, code, message)
+                   if outcome == NavigationOutcome.FAILED else FailureReason.UNKNOWN)
+        self.manager.on_result(attempt.attempt_id, outcome, message, failure=failure)
         self._handles.pop(attempt.attempt_id, None)
 
     def _feedback(self, attempt, message):

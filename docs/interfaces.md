@@ -5,34 +5,40 @@ explicit ROS interfaces, a delivery-only Jazzy node and a mock Nav2 action serve
 is in [ros2_ws/src](../ros2_ws/src/). Interface generation, package builds, launch
 and the matching navigation-success/delivery-status path have been verified in
 our Ubuntu 24.04 arm64 Jazzy Dev Container on Apple Silicon. Fatima's mission
-controller, exploration, SLAM and adaptive policy remain outside this adapter.
+controller, exploration and SLAM remain outside this adapter. Adaptive policy
+is verified with deterministic and ROS navigation mocks only.
 Real Nav2 integration remains unverified; the separate
 [Gazebo setup](../simulation/README.md) provides motion, sensors and simulation time.
 
 ## Python API
 
-Construct `TaskManager(navigation, path_costs, clock=clock, run_id=run_id)`.
+Construct `TaskManager(navigation, path_costs, clock=clock, run_id=run_id,
+policy=PolicyConfig())` for adaptive mode. Omitting `policy`, or selecting
+`PolicyConfig(mode="baseline")`, retains the original non-adaptive behaviour.
 `add(DeliveryRequest(...))` returns true on admission, false for exact duplicates,
 and raises on invalid/conflicting input. Invalid model fields raise `ValueError`
 at construction; an adapter must log those admission errors. `pending` is an
 admission-order tuple; `state_of(request_id)` and `active` expose current state.
-`dispatch()` selects/submits one request or returns `None`; it does not dispatch
-automatically after callbacks. Unavailable costs are reassessed on explicit calls.
+`dispatch()` maintains timers and selects/submits one request or returns `None`;
+callbacks never dispatch automatically. `tick()` maintains timers without querying
+paths or submitting. `attempts_of(request_id)` counts distinct submissions.
+`pending` excludes `POSTPONED`; use state events to track deferred work.
 
 `set_readiness(True, ownership_id)` applies a delivery grant; `set_readiness(False)`
 pauses and requests cancellation. `cancel(request_id)` cancels pending work or
 requests cancellation of the active goal. Navigation notifications use
 `on_goal_response(attempt_id, accepted)`, `on_feedback(attempt_id, feedback)`,
 `on_cancel_response(attempt_id, accepted)`, `on_result(attempt_id, outcome, reason)`
-and `on_transport_error(attempt_id, operation, reason)`. Operations are `submit`,
-`cancel`, `result`; terminal outcomes are `SUCCEEDED`, `FAILED`, `CANCELLED`, while
+and `on_transport_error(attempt_id, operation, reason)`. Results accept optional
+`failure=FailureReason.UNKNOWN`; detector input is `on_blockage(BlockageObservation(...))`.
+Operations are `submit`, `cancel`, `result`; terminal outcomes are `SUCCEEDED`, `FAILED`, `CANCELLED`, while
 rejection is a negative goal response. Notifications return false if stale or
 inapplicable. `events` holds JSON-compatible dictionaries in emission order.
 
 The ROS node uses a single-threaded executor to serialize core calls. A 0.1-second
 steady-clock timer checks discovery/timeouts and dispatches eligible pending work;
-it is not an adaptive waiting/retry policy. `PathCostProvider.get_cost()` reads a
-cached/configured snapshot. Unresolved destinations are unavailable.
+policy timers use the injected run clock, including when readiness/server
+availability is lost. `PathCostProvider.get_cost()` reads a cached/configured snapshot. Unresolved destinations are unavailable.
 
 ## ROS interfaces and ownership
 
@@ -46,6 +52,7 @@ without copying or modifying the core. Build from the whole repository checkout.
 | `delivery/status` | [DeliveryStatus](../ros2_ws/src/carehome_interfaces/msg/DeliveryStatus.msg) | Run/time, request/destination/priority, state, attempt ID, reason; reliable/transient-local, depth 100 |
 | `delivery/events` | [DecisionEvent](../ros2_ws/src/carehome_interfaces/msg/DecisionEvent.msg) | Structured event envelope below; details as JSON; reliable/transient-local, depth 100 |
 | `delivery/set_readiness` | [SetDeliveryReadiness](../ros2_ws/src/carehome_interfaces/srv/SetDeliveryReadiness.srv) | MissionReadiness input; accepted/quiescent/reason plus current run/grant/map/time in response |
+| `delivery/blockage` | [BlockageObservation](../ros2_ws/src/carehome_interfaces/msg/BlockageObservation.msg) | Detector evidence below; reliable/volatile, depth 100 |
 | `delivery/ownership` | [NavigationOwnership](../ros2_ws/src/carehome_interfaces/msg/NavigationOwnership.msg) | Run/time/clock origin, grant/map IDs, ready, quiescent, reason; reliable/transient-local, depth 1 |
 | `navigate_to_pose` | Standard Nav2 `NavigateToPose` | Configurable action name; mock launch uses `mock/navigate_to_pose` |
 
@@ -216,11 +223,14 @@ The adapter publishes raw ROS result/status fields separately from normalized co
 | `DISPATCHING` -> `ACTIVE` | Goal accepted |
 | `DISPATCHING` -> `REJECTED` | Definitive rejection; release slot |
 | `ACTIVE` -> `DELIVERED` | Matching terminal navigation success; release slot |
-| `ACTIVE` -> `FAILED` / `CANCELLED` | Matching terminal abort/cancellation; release slot |
+| `ACTIVE` -> `FAILED` / `CANCELLED` / `POSTPONED` | Matching terminal result; adaptive retry classification below; release slot |
 | `DISPATCHING` / `ACTIVE` -> `CANCELLING` | Cancellation requested; retain slot |
-| `CANCELLING` -> `CANCELLED` / `FAILED` / `DELIVERED` | Actual terminal result, including races; release slot |
+| `CANCELLING` -> `CANCELLED` / `FAILED` / `DELIVERED` / `POSTPONED` | Actual terminal result and cancellation purpose determine outcome; release slot |
 | `CANCELLING` -> `REJECTED` | Definitive rejection while cancellation pending; release slot |
-| `PENDING` -> `CANCELLED` | Cancelled before submission |
+| `PENDING` -> `POSTPONED` | Confirmed unavailable path; scheduled reassessment |
+| `POSTPONED` -> `PENDING` | Cooldown elapsed and reassessed cost is known/unknown |
+| `PENDING` / `POSTPONED` -> `FAILED` | Admission-based overall timeout |
+| `PENDING` / `POSTPONED` -> `CANCELLED` | Explicitly cancelled before submission |
 
 Terminal requests cannot be silently resurrected. Admission rejection creates an
 event, not a delivery state. Transport errors remain nonterminal until reconciled.
@@ -228,30 +238,69 @@ Under the simulated-delivery convention, successful arrival counts as delivery;
 physical handoff and clinical verification are outside scope. Stale or terminally
 rejected, failed or cancelled attempts never count as delivered.
 
-Proposed policy decisions: `CONTINUE`, `WAIT`, `POSTPONE`, `REORDER`, `RETRY`,
-`ALERT_STAFF`. `POSTPONED` returns to `PENDING` when eligible, retaining priority.
-Retry budgets and timer rules are policy configuration; Nav2 internal recovery
-steps do not automatically count as separate task-manager attempts.
+## Adaptive policy and baseline boundary
 
-The proposed adaptive policy allows Nav2 recovery and an initial 20-second wait,
-then temporarily postpones persistent blockages. Reassess after completed
-deliveries and a configurable cooldown; a newly reachable urgent request can be
-next. Record wait/cooldown values and all policy configuration per run.
-The starting budget is three submissions per request (one initial plus two
-additional attempts), including rejected, cancelled and transport-uncertain
-submissions. Unresolved destinations/cost checks and internal Nav2 recovery do
-not consume submissions. Exhaustion produces failure and a staff-alert event.
-When all destinations are blocked, use bounded timer-based waiting and rechecking.
-This policy is documented only; the core currently makes one submission per
-request and treats confirmed failure/rejection/cancellation as terminal.
+Development defaults: `blockage_threshold_s=20`, `retry_cooldown_s=20`,
+`max_attempts=3`, `request_timeout_s=300`. These are configurable, unvalidated
+settings, recorded in `run_started.details.policy_config`. Both modes share the
+same priority/cost/time/ID ordering and non-preemption. Baseline mode preserves
+the original one-submission/terminal-outcome behaviour and ignores detector input;
+it is a compatibility boundary, not Jinda's completed fixed-order/Nav2-retry
+experimental controller. Matched budgets, navigation recovery and scenario rules
+in [experiments](../experiments/README.md) still need to be applied before comparisons.
+
+Continuous valid `BLOCKED` evidence starts a grace period while the current goal
+may recover. `CLEAR` or `PROGRESS` resets it; `UNKNOWN` or expiry breaks continuity
+without asserting a clear path. Progress is explicit detector evidence; a missing
+cost or raw feedback value is never interpreted as blockage/progress automatically.
+At the threshold, request cancellation once. Acknowledgement is not terminal:
+retain the reservation until the matching result. Confirmed policy cancellation
+postpones the request; only then can another goal be dispatched. Rejected/lost
+cancellation retains the slot and emits deduplicated transport alerts.
+
+Postponement preserves priority and starts the cooldown at terminal confirmation.
+At scheduling points after cooldown, query the cost snapshot: `UNAVAILABLE`
+remains postponed for another cooldown; `KNOWN`/`UNKNOWN` returns to normal
+selection. The timer can poll cheaply, but it does not requery unavailable paths
+or resubmit during cooldown. All-blocked waiting emits one entry event, never
+mission completion. Readiness revocation cancels active work; in adaptive mode a
+confirmed cancellation leaves it postponed for a future valid grant. Revocation
+during policy cancellation retains that intent; explicit `cancel(request_id)`
+suppresses further retries for every non-success result.
+
+Count each distinct `navigation.submit` invocation once, including definitive
+rejection and uncertain submission. Feedback, duplicate callbacks, cancellation,
+Nav2 internal recovery and unresolved-path checks consume no attempts. Retry only
+explicit `FailureReason.BLOCKED`, `NO_PATH` or `NAVIGATION_TIMEOUT` terminal
+failures. `INVALID_GOAL`, `CONFIGURATION`, `UNKNOWN` and action rejection remain
+terminal. `Nav2Bridge.classify_failure(status, code, message)` is an injectable
+boundary; its default is `UNKNOWN`. Installed Jazzy results do not provide a
+portable rich error taxonomy, so this adapter does not guess retryability from
+error text. Live error classification still needs an agreed Nav2 mapping.
+
+After the third unsuccessful retryable attempt, emit `FAILED`, a `failure` event
+and one terminal staff alert. Overall timeout is measured from admission, not
+`created_at`, and also applies before readiness or while no path/server exists.
+If it expires with a reserved attempt, request cancellation and alert once;
+`FAILED` and ownership release wait for terminal resolution. A genuinely lost
+result still needs external reconciliation. Actual matching success wins a
+cancellation race, even after timeout, with `completion.details.late=true` when
+applicable. No terminal request is silently resurrected.
 
 ## Blockage and logger events
 
-Blockage fields: `run_id`, `observation_id`, `timestamp`, `source`, `status`
-(`BLOCKED`, `CLEAR`, `UNKNOWN`), `destination_id`, goal-specific `attempt_id`,
-`reason`, expiry, and map revision when relevant. Expired evidence cannot assert
-a clear route. Detector thresholds require agreement. Navigation failure alone
-cannot identify an obstacle as a person or trolley.
+Aahana's input fields are `run_id`, `attempt_id`, `ownership_id`,
+`destination_id`, `observation_id`, `source`, `timestamp`, `valid_until`, `status`
+(`BLOCKED`, `CLEAR`, `PROGRESS`, `UNKNOWN`). Times are run seconds relative to the
+ownership clock origin. Use one fused detector stream with unique observation
+IDs and strictly increasing timestamps per attempt. Evidence must not predate
+submission or be future-dated; `valid_until` is exclusive and must still be in
+the future on receipt. Refresh overlapping validity intervals to establish
+continuous blockage. Mismatched run/grant/destination/attempt IDs, duplicates,
+expired/out-of-order observations and evidence for inactive attempts are ignored.
+A new attempt needs new evidence. The input is not a physical stop command.
+Detector thresholds remain Aahana's work; navigation failure alone cannot
+identify an obstacle as a person or trolley.
 
 JSON-compatible event envelope: `schema_version` (1), `run_id`, `source`,
 `sequence` (increasing per source/run), `timestamp`, `event_type`, applicable
@@ -261,7 +310,14 @@ timestamps alone do not impose total ordering across nodes.
 Contract event types: request accepted/duplicate/rejected, state changed, decision, goal
 submitted/accepted/rejected, navigation feedback/result, cancellation
 requested/response/confirmed, ownership changed, blockage observed, staff alert,
-run started/finished (blockage/run-finished events need their owning modules).
+run started/finished (run-finished requires its owning module). Adaptive outputs
+also include `blockage_detected`, `blockage_cleared`, `blockage_unknown`,
+`blockage_expired`, `waiting_started`, `request_postponed` (reason, priority,
+`next_eligible_at`), `reassessment` (cost status), `completion` and `failure`.
+`goal_submitted` includes the request-local `attempt_number`; selection events
+include destination, priority, cost status/value and ordering reason. Final
+staff alerts deduplicate per request; transport alerts deduplicate per
+attempt/reason/operation.
 State details include old/new states and reason; decision
 details include policy/configuration and supporting costs/observations. Staff
 alerts include reason, relevant IDs, severity and suggested staff action; repeated
@@ -276,7 +332,9 @@ logger persistence and staff notification transport remain integration work.
 
 `delivery.launch.py` defaults to no configured rooms, no readiness grant and the
 standard `navigate_to_pose` action. Parameters: `destinations_file`,
-`navigation_action`, `use_sim_time`; the executable also accepts `run_id`
+`navigation_action`, `use_sim_time`, `policy_mode` (`baseline` default or `adaptive`),
+`blockage_threshold_s`, `retry_cooldown_s`, `max_attempts`, `request_timeout_s`;
+the executable also accepts `run_id`
 (default: unique per startup), `allow_test_fixtures` (false), `response_timeout_s`
 (30) and `result_timeout_s` (120). Timeouts alert and retain the goal; they never
 start a replacement. Destination files are JSON with `map_session_id`, `frame_id`,
@@ -337,3 +395,28 @@ only. This build/launch/smoke path passed in the arm64 Dev Container. Stop the
 manual launch with Ctrl-C when finished. The mock launch explicitly sets
 `use_sim_time=false` and enables its test-coordinate fixture; real destinations
 remain disabled by default.
+
+For deterministic adaptive scenarios A/B/C (no ROS):
+
+```sh
+python3 -m task_manager.adaptive_demo
+```
+
+Add `--events` for the structured traces. For the adaptive ROS check, inside the
+built/sourced Dev Container from the repository root:
+
+```bash
+bash .devcontainer/verify_adaptive.sh
+```
+
+This starts/stops its own mock launch on isolated domain 82, refusing an occupied
+domain (`CAREHOME_ADAPTIVE_TEST_DOMAIN_ID` overrides it). The dedicated action is
+`mock_adaptive/navigate_to_pose`; never run a mock alongside real Nav2 on one
+action name. `adaptive_mock_delivery.launch.py` deliberately uses 0.4 s grace,
+0.3 s cooldown, 30 s request timeout and explicit mock coordinates. The client
+waits for blocked feedback, sends correlated detector evidence, requires the
+original goal's matching terminal cancellation and `POSTPONED` status before
+replacement dispatch, and verifies Room 1, Room 2, Room 3 successes by attempt ID.
+This tests ROS transport and policy only; no Gazebo motion or real Nav2 path is
+verified. Production `delivery.launch.py policy_mode:=adaptive` uses the development
+defaults and requires Fatima's real readiness/map grant and Aahana's detector input.

@@ -20,10 +20,10 @@ while SLAM Toolbox builds a map and estimates pose from sensor
 observations. Nav2 handles navigation to the selected destination.
 
 The Python task manager chooses deliveries using urgency and path
-cost. The proposed adaptive policy would postpone a persistently blocked request,
-serve another room and reconsider the blocked destination later.
-Postponed requests keep their original priority, with retry limits
-to bound repeated attempts. This adaptive extension is not implemented yet.
+cost. Its optional adaptive policy safely cancels and postpones a persistently
+blocked request, serves another room, then reassesses it after a cooldown.
+Priority is preserved, with retry and request-time limits. This works with
+Python and ROS mocks; real Gazebo/Nav2 integration remains unverified.
 
 For example, if Room 2 has the most urgent request but cannot be
 reached, the robot can deliver to Room 1 first. It then reassesses
@@ -41,8 +41,9 @@ compartment control and real clinical deployment are outside the scope.
 - Python
 
 Gazebo Harmonic is our confirmed simulator for ROS 2 Jazzy. Nur owns the
-care-home world, robot and simulation setup. The initial simulation uses
-a TurtleBot3 Burger in a simple room; the full care-home interior is not built.
+care-home world, robot and simulation setup. A TurtleBot3 Burger runs in a
+simple care-home layout with three resident rooms, a nurse station and kitchen.
+The minimal room is retained for regression checks.
 
 ## Run locally
 
@@ -52,10 +53,13 @@ use only the Python standard library. From the repository root:
 ```sh
 python3 -m unittest discover -v
 python3 -m task_manager.demo
+python3 -m task_manager.adaptive_demo
 ```
 
 The deterministic demo reports mock arrivals at Room 2, Room 1, then Room 3.
-The core has been tested with Python 3.9.6 and 3.12.3.
+The adaptive demo covers persistent/temporary blockage and retry exhaustion;
+these mock results do not establish an experimental improvement. The core has
+been tested with Python 3.9.6 and 3.12.3.
 
 ## ROS 2 Dev Container
 
@@ -71,6 +75,7 @@ From a terminal inside the container, at the repository root:
 ```sh
 bash .devcontainer/setup.sh
 bash .devcontainer/verify.sh
+bash .devcontainer/verify_adaptive.sh
 ```
 
 The setup command rebuilds the packages after source changes. Verification runs
