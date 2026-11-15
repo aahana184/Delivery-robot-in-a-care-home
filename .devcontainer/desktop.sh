@@ -1,23 +1,29 @@
 #!/usr/bin/env bash
 set -eo pipefail
 export DISPLAY=:99
+repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+health="$repo_dir/.devcontainer/desktop_health.py"
 
 if [ "${1:-}" != "--serve" ]; then
-  if curl -fsS http://localhost:6080/vnc.html >/dev/null 2>&1; then exit 0; fi
-  repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  if python3 "$health" --quiet; then exit 0; fi
   mkdir -p "$repo_dir/ros2_ws/log"
-  nohup bash "$repo_dir/.devcontainer/desktop.sh" --serve \
+  # nohup alone leaves children in the postStartCommand terminal's session.
+  # x11vnc installs its own HUP handler, so detach the whole desktop session.
+  nohup setsid bash "$repo_dir/.devcontainer/desktop.sh" --serve \
     > "$repo_dir/ros2_ws/log/desktop.log" 2>&1 < /dev/null &
   desktop_pid=$!
   for _ in {1..100}; do
-    if curl -fsS http://localhost:6080/vnc.html >/dev/null 2>&1; then
+    if python3 "$health" --quiet; then
       printf 'Gazebo desktop: http://localhost:6080/vnc.html\n'
       exit 0
     fi
     if ! kill -0 "$desktop_pid" 2>/dev/null; then break; fi
     sleep 0.1
   done
+  kill -TERM "$desktop_pid" 2>/dev/null || true
+  wait "$desktop_pid" 2>/dev/null || true
   cat "$repo_dir/ros2_ws/log/desktop.log"
+  python3 "$health" || true
   exit 1
 fi
 
@@ -43,4 +49,8 @@ x11vnc -display :99 -forever -shared -nopw -localhost -rfbport 5900 -quiet &
 children+=("$!")
 websockify --web=/usr/share/novnc/ 0.0.0.0:6080 localhost:5900 &
 children+=("$!")
-wait "${children[-1]}"
+# A live static web page must never hide a dead VNC/X server.
+status=0
+wait -n "${children[@]}" || status=$?
+printf 'Desktop service exited (status %s); stopping the desktop.\n' "$status" >&2
+exit 1
