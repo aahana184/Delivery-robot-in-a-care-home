@@ -89,7 +89,7 @@ run/source/sequence. Repeated requests remain idempotent.
 | Fatima: exploration | Robot-built map, estimated pose, exploration ownership | Exploration goals, coverage/readiness information |
 | Fatima: SLAM and mission controller | Sensors, odometry, TF, navigation status, room labels | SLAM map and estimated pose, exploration/delivery phases, exclusive navigation grants, destination associations |
 | Nur: simulation | World/robot configuration, ROS velocity commands | Gazebo sensors, odometry, TF and simulation clock |
-| Abdulmajeed: safety | Sensor hazards and motion commands | Enforced stopping and safety status (integration pending) |
+| Abdulmajeed: Nav2 and safety | Sensor-built map, estimated pose/TF, navigation goals and hazards | Standard Nav2 action server, recovery/motion and safety status (integration pending) |
 | Aahana: sender and detector | Scenario configuration, sensor/navigation observations, run clock | Delivery requests, blockage/clear observations, repeatable scenarios |
 | Jinda: logger, baseline and runner | Events, requests, seeds, policy/navigation configuration, run limits | Recorded runs, baseline behaviour and metrics defined in [experiments](../experiments/README.md) |
 
@@ -107,15 +107,48 @@ in `base_scan` with sensor-data QoS; `/odom` publishes `nav_msgs/Odometry` in
 robot_state_publisher supplies the remaining robot transforms, including
 `base_footprint -> base_link -> base_scan`, from `/joint_states` and the URDF.
 `/clock` drives all simulation nodes with `use_sim_time=true`. There is no
-`map -> odom` transform or localisation node in this increment.
+`map -> odom` transform in the simulation-only launch; the mapping launch adds
+SLAM Toolbox as its sole owner.
 
 `/simulation/ground_truth` (`tf2_msgs/TFMessage`, child `carehome_robot`) is a
 world-pose diagnostic used only by the simulation smoke check. It is never
 published into `/tf` or `/odom` and must not feed localisation, room labels or
 controller decisions. The delivery mock uses its own wall clock and action
-fixtures; it does not control this simulated robot. SLAM, mission handover and
-real Nav2 remain teammate integration work. Commands are in
+fixtures; it does not control this simulated robot. Mission handover, exploration
+and real Nav2 remain teammate integration work. Commands are in
 [simulation setup](../simulation/README.md).
+
+## Mapping interface for Nav2
+
+`mapping.launch.py` includes the existing simulation and starts Jazzy SLAM
+Toolbox in online asynchronous mapping mode, with simulation time and no map/
+pose-graph input. It consumes `/scan` (`LaserScan`, `base_scan`, best-effort/
+volatile) and wheel odometry through TF; `/odom` (`Odometry`, reliable/volatile)
+is also available to Abdul's future Nav2 stack. `/clock` is simulated time.
+SLAM publishes `/map` (`nav_msgs/OccupancyGrid`, reliable/transient-local, frame
+`map`, 0.05 m resolution). Unknown cells stay unknown; this is a partial sensor map.
+
+TF owners: SLAM Toolbox `map -> odom`; Gazebo DiffDrive via `ros_gz_bridge`
+`odom -> base_footprint`; `robot_state_publisher` supplies
+`base_footprint -> base_link -> base_scan`, IMU/caster and wheel frames. Fixed
+robot transforms are on transient-local `/tf_static`; wheel transforms are on
+`/tf`. Mapping verification compares the odometry transform with wheel odometry
+at its stamp and resolves the full map-to-sensor chain at scan stamps. A test-only
+native observer attributes actual TF messages to publisher IDs and rejects
+competing owners; multiple unused endpoints alone are not competing transforms.
+Ground truth is neither a SLAM subscription nor a localisation/room-coordinate input.
+
+Before Abdul enables Nav2, require an active SLAM lifecycle, a non-empty current
+map with free/occupied cells, fresh scan/odometry, advancing `/clock`, and the
+complete time-consistent TF chain with one owner per relationship. Every consumer
+must use `use_sim_time=true`; do not start AMCL as another `map -> odom` source.
+Resolve goals/room labels in the current sensor-built `map`, never from world
+coordinates. Fatima must still establish coverage, readiness and exclusive
+navigation ownership; map publication alone does not grant delivery readiness.
+SLAM supplies localisation while mapping; Nav2/controller/safety configuration
+and mapping-to-delivery handover are not implemented here. Restart the entire
+mapping launch after a clock/world reset. Commands and bounded verification are
+in [simulation setup](../simulation/README.md#sensor-based-mapping).
 
 ## Requests, identifiers and time
 

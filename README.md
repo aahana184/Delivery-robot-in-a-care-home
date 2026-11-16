@@ -17,7 +17,9 @@ fixed-order controller using Nav2 retries?
 
 The intended system uses autonomous exploration to choose where to go,
 while SLAM Toolbox builds a map and estimates pose from sensor
-observations. Nav2 handles navigation to the selected destination.
+observations. Sensor-based SLAM now runs with manual driving or bounded test
+motion. Autonomous exploration, Nav2 navigation and mission handover remain
+integration work.
 
 The Python task manager chooses deliveries using urgency and path
 cost. Its optional adaptive policy safely cancels and postpones a persistently
@@ -86,8 +88,9 @@ using Ubuntu 24.04 arm64, ROS 2 Jazzy and Python 3.12.3. No colcon package tests
 registered yet; the Python suite and ROS smoke test provide the current checks.
 
 See [the interface guide](docs/interfaces.md#configuration-and-shared-jazzy-checks)
-for manual delivery commands. For Gazebo launch, browser GUI and sensor/motion
-checks, see [simulation setup](simulation/README.md). Real Nav2 integration
+for manual delivery commands. For Gazebo, sensor checks and mapping with
+RViz/teleoperation, see
+[simulation setup](simulation/README.md#sensor-based-mapping). Real Nav2 integration
 remains separate.
 
 ## Evaluation
@@ -108,7 +111,7 @@ Module contracts are in [docs/interfaces.md](docs/interfaces.md).
 | --- | --- |
 | Nur | Task manager, decision policy, unit tests and simulation setup |
 | Fatima | Exploration, SLAM and mission controller |
-| Abdulmajeed | Development support and safety stop |
+| Abdulmajeed | Nav2 integration and safety stop |
 | Aahana | Request sender, blockage detection and test scenarios |
 | Jinda | Logging, baseline controller and experiments |
 

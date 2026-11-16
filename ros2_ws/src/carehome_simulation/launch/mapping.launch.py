@@ -1,0 +1,29 @@
+"""Fresh sensor-based mapping; no map loader, AMCL, Nav2 or mission controller."""
+from pathlib import Path
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.conditions import IfCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    share=Path(get_package_share_directory('carehome_simulation'))
+    slam=Path(get_package_share_directory('slam_toolbox'))
+    return LaunchDescription([
+        DeclareLaunchArgument('world',default_value='care_home',choices=['care_home','care_home_blocked']),
+        DeclareLaunchArgument('gui',default_value='false'),
+        DeclareLaunchArgument('rviz',default_value='true'),
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(str(share/'launch/simulation.launch.py')),
+                                 launch_arguments={'world':LaunchConfiguration('world'),
+                                                   'gui':LaunchConfiguration('gui')}.items()),
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(str(slam/'launch/online_async_launch.py')),
+                                 launch_arguments={'slam_params_file':str(share/'config/slam.yaml'),
+                                                   'use_sim_time':'true','autostart':'true',
+                                                   'use_lifecycle_manager':'false'}.items()),
+        Node(package='rviz2',executable='rviz2',name='rviz2',output='screen',
+             arguments=['-d',str(share/'config/mapping.rviz')],parameters=[{'use_sim_time':True}],
+             condition=IfCondition(LaunchConfiguration('rviz'))),
+    ])
