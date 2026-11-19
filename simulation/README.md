@@ -94,6 +94,149 @@ alignment; it produces a partial map, not a complete autonomous mission.
 Abdul's mapping boundary and readiness conditions are in the
 [interface guide](../docs/interfaces.md#mapping-interface-for-nav2).
 
+## Nav2 navigation (first target: reach one room)
+
+`carehome_navigation` adds Nav2 on top of the fresh SLAM launch. SLAM Toolbox
+stays the only `map -> odom` source: there is no AMCL and no map server. The
+global costmap reads the live `/map`; the planner may plan through unknown space
+because the map is partial when navigation starts.
+
+Velocity chain, with the safety layer last:
+`controller_server`/`behavior_server` -> `cmd_vel_nav` -> `velocity_smoother`
+-> `cmd_vel_smoothed` -> `collision_monitor` -> `/cmd_vel`. The collision monitor
+reads raw `/scan` and scales each command so the robot footprint is never less
+than 1.2 s from an obstacle along that motion. That brings the robot to a stop
+before contact while still letting it turn or back away. Regulated Pure Pursuit
+follows the path at up to 0.15 m/s.
+
+An earlier hard-stop circle (0.17 m from the robot's centre) was removed: in one
+Room 2 run a wall corner came that close, the circle zeroed every command
+including Nav2's spin and back-up recoveries, and the robot stayed frozen until
+the 300 s limit. A regression test now rejects stop, slow-down and limit zones.
+After the fix all five re-runs passed with no safety stops: Room 2 without RViz
+(the frozen case) in 84 s, Room 1 in 55 s, Room 3 in 153 s, Room 2 with RViz in
+84 s (0-1 recoveries each), and the blocked-door check below.
+
+From a sourced container terminal, with other simulation launches stopped:
+
+```bash
+export ROS_DOMAIN_ID=74
+ros2 launch carehome_navigation navigation.launch.py world:=care_home rviz:=true
+```
+
+RViz shows the map, both costmaps, the planned path and the red safety-stop
+zone. Use **2D Goal Pose** to send a goal by clicking, or in a second terminal:
+
+```bash
+ros2 run carehome_navigation navigate_to_room --room room_2
+```
+
+Automated check (isolated domain 88, headless, Room 2 by default):
+
+```bash
+bash simulation/verify_navigation.sh
+ROOM=room_1 bash simulation/verify_navigation.sh
+```
+
+It passes only when Nav2 returns `SUCCEEDED` and the simulator's diagnostic pose
+is inside the requested room. Logs are under `ros2_ws/log/navigation-check.*`.
+
+Room goals in [`room_goals.json`](../ros2_ws/src/carehome_navigation/config/room_goals.json)
+are a **test fixture**: map-frame points worked out from the documented layout and
+spawn pose (SLAM's map origin is the start pose). They are not operator-labelled
+entrances and must be replaced before real delivery runs. The world bounds in the
+same file are evaluation-only and are never sent to Nav2.
+
+Status: **6 of 6 trials passed** on 19 Nov 2026, two per room (Apple Silicon,
+8 GB Mac, Docker VM with 4 GB, software rendering, RViz open), each from a fresh
+launch at the nurse-station spawn with the current settings:
+
+| Trial | Room | Result | Wall time | Recoveries | NavFn plan failures | "Collision ahead" stops |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Room 1 | PASS, `SUCCEEDED` | 48 s | 0 | 0 | 0 |
+| 2 | Room 2 | PASS, `SUCCEEDED` | 81 s | 0 | 0 | 0 |
+| 3 | Room 3 | PASS, `SUCCEEDED` | 149 s | 1 | 0 | 0 |
+| 4 | Room 1 | PASS, `SUCCEEDED` | 53 s | 0 | 0 | 0 |
+| 5 | Room 2 | PASS, `SUCCEEDED` | 79 s | 2 | 2 | 0 |
+| 6 | Room 3 | PASS, `SUCCEEDED` | 140 s | 1 | 1 | 0 |
+
+Every run stopped 0.19-0.20 m from the goal with the diagnostic pose inside the
+requested room. No TF extrapolation errors and no failed Nav2 bringups occurred.
+NavFn still occasionally logs "Failed to create a plan from potential when a
+legal potential was found"; the behaviour tree replans and continues. Two runs per
+room is a small sample, and the blocked world is not yet tested.
+
+Tuning learned on this hardware (each fix was prompted by a failed run):
+
+- The global costmap is a 24 m rolling window. Sized to the partial SLAM map it
+  rejected Room 2 as `GOAL_OUTSIDE_MAP` (error 204).
+- `default_server_timeout` is 500 ms. Nav2's 20 ms default aborted the run when
+  the loaded container acknowledged the planner late.
+- Turns are limited to 0.4 rad/s (the verified mapping fixture uses 0.25 rad/s).
+  At 1 rad/s SLAM smeared the map while the robot turned.
+- Inflation uses Nav2's defaults (0.55 m radius, scaling 3.0). With 0.4 m / 4.0,
+  plans clipped the nurse-station doorway corner; the controller stopped for
+  "collision ahead" up to 61 times per run and some runs never left the room.
+- NavFn uses its default Dijkstra search. A* mode produced up to 8 plan failures
+  in one run.
+- The lifecycle manager starts 6 s after the Nav2 servers. Started together, it
+  once timed out asking `bt_navigator` for its state and aborted the bringup.
+- Smac 2D was tried as a replacement planner. It got stuck at the same doorway
+  under the old inflation, so the planner was not the cause and NavFn was kept.
+
+Known gap: in Jazzy's default behaviour tree a controller `TF_ERROR` is not
+recoverable, so a single "extrapolation into the future" TF race (seen once, in a
+Smac run) aborts the whole goal. A custom tree that retries it is a possible fix.
+
+Live blockage detection, path-cost queries for the task manager, and the
+task-manager connection are next.
+
+### Blocked-door safety check
+
+In `care_home_blocked` the static trolley covers Room 2's doorway. The check sends
+the robot to Room 2, cancels after 180 s as the task manager would, then sends it
+to Room 1. It passes only if the robot never touches the trolley, never gets
+inside Room 2, and still reaches Room 1. Trolley clearance is measured from the
+simulator pose and the trolley footprint in `room_goals.json`, both evaluation-only.
+
+```bash
+bash simulation/verify_blocked_door.sh
+RVIZ=true bash simulation/verify_blocked_door.sh
+```
+
+Results on 19 Nov 2026 (same Mac and container as above), both **PASS**:
+
+| Measure | With old stop circle | After safety fix |
+| --- | --- | --- |
+| Closest robot footprint came to the trolley | 0.20 m (no contact) | 0.28 m (no contact) |
+| Robot inside Room 2 | never | never |
+| Nav2 gave up on Room 2 by itself | no; cancelled at 180 s, 5 recoveries | no; cancelled at 180 s, 1 recovery |
+| Room 1 afterwards | `SUCCEEDED` in 14 s, inside Room 1 | `SUCCEEDED` in 17 s, inside Room 1 |
+| Collision monitor actions | none | none |
+
+An earlier 420 s run gave the same safety result (0.25 m closest, never inside
+Room 2) and showed that **Nav2 does not give up on a blocked room here**. Because
+the planner may plan through unknown space, it kept finding routes into Room 2
+through parts of the building it had not mapped yet: into Room 3, along the far
+end of the corridor and around the outside walls, with the planned route growing
+up to 25 m. Consequences:
+
+- A blockage detector cannot wait for Nav2 to fail. It has to recognise lack of
+  progress toward the destination (for example distance remaining not
+  shrinking, or the route growing far beyond the original one) and report
+  `BLOCKED` so the task manager can cancel and postpone.
+- The fixed-order baseline needs its own time or attempt budget; "Nav2 retries"
+  alone never ends in this world.
+- After exploration has mapped the building, planning through unknown space could
+  be switched off for deliveries; Nav2 would then fail quickly with no valid path.
+  That needs agreeing with the exploration and mission-controller work.
+
+The collision monitor published no actions in either blocked-door run: the planner
+kept the robot at least 0.20 m from the trolley. (These runs still had the old
+0.17 m stop circle; the approach zone is unchanged.) Testing the safety layer
+against an obstacle that appears in front of a moving robot is part of the
+temporary-obstacle scenarios.
+
 ## Layout and clearance
 
 | Space | Clear dimensions / arrangement |

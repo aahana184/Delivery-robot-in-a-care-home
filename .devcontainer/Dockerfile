@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY ros2_ws/src/carehome_interfaces/package.xml /tmp/rosdeps/carehome_interfaces/package.xml
 COPY ros2_ws/src/carehome_task_manager/package.xml /tmp/rosdeps/carehome_task_manager/package.xml
 COPY ros2_ws/src/carehome_simulation/package.xml /tmp/rosdeps/carehome_simulation/package.xml
+COPY ros2_ws/src/carehome_navigation/package.xml /tmp/rosdeps/carehome_navigation/package.xml
 RUN if [ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]; then rosdep init; fi \
     && rosdep update --rosdistro jazzy \
     && apt-get update \

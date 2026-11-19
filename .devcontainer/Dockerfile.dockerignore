@@ -7,3 +7,5 @@
 !ros2_ws/src/carehome_task_manager/package.xml
 !ros2_ws/src/carehome_simulation/
 !ros2_ws/src/carehome_simulation/package.xml
+!ros2_ws/src/carehome_navigation/
+!ros2_ws/src/carehome_navigation/package.xml
