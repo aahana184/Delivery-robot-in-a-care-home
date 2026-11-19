@@ -1,6 +1,7 @@
 """Explicit, nonpreemptive delivery scheduler. Serialize calls in an adapter."""
 
 import json
+from dataclasses import asdict
 from typing import Callable, Dict, List, Mapping, Optional, Set, Tuple
 
 from .models import (
@@ -8,13 +9,29 @@ from .models import (
     RequestState, nonempty_string, nonnegative_number,
 )
 from .ports import Navigation, PathCostProvider
+from .policy import PolicyConfig, BlockageObservation, BlockageStatus, FailureReason
 
 
 class TaskManager:
     def __init__(self, navigation: Navigation, path_costs: PathCostProvider, *,
-                 clock: Callable[[], float], run_id: str) -> None:
+                 clock: Callable[[], float], run_id: str,
+                 policy: Optional[PolicyConfig] = None) -> None:
         if not nonempty_string(run_id):
             raise ValueError("run_id must be a nonempty string")
+        self.policy = policy if policy is not None else PolicyConfig(mode="baseline")
+        if not isinstance(self.policy, PolicyConfig):
+            raise TypeError("policy must be a PolicyConfig")
+        self._admitted_at = {}
+        self._attempts = {}
+        self._eligible_at = {}
+        self._terminal_alerts = set()
+        self._cancel_reason = ""
+        self._blocked_since = None
+        self._blocked_until = None
+        self._last_observation = -1.0
+        self._observation_ids = set()
+        self._attempt_started = 0.0
+        self._waiting = False
         self._navigation = navigation
         self._path_costs = path_costs
         self._clock = clock
@@ -34,7 +51,8 @@ class TaskManager:
         self._sequence = 0
         self.events: List[dict] = []
         self._now()
-        self._emit("run_started", details={"policy": "priority_path_cost"})
+        self._emit("run_started", details={"policy": "priority_path_cost",
+                                           "policy_config": asdict(self.policy)})
 
     @property
     def active(self) -> Optional[NavigationAttempt]:
@@ -68,6 +86,8 @@ class TaskManager:
                        details={"reason": "future_creation_time"})
             raise ValueError("request was created in the future")
         self._requests[request.request_id] = request
+        self._admitted_at[request.request_id] = self._timestamp
+        self._attempts[request.request_id] = 0
         self._emit("request_accepted", request.request_id, details={
             "destination_id": request.destination_id,
             "priority": request.priority, "created_at": request.created_at,
@@ -93,22 +113,43 @@ class TaskManager:
             "ready": ready, "ownership_id": self._ownership_id,
         })
         if not ready and self._active:
-            self.cancel(self._active.request_id)
+            if self.policy.mode == "adaptive":
+                self._request_cancel("readiness_revoked")
+            else:
+                self.cancel(self._active.request_id)
 
     def dispatch(self) -> Optional[NavigationAttempt]:
-        """Submit at most one eligible request; never waits or automatically retries."""
-        self._now()
+        """Scheduling point: maintain policy timers and submit at most one goal."""
+        self.tick()
         if not self._ready or self._active is not None:
             return None
         candidates = []
-        for request in self.pending:
+        requests = self.pending
+        if self.policy.mode == "adaptive":
+            requests = tuple(r for r in self._requests.values() if self._states[r.request_id]
+                             in (RequestState.PENDING, RequestState.POSTPONED))
+        for request in requests:
+            if (self._states[request.request_id] == RequestState.POSTPONED
+                    and self._timestamp < self._eligible_at[request.request_id]):
+                continue
             cost = self._path_costs.get_cost(request.destination_id)
             if not isinstance(cost, PathCost):
                 raise TypeError("path-cost provider must return PathCost")
+            if self.policy.mode == "adaptive":
+                self._emit("reassessment", request.request_id, details={"cost_status": cost.status.value})
+                if cost.status == CostStatus.UNAVAILABLE:
+                    self._postpone(request.request_id, "path_unavailable")
+                    continue
+                if self._states[request.request_id] == RequestState.POSTPONED:
+                    self._transition(request.request_id, RequestState.PENDING, "reassessment_eligible")
             if cost.status != CostStatus.UNAVAILABLE:
                 candidates.append((request, cost))
         if not candidates:
-            self._emit("decision", details={"decision": "WAIT", "reason": "no_eligible_request"})
+            if self.policy.mode != "adaptive" or (requests and not self._waiting):
+                self._emit("decision", details={"decision": "WAIT", "reason": "no_eligible_request"})
+                if self.policy.mode == "adaptive":
+                    self._emit("waiting_started", details={"reason": "cooldown_or_unavailable"})
+                    self._waiting = True
             return None
         request, cost = min(candidates, key=lambda pair: (
             -pair[0].priority, pair[1].status != CostStatus.KNOWN,
@@ -126,18 +167,24 @@ class TaskManager:
             self._ownership_id, request.destination_id,
         )
         self._active = attempt
+        self._attempts[request.request_id] += 1
+        self._attempt_started = self._timestamp
+        self._waiting = False
         self._accepted = False
         self._cancel_sent = False
         self._cancel_response = None
         self._emit("decision", attempt=attempt, details={
             "decision": "CONTINUE", "reason": "selected",
             "policy": "priority_path_cost", "priority": request.priority,
+            "destination_id": request.destination_id,
+            "selection_order": "priority_desc_cost_asc_created_at_request_id",
             "cost_status": cost.status.value, "cost": cost.value,
         })
         self._transition(request.request_id, RequestState.DISPATCHING, "submitted")
         self._emit("goal_submitted", attempt=attempt, details={
             "destination_id": attempt.destination_id,
             "ownership_id": attempt.ownership_id,
+            "attempt_number": self._attempts[request.request_id],
         })
         try:
             self._navigation.submit(attempt)
@@ -154,7 +201,12 @@ class TaskManager:
             raise ValueError("accepted must be a boolean")
         if not accepted:
             self._emit("goal_rejected", attempt=attempt)
-            self._transition(attempt.request_id, RequestState.REJECTED, "goal_rejected")
+            if self.policy.mode == "adaptive" and self._cancel_reason == "request_timeout":
+                self._fail(attempt.request_id, "request_timeout")
+            else:
+                self._transition(attempt.request_id, RequestState.REJECTED, "goal_rejected")
+                if self.policy.mode == "adaptive":
+                    self._request_alert(attempt.request_id, "goal_rejected")
             self._release()
         else:
             self._accepted = True
@@ -201,12 +253,13 @@ class TaskManager:
         return True
 
     def on_result(self, attempt_id: str, outcome: NavigationOutcome,
-                  reason: str = "") -> bool:
+                  reason: str = "", *, failure: FailureReason = FailureReason.UNKNOWN) -> bool:
         self._now()
         attempt = self._matching(attempt_id)
         if attempt is None or not self._accepted:
             return False
-        if not isinstance(outcome, NavigationOutcome) or not isinstance(reason, str):
+        if (not isinstance(outcome, NavigationOutcome) or not isinstance(reason, str)
+                or not isinstance(failure, FailureReason)):
             raise ValueError("result requires a NavigationOutcome and string reason")
         state = {
             NavigationOutcome.SUCCEEDED: RequestState.DELIVERED,
@@ -214,27 +267,157 @@ class TaskManager:
             NavigationOutcome.CANCELLED: RequestState.CANCELLED,
         }[outcome]
         self._emit("navigation_result", attempt=attempt,
-                   details={"outcome": outcome.value, "reason": reason})
+                   details={"outcome": outcome.value, "reason": reason, "failure": failure.value})
         if outcome == NavigationOutcome.CANCELLED:
             self._emit("cancellation_confirmed", attempt=attempt)
-        self._transition(attempt.request_id, state, reason or outcome.value)
+        if self.policy.mode == "adaptive":
+            request_id = attempt.request_id
+            timed_out = self._timestamp >= self._admitted_at[request_id]+self.policy.request_timeout_s
+            if outcome == NavigationOutcome.SUCCEEDED:
+                self._transition(request_id, RequestState.DELIVERED, reason or outcome.value)
+                self._emit("completion", attempt=attempt, details={"late": timed_out})
+            elif timed_out or self._cancel_reason == "request_timeout":
+                self._fail(request_id, "request_timeout")
+            elif ((outcome == NavigationOutcome.CANCELLED and self._cancel_reason
+                   in ("persistent_blockage", "readiness_revoked"))
+                  or (outcome == NavigationOutcome.FAILED and failure.retryable
+                      and self._cancel_reason != "user_cancel")):
+                self._postpone(request_id, failure.value if outcome == NavigationOutcome.FAILED
+                               else self._cancel_reason)
+            else:
+                self._transition(request_id, state, reason or failure.value)
+                if state == RequestState.FAILED:
+                    self._emit("failure", attempt=attempt, details={"reason": reason or failure.value})
+                    self._request_alert(request_id, reason or failure.value)
+        else:
+            self._transition(attempt.request_id, state, reason or outcome.value)
         self._release()
         return True
 
     def cancel(self, request_id: str) -> bool:
         self._now()
         state = self._states.get(request_id)
-        if state == RequestState.PENDING:
+        if state in (RequestState.PENDING, RequestState.POSTPONED):
             self._transition(request_id, RequestState.CANCELLED, "cancelled_before_dispatch")
+            return True
+        if self.policy.mode == "adaptive" and state == RequestState.CANCELLING:
+            if self._cancel_reason != "request_timeout":
+                self._cancel_reason = "user_cancel"
             return True
         if state not in (RequestState.DISPATCHING, RequestState.ACTIVE):
             return False
         attempt = self._active
+        self._cancel_reason = "user_cancel"
         self._transition(request_id, RequestState.CANCELLING, "cancellation_requested")
         self._emit("cancellation_requested", attempt=attempt)
         if self._accepted:
             self._send_cancel(attempt)
         return True
+
+    def attempts_of(self, request_id: str) -> int:
+        return self._attempts[request_id]
+
+    def tick(self) -> None:
+        """Nonblocking timer maintenance; never queries paths or submits a goal."""
+        self._now()
+        if self.policy.mode != "adaptive":
+            return
+        for request_id, state in tuple(self._states.items()):
+            if state not in (RequestState.PENDING, RequestState.POSTPONED,
+                             RequestState.DISPATCHING, RequestState.ACTIVE, RequestState.CANCELLING):
+                continue
+            if self._timestamp >= self._admitted_at[request_id]+self.policy.request_timeout_s:
+                if self._active and self._active.request_id == request_id:
+                    self._request_cancel("request_timeout")
+                    self._request_alert(request_id, "request_timeout")
+                else:
+                    self._fail(request_id, "request_timeout")
+        self._expire_blockage()
+        if (self._active and self.state_of(self._active.request_id) == RequestState.ACTIVE
+                and self._blocked_since is not None
+                and self._timestamp-self._blocked_since >= self.policy.blockage_threshold_s):
+            self._request_cancel("persistent_blockage")
+
+    def on_blockage(self, observation: BlockageObservation) -> bool:
+        self._now()
+        if not isinstance(observation, BlockageObservation):
+            raise TypeError("expected BlockageObservation")
+        a = self._matching(observation.attempt_id)
+        if (self.policy.mode != "adaptive" or a is None or not self._accepted
+                or self.state_of(a.request_id) != RequestState.ACTIVE
+                or observation.run_id != self.run_id
+                or observation.ownership_id != a.ownership_id
+                or observation.destination_id != a.destination_id
+                or observation.timestamp > self._timestamp
+                or observation.timestamp < self._attempt_started
+                or observation.timestamp <= self._last_observation
+                or observation.valid_until <= self._timestamp
+                or observation.observation_id in self._observation_ids):
+            return False
+        self._expire_blockage()
+        self._last_observation = observation.timestamp
+        self._observation_ids.add(observation.observation_id)
+        self._emit("blockage_observed", attempt=a, details={
+            "observation_id": observation.observation_id, "source": observation.source,
+            "status": observation.status.value, "observed_at": observation.timestamp,
+            "valid_until": observation.valid_until})
+        if observation.status == BlockageStatus.BLOCKED:
+            if self._blocked_since is None:
+                self._blocked_since = observation.timestamp
+                self._emit("blockage_detected", attempt=a)
+                self._emit("waiting_started", attempt=a, details={"reason": "blockage_grace"})
+            self._blocked_until = observation.valid_until
+        else:
+            if self._blocked_since is not None:
+                self._emit("blockage_cleared" if observation.status != BlockageStatus.UNKNOWN
+                           else "blockage_unknown", attempt=a,
+                           details={"status": observation.status.value})
+            self._blocked_since = self._blocked_until = None
+        return True
+
+    def _expire_blockage(self) -> None:
+        if self._blocked_until is not None and self._timestamp >= self._blocked_until:
+            self._emit("blockage_expired", attempt=self._active)
+            self._blocked_since = self._blocked_until = None
+
+    def _request_cancel(self, reason: str) -> None:
+        a = self._active
+        if self.state_of(a.request_id) == RequestState.CANCELLING:
+            if reason == "request_timeout":
+                self._cancel_reason = reason
+            return
+        self._cancel_reason = reason
+        self._transition(a.request_id, RequestState.CANCELLING, reason)
+        self._emit("cancellation_requested", attempt=a, details={"reason": reason})
+        if self._accepted:
+            self._send_cancel(a)
+
+    def _postpone(self, request_id: str, reason: str) -> None:
+        if self._attempts[request_id] >= self.policy.max_attempts:
+            self._fail(request_id, "attempt_budget_exhausted")
+            return
+        due = self._timestamp+self.policy.retry_cooldown_s
+        self._eligible_at[request_id] = due
+        self._transition(request_id, RequestState.POSTPONED, reason)
+        self._emit("request_postponed", request_id, attempt=(self._active if self._active
+                   and self._active.request_id == request_id else None), details={
+                       "reason": reason, "next_eligible_at": due,
+                       "priority": self._requests[request_id].priority})
+
+    def _request_alert(self, request_id: str, reason: str) -> None:
+        if request_id in self._terminal_alerts:
+            return
+        self._terminal_alerts.add(request_id)
+        self._emit("staff_alert", request_id, attempt=(self._active if self._active
+                   and self._active.request_id == request_id else None), details={
+                       "reason": reason, "severity": "error",
+                       "suggested_action": "Review request; reconcile any reserved goal before handover"})
+
+    def _fail(self, request_id: str, reason: str) -> None:
+        self._transition(request_id, RequestState.FAILED, reason)
+        self._emit("failure", request_id, attempt=(self._active if self._active
+                   and self._active.request_id == request_id else None), details={"reason": reason})
+        self._request_alert(request_id, reason)
 
     def _send_cancel(self, attempt: NavigationAttempt) -> None:
         if self._cancel_sent:
@@ -251,6 +434,10 @@ class TaskManager:
         return None
 
     def _release(self) -> None:
+        self._cancel_reason = ""
+        self._blocked_since = self._blocked_until = None
+        self._last_observation = -1.0
+        self._observation_ids.clear()
         self._active = None
         self._accepted = False
         self._cancel_sent = False

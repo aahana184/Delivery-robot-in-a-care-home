@@ -10,6 +10,7 @@ install(PROGRAMS
   scripts/delivery_task_manager
   scripts/mock_navigation_server
   scripts/mock_smoke_test
+  scripts/adaptive_mock_smoke_test
   DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
 ament_package()

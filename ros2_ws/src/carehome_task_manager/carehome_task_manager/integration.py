@@ -65,11 +65,11 @@ class DestinationRegistry:
 class DeliverySession:
     """Receive a grant from Fatima's controller; never coordinate exploration."""
 
-    def __init__(self, navigation, destinations, clock, run_id):
+    def __init__(self, navigation, destinations, clock, run_id, *, policy=None):
         self.navigation = navigation
         self.destinations = destinations
         self.clock = clock
-        self.manager = TaskManager(navigation, destinations, clock=clock, run_id=run_id)
+        self.manager = TaskManager(navigation, destinations, clock=clock, run_id=run_id, policy=policy)
         self.ready = False
         self.ownership_id = ""
         self.map_session_id = ""
@@ -115,9 +115,11 @@ class DeliverySession:
         self._last_timestamp = timestamp
 
     def dispatch(self):
+        self.manager.tick()
         if not self.ready or not self.navigation.available or not self.quiescent:
             return None
-        if not any(self.destinations.get_cost(r.destination_id).status != CostStatus.UNAVAILABLE
-                   for r in self.manager.pending):
+        if self.manager.policy.mode == "baseline" and not any(
+                self.destinations.get_cost(r.destination_id).status != CostStatus.UNAVAILABLE
+                for r in self.manager.pending):
             return None
         return self.manager.dispatch()

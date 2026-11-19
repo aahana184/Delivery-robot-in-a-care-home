@@ -8,10 +8,20 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("destinations_file", default_value=""),
+        DeclareLaunchArgument("policy_mode", default_value="baseline", choices=["baseline", "adaptive"]),
+        DeclareLaunchArgument("blockage_threshold_s", default_value="20.0"),
+        DeclareLaunchArgument("retry_cooldown_s", default_value="20.0"),
+        DeclareLaunchArgument("request_timeout_s", default_value="300.0"),
+        DeclareLaunchArgument("max_attempts", default_value="3"),
         DeclareLaunchArgument("use_sim_time", default_value="false"),
         DeclareLaunchArgument("navigation_action", default_value="navigate_to_pose"),
         Node(package="carehome_task_manager", executable="delivery_task_manager", output="screen",
              parameters=[{
+                 "policy_mode": ParameterValue(LaunchConfiguration("policy_mode"), value_type=str),
+                 "blockage_threshold_s": ParameterValue(LaunchConfiguration("blockage_threshold_s"), value_type=float),
+                 "retry_cooldown_s": ParameterValue(LaunchConfiguration("retry_cooldown_s"), value_type=float),
+                 "request_timeout_s": ParameterValue(LaunchConfiguration("request_timeout_s"), value_type=float),
+                 "max_attempts": ParameterValue(LaunchConfiguration("max_attempts"), value_type=int),
                  "destinations_file": ParameterValue(LaunchConfiguration("destinations_file"), value_type=str),
                  "navigation_action": ParameterValue(LaunchConfiguration("navigation_action"), value_type=str),
                  "use_sim_time": ParameterValue(LaunchConfiguration("use_sim_time"), value_type=bool),

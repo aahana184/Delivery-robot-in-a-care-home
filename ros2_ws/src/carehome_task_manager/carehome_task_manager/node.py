@@ -13,10 +13,12 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
 from carehome_interfaces.msg import (
-    DecisionEvent, DeliveryRequest, DeliveryStatus, NavigationOwnership,
+    BlockageObservation, DecisionEvent, DeliveryRequest, DeliveryStatus, NavigationOwnership,
 )
 from carehome_interfaces.srv import SetDeliveryReadiness
 from task_manager import DeliveryRequest as CoreRequest
+from task_manager.policy import (PolicyConfig, BlockageObservation as CoreObservation,
+                                 BlockageStatus)
 
 from .integration import DeliverySession, DestinationRegistry
 from .nav2_bridge import Nav2Bridge
@@ -39,6 +41,12 @@ class DeliveryTaskManagerNode(Node):
         if any(isinstance(t, bool) or not math.isfinite(t) or t <= 0
                for t in (response_timeout, result_timeout)):
             raise ValueError("transport timeouts must be positive finite seconds")
+        policy = PolicyConfig(
+            mode=self.declare_parameter("policy_mode", "baseline").value,
+            blockage_threshold_s=self.declare_parameter("blockage_threshold_s", 20.0).value,
+            retry_cooldown_s=self.declare_parameter("retry_cooldown_s", 20.0).value,
+            max_attempts=self.declare_parameter("max_attempts", 3).value,
+            request_timeout_s=self.declare_parameter("request_timeout_s", 300.0).value)
         self.destinations = DestinationRegistry.from_file(
             filename, allow_test_fixtures=allow_fixture)
         self._origin = self.get_clock().now()
@@ -56,11 +64,13 @@ class DeliveryTaskManagerNode(Node):
         self.bridge = Nav2Bridge(
             self._client, self._make_goal, audit=self._audit, changed=self._flush,
             fault=self._fault, response_timeout=response_timeout, result_timeout=result_timeout)
-        self.session = DeliverySession(self.bridge, self.destinations, self._elapsed, run_id)
+        self.session = DeliverySession(self.bridge, self.destinations, self._elapsed, run_id, policy=policy)
         self.manager = self.session.manager
         self.bridge.manager = self.manager
         self._request_sub = self.create_subscription(
             DeliveryRequest, "delivery/requests", self._on_request, 100)
+        self._blockage_sub = self.create_subscription(
+            BlockageObservation, "delivery/blockage", self._on_blockage, 100)
         self._readiness_service = self.create_service(
             SetDeliveryReadiness, "delivery/set_readiness", self._on_readiness)
         # Discovery/transport monitoring uses steady time even if simulation pauses.
@@ -105,6 +115,23 @@ class DeliveryTaskManagerNode(Node):
                 "request_id": message.request_id, "reason": str(exc),
             })
             self._publish_status(message, "ADMISSION_REJECTED", "", str(exc), self._event_time())
+        self._flush()
+
+    def _on_blockage(self, message):
+        try:
+            if self._faulted:
+                raise ValueError(self._faulted)
+            observation = CoreObservation(
+                run_id=message.run_id, attempt_id=message.attempt_id,
+                ownership_id=message.ownership_id, destination_id=message.destination_id,
+                observation_id=message.observation_id, source=message.source,
+                timestamp=message.timestamp, valid_until=message.valid_until,
+                status=BlockageStatus(message.status))
+            if not self.manager.on_blockage(observation):
+                self._audit("blockage_ignored", None, {
+                    "attempt_id": message.attempt_id, "reason": "stale_inapplicable_or_policy_disabled"})
+        except (TypeError, ValueError) as exc:
+            self._audit("blockage_ignored", None, {"attempt_id": message.attempt_id, "reason": str(exc)})
         self._flush()
 
     def _on_readiness(self, request, response):

@@ -20,6 +20,8 @@ class MockNavigationServer(Node):
         self._duration = self.declare_parameter("duration_s", 0.3).value
         if not math.isfinite(self._duration) or self._duration <= 0:
             raise ValueError("duration_s must be positive and finite")
+        self._block_first = self.declare_parameter("block_first_goal", False).value
+        self._accepted_count = 0
         self._busy = False
         self._job = None
         group = ReentrantCallbackGroup()
@@ -37,11 +39,13 @@ class MockNavigationServer(Node):
         if self._busy or not request.pose.header.frame_id or not all(map(math.isfinite, values)):
             return GoalResponse.REJECT
         self._busy = True
+        self._accepted_count += 1
         return GoalResponse.ACCEPT
 
     async def _execute(self, handle):
         completion = Future()
-        self._job = (handle, completion, time.monotonic())
+        self._job = (handle, completion, time.monotonic(),
+                     self._block_first and self._accepted_count == 1)
         self.get_logger().info("Mock NavigateToPose goal accepted (test coordinates only)")
         try:
             return await completion
@@ -52,7 +56,7 @@ class MockNavigationServer(Node):
     def _tick(self):
         if self._job is None:
             return
-        handle, completion, started = self._job
+        handle, completion, started, blocked = self._job
         if completion.done():
             return
         result = NavigateToPose.Result()
@@ -61,14 +65,15 @@ class MockNavigationServer(Node):
             handle.canceled()
             result.error_msg = "mock cancellation confirmed"
             completion.set_result(result)
-        elif time.monotonic() - started >= self._duration:
+        elif not blocked and time.monotonic() - started >= self._duration:
             handle.succeed()
             result.error_msg = "mock arrival; no physical delivery"
             completion.set_result(result)
         else:
             feedback = NavigateToPose.Feedback()
             feedback.current_pose = handle.request.pose
-            feedback.distance_remaining = float(max(0, 1 - (time.monotonic() - started) / self._duration))
+            feedback.distance_remaining = (1.0 if blocked else float(
+                max(0, 1 - (time.monotonic() - started) / self._duration)))
             handle.publish_feedback(feedback)
 
 

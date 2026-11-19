@@ -60,6 +60,7 @@ class PathCost:
 
 class RequestState(str, Enum):
     PENDING = "PENDING"
+    POSTPONED = "POSTPONED"
     DISPATCHING = "DISPATCHING"
     ACTIVE = "ACTIVE"
     CANCELLING = "CANCELLING"

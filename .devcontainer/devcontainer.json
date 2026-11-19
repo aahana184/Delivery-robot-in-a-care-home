@@ -8,9 +8,14 @@
   "workspaceFolder": "/workspaces/Robot-carehome",
   "remoteUser": "ros",
   "init": true,
+  "runArgs": ["--publish", "127.0.0.1:6080:6080"],
   "containerEnv": {
     "ROS_DOMAIN_ID": "74",
-    "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"
+    "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
+    "DISPLAY": ":99",
+    "LIBGL_ALWAYS_SOFTWARE": "1",
+    "QT_X11_NO_MITSHM": "1",
+    "QT_QPA_PLATFORM": "xcb"
   },
   "customizations": {
     "vscode": {
@@ -20,5 +25,6 @@
     }
   },
   "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/desktop.sh",
   "shutdownAction": "stopContainer"
 }

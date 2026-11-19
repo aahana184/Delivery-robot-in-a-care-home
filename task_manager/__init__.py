@@ -6,7 +6,10 @@ from .models import (
     RequestState,
 )
 
+from .policy import PolicyConfig, BlockageObservation, BlockageStatus, FailureReason
+
 __all__ = [
     "CostStatus", "DeliveryRequest", "NavigationAttempt", "NavigationOutcome",
     "PathCost", "RequestState", "TaskManager",
+    "PolicyConfig", "BlockageObservation", "BlockageStatus", "FailureReason",
 ]
