@@ -57,11 +57,11 @@ Visualization Manager:
         Durability Policy: Volatile
         Depth: 5
     - Class: rviz_default_plugins/Polygon
-      Name: Safety stop zone
+      Name: Safety approach footprint
       Enabled: true
       Color: 255; 0; 0
       Topic:
-        Value: /polygon_stop
+        Value: /footprint_approach
         Reliability Policy: Reliable
         Durability Policy: Volatile
         Depth: 5

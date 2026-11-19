@@ -76,6 +76,74 @@ class RoomNavigator(Node):
         t = self.tf.lookup_transform('map', 'base_footprint', Time()).transform
         return t.translation.x, t.translation.y
 
+    def wait_ready(self, action_name, limit):
+        self.spin_until(lambda: self.tf.can_transform('map', 'base_footprint', Time()),
+                        limit, 'map -> base_footprint (SLAM)')
+        if not self.client.wait_for_server(timeout_sec=limit):
+            raise TimeoutError('Nav2 action server %r not available' % action_name)
+        # The action server exists before bt_navigator is active and rejects goals until then.
+        self.wait_until_active('bt_navigator', limit)
+
+    def navigate(self, x, y, yaw, timeout, label):
+        """Send one map-frame goal and wait for Nav2's terminal result.
+
+        Returns status, wall time, recoveries and Nav2's error fields. On timeout
+        the goal is cancelled and TimeoutError is raised.
+        """
+        goal = NavigateToPose.Goal()
+        goal.pose = PoseStamped()
+        goal.pose.header.frame_id = 'map'
+        goal.pose.header.stamp = self.get_clock().now().to_msg()
+        goal.pose.pose.position.x, goal.pose.pose.position.y = x, y
+        o = goal.pose.pose.orientation
+        o.x, o.y, o.z, o.w = yaw_to_quaternion(yaw)
+
+        self.feedback = None
+        started = time.monotonic()
+        future = self.client.send_goal_async(goal, feedback_callback=self._feedback)
+        self.spin_until(future.done, 30, 'goal acceptance')
+        goal_handle = future.result()
+        if not goal_handle.accepted:
+            raise RuntimeError('Nav2 rejected the goal')
+        print(json.dumps({'event': 'goal_accepted', 'room': label}), flush=True)
+
+        result_future = goal_handle.get_result_async()
+        last_print = 0.0
+        try:
+            while not result_future.done():
+                if time.monotonic() > started + timeout:
+                    raise TimeoutError('navigation exceeded %.0f s' % timeout)
+                rclpy.spin_once(self, timeout_sec=0.1)
+                if self.feedback is not None and time.monotonic() - last_print > 3:
+                    last_print = time.monotonic()
+                    print(json.dumps({'event': 'feedback', 'room': label,
+                                      'distance_remaining_m': round(self.feedback.distance_remaining, 2),
+                                      'recoveries': self.feedback.number_of_recoveries}), flush=True)
+        except BaseException:
+            cancel = goal_handle.cancel_goal_async()
+            try:
+                self.spin_until(cancel.done, 5, 'goal cancellation')
+                # Acceptance is not the end: Nav2 rejects (aborts) a new goal sent
+                # while this one is still winding down, so wait for its result.
+                self.spin_until(result_future.done, 20, 'cancelled goal to finish')
+            except TimeoutError:
+                pass
+            raise
+        result = result_future.result()
+        return {'nav2_status': STATUS_NAMES.get(result.status, str(result.status)),
+                'wall_seconds': round(time.monotonic() - started, 1),
+                'recoveries': self.feedback.number_of_recoveries if self.feedback else 0,
+                'error_code': getattr(result.result, 'error_code', None),
+                'error_msg': getattr(result.result, 'error_msg', '')}
+
+    def truth_now(self, wait=3.0):
+        """Latest simulator pose (evaluation only), or None if the diagnostic is missing."""
+        try:
+            self.spin_until(lambda: self.truth is not None, wait, 'ground truth')
+        except TimeoutError:
+            return None
+        return self.truth
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -93,67 +161,23 @@ def main(argv=None):
     x, y, yaw = goal_for(fixture, args.room)
     rclpy.init()
     node = RoomNavigator(args.action)
-    goal_handle = None
     report = {'room': args.room, 'goal_map': {'x': x, 'y': y, 'yaw': yaw},
               'test_fixture': fixture.get('test_fixture', False)}
     try:
-        node.spin_until(lambda: node.tf.can_transform('map', 'base_footprint', Time()),
-                        args.startup_timeout, 'map -> base_footprint (SLAM)')
-        if not node.client.wait_for_server(timeout_sec=args.startup_timeout):
-            raise TimeoutError('Nav2 action server %r not available' % args.action)
-        # The action server exists before bt_navigator is active and rejects goals until then.
-        node.wait_until_active('bt_navigator', args.startup_timeout)
+        node.wait_ready(args.action, args.startup_timeout)
         report['start_map'] = dict(zip(('x', 'y'), node.map_pose()))
-
-        goal = NavigateToPose.Goal()
-        goal.pose = PoseStamped()
-        goal.pose.header.frame_id = 'map'
-        goal.pose.header.stamp = node.get_clock().now().to_msg()
-        goal.pose.pose.position.x, goal.pose.pose.position.y = x, y
-        q = yaw_to_quaternion(yaw)
-        o = goal.pose.pose.orientation
-        o.x, o.y, o.z, o.w = q
-
-        started = time.monotonic()
-        future = node.client.send_goal_async(goal, feedback_callback=node._feedback)
-        node.spin_until(future.done, 30, 'goal acceptance')
-        goal_handle = future.result()
-        if not goal_handle.accepted:
-            raise RuntimeError('Nav2 rejected the goal')
-        print(json.dumps({'event': 'goal_accepted', 'room': args.room}), flush=True)
-
-        result_future = goal_handle.get_result_async()
-        last_print = 0.0
-        deadline = started + args.timeout
-        while not result_future.done():
-            if time.monotonic() > deadline:
-                raise TimeoutError('navigation exceeded %.0f s' % args.timeout)
-            rclpy.spin_once(node, timeout_sec=0.1)
-            if node.feedback is not None and time.monotonic() - last_print > 3:
-                last_print = time.monotonic()
-                print(json.dumps({'event': 'feedback',
-                                  'distance_remaining_m': round(node.feedback.distance_remaining, 2),
-                                  'recoveries': node.feedback.number_of_recoveries}), flush=True)
-        result = result_future.result()
-        goal_handle = None
-        status = STATUS_NAMES.get(result.status, str(result.status))
-        report.update({'nav2_status': status, 'wall_seconds': round(time.monotonic() - started, 1),
-                       'recoveries': node.feedback.number_of_recoveries if node.feedback else 0,
-                       'error_code': getattr(result.result, 'error_code', None),
-                       'error_msg': getattr(result.result, 'error_msg', '')})
+        report.update(node.navigate(x, y, yaw, args.timeout, args.room))
         final = node.map_pose()
         report['final_map'] = {'x': final[0], 'y': final[1]}
         report['final_error_m'] = round(math.hypot(final[0] - x, final[1] - y), 3)
 
         # Evaluation only: where did the robot really end up?
-        try:
-            node.spin_until(lambda: node.truth is not None, 3, 'ground truth')
-        except TimeoutError:
-            report['ground_truth_world'] = None  # diagnostic missing; Nav2 result still decides
-        if node.truth is not None:
-            report['ground_truth_world'] = {'x': round(node.truth.x, 3), 'y': round(node.truth.y, 3)}
-            report['inside_room'] = inside_room(fixture, args.room, node.truth.x, node.truth.y)
-        ok = status == 'SUCCEEDED' and report.get('inside_room') is not False
+        truth = node.truth_now()
+        report['ground_truth_world'] = None  # diagnostic missing; Nav2 result still decides
+        if truth is not None:
+            report['ground_truth_world'] = {'x': round(truth.x, 3), 'y': round(truth.y, 3)}
+            report['inside_room'] = inside_room(fixture, args.room, truth.x, truth.y)
+        ok = report['nav2_status'] == 'SUCCEEDED' and report.get('inside_room') is not False
         report['passed'] = ok
         print(json.dumps(report, sort_keys=True), flush=True)
         return 0 if ok else 1
@@ -162,12 +186,6 @@ def main(argv=None):
         print(json.dumps(report, sort_keys=True), flush=True)
         return 1
     finally:
-        if goal_handle is not None:
-            cancel = goal_handle.cancel_goal_async()
-            try:
-                node.spin_until(cancel.done, 5, 'goal cancellation')
-            except TimeoutError:
-                pass
         node.destroy_node()
         rclpy.shutdown()
 

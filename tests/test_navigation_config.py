@@ -8,7 +8,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / 'ros2_ws/src/carehome_navigation'
 sys.path.insert(0, str(PACKAGE))
-from carehome_navigation.room_goal import goal_for, inside_room, load_fixture, yaw_to_quaternion
+from carehome_navigation.room_goal import (clearance_to_box, goal_for, inside_room, load_fixture,
+                                           obstacle_box, yaw_to_quaternion)
 
 try:
     import yaml
@@ -47,6 +48,25 @@ class RoomGoalTests(unittest.TestCase):
         for bad in (math.nan, True, '1', None):
             with self.assertRaises(ValueError):
                 goal_for({'rooms': {'r': {'x': bad, 'y': 0, 'yaw': 0}}}, 'r')
+
+    def test_trolley_footprint_covers_room_2_doorway(self):
+        # Room 2's doorway gap is y in [-0.6, 0.6] in the resident corridor wall
+        # at x = 1.275; the trolley must span it so no route into Room 2 exists.
+        box = obstacle_box(self.fixture, 'doorway_trolley')
+        self.assertLessEqual(box['y_min'], -0.6)
+        self.assertGreaterEqual(box['y_max'], 0.6)
+        self.assertLess(box['x_min'], 1.275)
+        self.assertGreater(box['x_max'], 1.275)
+        with self.assertRaises(ValueError):
+            obstacle_box(self.fixture, 'sofa')
+
+    def test_clearance_to_box_for_a_round_robot(self):
+        box = {'x_min': 1.0, 'x_max': 1.55, 'y_min': -0.65, 'y_max': 0.65}
+        self.assertAlmostEqual(clearance_to_box(box, 0.5, 0.0, 0.11), 0.39)   # west of it
+        self.assertAlmostEqual(clearance_to_box(box, 1.2, -1.0, 0.11), 0.24)  # south of it
+        self.assertAlmostEqual(clearance_to_box(box, 0.7, 0.95, 0.0), 0.3 * 2 ** 0.5)  # corner
+        self.assertAlmostEqual(clearance_to_box(box, 0.95, 0.0, 0.11), -0.06)  # touching
+        self.assertLess(clearance_to_box(box, 1.2, 0.0, 0.11), -0.11)          # centre inside
 
     def test_quaternion_is_normalised(self):
         q = yaw_to_quaternion(math.pi / 2)
@@ -113,8 +133,17 @@ class Nav2ParamsTests(unittest.TestCase):
         monitor = self.params['collision_monitor']['ros__parameters']
         self.assertEqual(monitor['cmd_vel_out_topic'], 'cmd_vel')
         self.assertEqual(monitor['cmd_vel_in_topic'], 'cmd_vel_smoothed')
-        self.assertIn('PolygonStop', monitor['polygons'])
-        self.assertEqual(monitor['PolygonStop']['action_type'], 'stop')
+        self.assertEqual(monitor['FootprintApproach']['action_type'], 'approach')
+        self.assertIn('FootprintApproach', monitor['polygons'])
+
+    def test_no_safety_zone_can_freeze_the_robot_in_place(self):
+        # Regression: a 0.17 m "stop" circle around the robot zeroed every
+        # command near a wall corner, including spin/back-up recoveries, and
+        # the robot never moved again. Only motion-aware zones are allowed.
+        monitor = self.params['collision_monitor']['ros__parameters']
+        for name in monitor['polygons']:
+            if monitor[name].get('enabled', True):
+                self.assertNotIn(monitor[name]['action_type'], ('stop', 'slowdown', 'limit'), name)
 
     def test_speed_limits_respect_turtlebot3_burger(self):
         smoother = self.params['velocity_smoother']['ros__parameters']

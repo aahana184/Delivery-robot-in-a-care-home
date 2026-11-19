@@ -3,6 +3,7 @@
 # into one resident room. Run inside the sourced Dev Container from the repo root:
 #   bash simulation/verify_navigation.sh            # Room 2, headless
 #   ROOM=room_1 GUI=true bash simulation/verify_navigation.sh
+# CHECK selects the check script (default navigate_to_room); see verify_blocked_door.sh.
 set -eo pipefail
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source /opt/ros/jazzy/setup.bash
@@ -40,10 +41,13 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "Launch log: $log_dir/launch.log"
+check="${CHECK:-navigate_to_room}"
 status=0
-ros2 run carehome_navigation navigate_to_room --room "$room" | tee "$log_dir/result.jsonl" || status=$?
-if [ "$status" -eq 0 ]; then
+ros2 run carehome_navigation "$check" --room "$room" | tee "$log_dir/result.jsonl" || status=$?
+if [ "$status" -eq 0 ] && [ "$check" = navigate_to_room ]; then
   echo "PASS: Nav2 reached $room"
+elif [ "$status" -eq 0 ]; then
+  echo "PASS: $check ($room, world $world)"
 else
   echo "FAIL: see $log_dir (last launch lines below)" >&2
   tail -n 40 "$log_dir/launch.log" >&2

@@ -38,3 +38,27 @@ def inside_room(fixture, room, x, y):
     if bounds is None:
         return None
     return bounds['x_min'] <= x <= bounds['x_max'] and bounds['y_min'] <= y <= bounds['y_max']
+
+
+def obstacle_box(fixture, name):
+    """Evaluation-only obstacle footprint in simulator world coordinates."""
+    try:
+        box = fixture['evaluation_only_obstacles'][name]
+    except KeyError:
+        raise ValueError('no evaluation-only obstacle named %r' % name)
+    if not box['x_min'] < box['x_max'] or not box['y_min'] < box['y_max']:
+        raise ValueError('obstacle %r has an empty footprint' % name)
+    return box
+
+
+def clearance_to_box(box, x, y, robot_radius):
+    """Gap in metres between a round robot at (x, y) and an axis-aligned box.
+
+    Negative means the robot's footprint overlaps the box.
+    """
+    dx = max(box['x_min'] - x, 0.0, x - box['x_max'])
+    dy = max(box['y_min'] - y, 0.0, y - box['y_max'])
+    if dx == 0.0 and dy == 0.0:  # centre inside the box
+        inside = min(x - box['x_min'], box['x_max'] - x, y - box['y_min'], box['y_max'] - y)
+        return -inside - robot_radius
+    return math.hypot(dx, dy) - robot_radius

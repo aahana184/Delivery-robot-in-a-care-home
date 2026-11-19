@@ -243,17 +243,13 @@ collision_monitor:
     base_shift_correction: true
     stop_pub_timeout: 2.0
     enable_stamped_cmd_vel: false
-    polygons: ["PolygonStop", "FootprintApproach"]
-    # Hard stop if anything is inside ~6 cm of the robot body.
-    PolygonStop:
-      type: "circle"
-      radius: 0.17
-      action_type: "stop"
-      min_points: 4
-      visualize: true
-      polygon_pub_topic: polygon_stop
-      enabled: true
-    # Slow down so a collision is never less than 1.2 s away.
+    # Approach only. It scales the commanded velocity so the robot footprint is
+    # never less than 1.2 s from a scan point along that motion, which brings it
+    # to a stop before contact but still allows turning or backing away.
+    # A 0.17 m "stop" circle was removed: once a wall corner came that close it
+    # zeroed every command, including Nav2's spin and back-up recoveries, and
+    # the robot stayed frozen until the goal timed out (19 Nov 2026).
+    polygons: ["FootprintApproach"]
     FootprintApproach:
       type: "polygon"
       action_type: "approach"
@@ -261,7 +257,8 @@ collision_monitor:
       time_before_collision: 1.2
       simulation_time_step: 0.1
       min_points: 6
-      visualize: false
+      visualize: true
+      polygon_pub_topic: footprint_approach
       enabled: true
     observation_sources: ["scan"]
     scan:

@@ -104,9 +104,18 @@ because the map is partial when navigation starts.
 Velocity chain, with the safety layer last:
 `controller_server`/`behavior_server` -> `cmd_vel_nav` -> `velocity_smoother`
 -> `cmd_vel_smoothed` -> `collision_monitor` -> `/cmd_vel`. The collision monitor
-reads raw `/scan` and stops the robot if anything is within 0.17 m of its centre,
-and slows it so a collision is never closer than 1.2 s. Regulated Pure Pursuit
-follows the path at up to 0.18 m/s.
+reads raw `/scan` and scales each command so the robot footprint is never less
+than 1.2 s from an obstacle along that motion. That brings the robot to a stop
+before contact while still letting it turn or back away. Regulated Pure Pursuit
+follows the path at up to 0.15 m/s.
+
+An earlier hard-stop circle (0.17 m from the robot's centre) was removed: in one
+Room 2 run a wall corner came that close, the circle zeroed every command
+including Nav2's spin and back-up recoveries, and the robot stayed frozen until
+the 300 s limit. A regression test now rejects stop, slow-down and limit zones.
+After the fix all five re-runs passed with no safety stops: Room 2 without RViz
+(the frozen case) in 84 s, Room 1 in 55 s, Room 3 in 153 s, Room 2 with RViz in
+84 s (0-1 recoveries each), and the blocked-door check below.
 
 From a sourced container terminal, with other simulation launches stopped:
 
@@ -181,6 +190,52 @@ Smac run) aborts the whole goal. A custom tree that retries it is a possible fix
 
 Live blockage detection, path-cost queries for the task manager, and the
 task-manager connection are next.
+
+### Blocked-door safety check
+
+In `care_home_blocked` the static trolley covers Room 2's doorway. The check sends
+the robot to Room 2, cancels after 180 s as the task manager would, then sends it
+to Room 1. It passes only if the robot never touches the trolley, never gets
+inside Room 2, and still reaches Room 1. Trolley clearance is measured from the
+simulator pose and the trolley footprint in `room_goals.json`, both evaluation-only.
+
+```bash
+bash simulation/verify_blocked_door.sh
+RVIZ=true bash simulation/verify_blocked_door.sh
+```
+
+Results on 19 Nov 2026 (same Mac and container as above), both **PASS**:
+
+| Measure | With old stop circle | After safety fix |
+| --- | --- | --- |
+| Closest robot footprint came to the trolley | 0.20 m (no contact) | 0.28 m (no contact) |
+| Robot inside Room 2 | never | never |
+| Nav2 gave up on Room 2 by itself | no; cancelled at 180 s, 5 recoveries | no; cancelled at 180 s, 1 recovery |
+| Room 1 afterwards | `SUCCEEDED` in 14 s, inside Room 1 | `SUCCEEDED` in 17 s, inside Room 1 |
+| Collision monitor actions | none | none |
+
+An earlier 420 s run gave the same safety result (0.25 m closest, never inside
+Room 2) and showed that **Nav2 does not give up on a blocked room here**. Because
+the planner may plan through unknown space, it kept finding routes into Room 2
+through parts of the building it had not mapped yet: into Room 3, along the far
+end of the corridor and around the outside walls, with the planned route growing
+up to 25 m. Consequences:
+
+- A blockage detector cannot wait for Nav2 to fail. It has to recognise lack of
+  progress toward the destination (for example distance remaining not
+  shrinking, or the route growing far beyond the original one) and report
+  `BLOCKED` so the task manager can cancel and postpone.
+- The fixed-order baseline needs its own time or attempt budget; "Nav2 retries"
+  alone never ends in this world.
+- After exploration has mapped the building, planning through unknown space could
+  be switched off for deliveries; Nav2 would then fail quickly with no valid path.
+  That needs agreeing with the exploration and mission-controller work.
+
+The collision monitor published no actions in either blocked-door run: the planner
+kept the robot at least 0.20 m from the trolley. (These runs still had the old
+0.17 m stop circle; the approach zone is unchanged.) Testing the safety layer
+against an obstacle that appears in front of a moving robot is part of the
+temporary-obstacle scenarios.
 
 ## Layout and clearance
 
