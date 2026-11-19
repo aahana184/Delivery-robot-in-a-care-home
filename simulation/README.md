@@ -94,6 +94,66 @@ alignment; it produces a partial map, not a complete autonomous mission.
 Abdul's mapping boundary and readiness conditions are in the
 [interface guide](../docs/interfaces.md#mapping-interface-for-nav2).
 
+## Nav2 navigation (first target: reach one room)
+
+`carehome_navigation` adds Nav2 on top of the fresh SLAM launch. SLAM Toolbox
+stays the only `map -> odom` source: there is no AMCL and no map server. The
+global costmap reads the live `/map`; the planner may plan through unknown space
+because the map is partial when navigation starts.
+
+Velocity chain, with the safety layer last:
+`controller_server`/`behavior_server` -> `cmd_vel_nav` -> `velocity_smoother`
+-> `cmd_vel_smoothed` -> `collision_monitor` -> `/cmd_vel`. The collision monitor
+reads raw `/scan` and stops the robot if anything is within 0.17 m of its centre,
+and slows it so a collision is never closer than 1.2 s. Regulated Pure Pursuit
+follows the path at up to 0.18 m/s.
+
+From a sourced container terminal, with other simulation launches stopped:
+
+```bash
+export ROS_DOMAIN_ID=74
+ros2 launch carehome_navigation navigation.launch.py world:=care_home rviz:=true
+```
+
+RViz shows the map, both costmaps, the planned path and the red safety-stop
+zone. Use **2D Goal Pose** to send a goal by clicking, or in a second terminal:
+
+```bash
+ros2 run carehome_navigation navigate_to_room --room room_2
+```
+
+Automated check (isolated domain 88, headless, Room 2 by default):
+
+```bash
+bash simulation/verify_navigation.sh
+ROOM=room_1 bash simulation/verify_navigation.sh
+```
+
+It passes only when Nav2 returns `SUCCEEDED` and the simulator's diagnostic pose
+is inside the requested room. Logs are under `ros2_ws/log/navigation-check.*`.
+
+Room goals in [`room_goals.json`](../ros2_ws/src/carehome_navigation/config/room_goals.json)
+are a **test fixture**: map-frame points worked out from the documented layout and
+spawn pose (SLAM's map origin is the start pose). They are not operator-labelled
+entrances and must be replaced before real delivery runs. The world bounds in the
+same file are evaluation-only and are never sent to Nav2. Status: **verified once** on 19 Nov 2026 (Apple Silicon, 8 GB Mac, Docker VM
+with 4 GB, software rendering, RViz open): `PASS: Nav2 reached room_2` in 80 s
+wall time, Nav2 `SUCCEEDED`, 0 recoveries, stopped 0.20 m from the goal, and the
+diagnostic pose (2.30, 0.08) inside Room 2. This is a single run of Room 2 only;
+Rooms 1 and 3, repeated runs and the blocked world are not yet tested.
+
+Tuning learned from the first runs on this hardware:
+
+- The global costmap is a 24 m rolling window. Sized to the partial SLAM map it
+  rejected Room 2 as `GOAL_OUTSIDE_MAP` (error 204).
+- `default_server_timeout` is 500 ms. Nav2's 20 ms default aborted the run when
+  the loaded container acknowledged the planner late.
+- Turns are limited to 0.4 rad/s (the verified mapping fixture uses 0.25 rad/s).
+  At 1 rad/s SLAM smeared the map while the robot turned.
+
+Live blockage detection, path-cost queries for the task manager, and the
+task-manager connection are next.
+
 ## Layout and clearance
 
 | Space | Clear dimensions / arrangement |

@@ -90,8 +90,9 @@ registered yet; the Python suite and ROS smoke test provide the current checks.
 See [the interface guide](docs/interfaces.md#configuration-and-shared-jazzy-checks)
 for manual delivery commands. For Gazebo, sensor checks and mapping with
 RViz/teleoperation, see
-[simulation setup](simulation/README.md#sensor-based-mapping). Real Nav2 integration
-remains separate.
+[simulation setup](simulation/README.md#sensor-based-mapping). Nav2 navigation to a
+room is in [Nav2 navigation](simulation/README.md#nav2-navigation-first-target-reach-one-room);
+it has not yet been connected to the task manager.
 
 ## Evaluation
 
