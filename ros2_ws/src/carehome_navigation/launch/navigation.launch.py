@@ -7,10 +7,11 @@ from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, TimerAction
+from launch.actions import (DeclareLaunchArgument, GroupAction, IncludeLaunchDescription,
+                            OpaqueFunction, TimerAction)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 NAV2_NODES = [
@@ -24,22 +25,40 @@ NAV2_NODES = [
 ]
 
 
-def generate_launch_description():
-    sim_share = Path(get_package_share_directory('carehome_simulation'))
-    nav_share = Path(get_package_share_directory('carehome_navigation'))
-    params = LaunchConfiguration('params_file')
-    nav2 = [
+def delayed_nav2(context):
+    """Nav2 servers, then the lifecycle manager, after fixed delays.
+
+    Values are resolved here, at launch time. The timers fire seconds later; if
+    they still referred to launch configurations, an including launch file that
+    scopes this one (GroupAction scoped=True) would already have discarded them
+    and Nav2 would never start ("launch configuration 'nav2_delay_s' does not
+    exist").
+    """
+    params = LaunchConfiguration('params_file').perform(context)
+    nav2_delay = float(LaunchConfiguration('nav2_delay_s').perform(context))
+    lifecycle_delay = float(LaunchConfiguration('lifecycle_delay_s').perform(context))
+    servers = [
         Node(package=package, executable=executable, name=executable, output='screen',
-             parameters=[params, {'use_sim_time': True}], remappings=remaps,
-             respawn=False)
+             parameters=[params, {'use_sim_time': True}], remappings=remaps, respawn=False)
         for package, executable, remaps in NAV2_NODES
     ]
-    # Started a few seconds after the servers: Nav2's lifecycle manager gives a
-    # node about 2 s to answer get_state and aborts the whole bringup otherwise,
-    # which happened once while the container was busy starting everything.
+    # Nav2's lifecycle manager gives a node about 2 s to answer get_state and
+    # aborts the whole bringup otherwise, which kept happening to bt_navigator in
+    # the busy container. It therefore does not autostart (see nav2_params.yaml);
+    # nav2_bringup starts it once every node is responsive.
     lifecycle_manager = Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
                              name='lifecycle_manager_navigation', output='screen',
                              parameters=[params, {'use_sim_time': True}])
+    # Waits until every managed node answers, then starts them (with retries).
+    bringup = Node(package='carehome_navigation', executable='nav2_bringup', name='nav2_bringup',
+                   output='screen', parameters=[{'use_sim_time': True, 'params_file': params}])
+    return [TimerAction(period=nav2_delay, actions=servers),
+            TimerAction(period=nav2_delay + lifecycle_delay, actions=[lifecycle_manager, bringup])]
+
+
+def generate_launch_description():
+    sim_share = Path(get_package_share_directory('carehome_simulation'))
+    nav_share = Path(get_package_share_directory('carehome_navigation'))
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='care_home',
                               choices=['care_home', 'care_home_blocked']),
@@ -48,6 +67,8 @@ def generate_launch_description():
         DeclareLaunchArgument('params_file', default_value=str(nav_share / 'config/nav2_params.yaml')),
         DeclareLaunchArgument('nav2_delay_s', default_value='8.0',
                               description='Wall seconds before Nav2 starts, so SLAM has a first map'),
+        DeclareLaunchArgument('lifecycle_delay_s', default_value='6.0',
+                              description='Extra wall seconds before Nav2 lifecycle bringup'),
         # Scoped so the included rviz:=false does not leak into this launch's own rviz flag.
         GroupAction(scoped=True, actions=[IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(sim_share / 'launch/mapping.launch.py')),
@@ -58,10 +79,5 @@ def generate_launch_description():
              arguments=['-d', str(nav_share / 'config/navigation.rviz')],
              parameters=[{'use_sim_time': True}],
              condition=IfCondition(LaunchConfiguration('rviz'))),
-        DeclareLaunchArgument('lifecycle_delay_s', default_value='6.0',
-                              description='Extra wall seconds before Nav2 lifecycle bringup'),
-        TimerAction(period=LaunchConfiguration('nav2_delay_s'), actions=nav2),
-        TimerAction(period=PythonExpression([LaunchConfiguration('nav2_delay_s'), ' + ',
-                                             LaunchConfiguration('lifecycle_delay_s')]),
-                    actions=[lifecycle_manager]),
+        OpaqueFunction(function=delayed_nav2),
     ])

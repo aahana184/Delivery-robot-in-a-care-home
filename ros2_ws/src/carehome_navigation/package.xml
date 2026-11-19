@@ -8,12 +8,15 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
   <exec_depend>carehome_simulation</exec_depend>
+  <exec_depend>carehome_interfaces</exec_depend>
+  <exec_depend>carehome_task_manager</exec_depend>
   <exec_depend>navigation2</exec_depend>
   <exec_depend>nav2_msgs</exec_depend>
   <exec_depend>nav2_collision_monitor</exec_depend>
   <exec_depend>nav2_regulated_pure_pursuit_controller</exec_depend>
   <exec_depend>slam_toolbox</exec_depend>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <exec_depend>action_msgs</exec_depend>
   <exec_depend>lifecycle_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>

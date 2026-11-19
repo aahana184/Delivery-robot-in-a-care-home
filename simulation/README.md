@@ -237,6 +237,95 @@ kept the robot at least 0.20 m from the trolley. (These runs still had the old
 against an obstacle that appears in front of a moving robot is part of the
 temporary-obstacle scenarios.
 
+## Live blockage detection
+
+`blockage_detector` (package `carehome_navigation`) gives the task manager the
+`BLOCKED` / `PROGRESS` / `UNKNOWN` evidence its adaptive policy expects on
+`delivery/blockage`. It listens only to the task manager's own topics:
+`delivery/ownership` (run, grant, clock origin), `delivery/status` (which
+attempt is `ACTIVE` and to which room) and the `navigation_feedback` events on
+`delivery/events` (Nav2 distance remaining and robot pose). It publishes about
+once a second, with run-clock timestamps and a 3 s `valid_until` refreshed each
+second so continuous evidence stays continuous.
+
+It does not wait for Nav2 to fail, because in the blocked-door tests Nav2 never
+gave up by itself. For the active attempt it reports:
+
+| Status | When |
+| --- | --- |
+| `PROGRESS` | In the last 30 s the robot reached a new best (by 0.25 m) in **either** Nav2's route distance or its straight-line distance to the room |
+| `BLOCKED` | No new best in either for 30 s; **or** it got within 2.5 m of the room and then moved 1.5 m further away (reached the doorway and turned back); **or** the route grew to 1.6x and 3 m beyond the first one |
+| `UNKNOWN` | No feedback for 5 s, or no distance estimate yet |
+
+Both distances are needed. On a map that is still being built the route grows
+as walls appear, which gave false stalls in replayed Room 3 runs, while a detour
+through unmapped space makes the route shrink as the robot drives it. The task
+manager decides what to do: after 20 s of continuous `BLOCKED` it cancels and
+postpones the request. Room poses for the straight-line measure come from the
+same `carehome_destinations.json` the task manager navigates to (a test fixture
+like `room_goals.json`).
+
+`delivery_navigation.launch.py` runs the whole stack: Gazebo, SLAM, Nav2, the
+task manager (adaptive policy, `result_timeout_s` 300) and the detector. The end-to-end check stands in for
+the mission controller (it grants DELIVERY readiness) and the request sender:
+
+```bash
+bash simulation/verify_delivery_blockage.sh                  # trolley blocks urgent Room 2
+SCENARIO=clear bash simulation/verify_delivery_blockage.sh   # no trolley: false-alarm check
+RVIZ=true bash simulation/verify_delivery_blockage.sh
+```
+
+Results on 19 Nov 2026 with the final settings (same Mac and container as above):
+
+**Blocked door: PASS.** An urgent Room 2 request (trolley across its door) and
+a normal Room 1 request:
+
+| Run time | Event |
+| --- | --- |
+| 12 s | Room 2 dispatched first (priority 3) |
+| 109 s | Detector `BLOCKED`: "reached 1.86 m from the destination, now 3.39 m away" |
+| 129 s | 20 s grace over: Room 2 cancelled (`persistent_blockage`) and postponed; Room 1 dispatched |
+| 139 s | Room 1 delivered, robot inside Room 1 |
+| 149-210 s | Room 2 retried, `BLOCKED` after 31 s with no progress, postponed again |
+| 230-312 s | Third attempt; the 300 s request timeout fails it with a staff alert |
+
+There were no `BLOCKED` reports on the Room 1 attempt. The closest the robot
+came to the trolley was 0.24 m, and it never entered Room 2.
+
+**Clear building: PASS.** Rooms 3, 2 and 1 were all delivered, each with the
+robot inside the room. There were **0** `BLOCKED` reports in 251 observations and no
+blockage registered by the task manager. This run used `request_timeout_s:=900`
+because its three requests are served one after another.
+
+Known gaps:
+
+- On the third Room 2 attempt the robot never came within 2.5 m of the door. Nav2's detour
+  route kept shrinking, so the detector reported `PROGRESS` for about 80 s and the request
+  timeout ended it rather than the detector. Remembering how close previous
+  attempts at the same room got would close this.
+- Thresholds (30 s, 2.5 m, 1.5 m, 1.6x + 3 m) are tuned to this layout and Nav2
+  setup from replays of 26 recorded Gazebo traces (6 kept as unit-test
+  fixtures) and these two runs, and need agreeing with the
+  scenario and experiment work. A short `BLOCKED` during Nav2's own recoveries
+  is expected and harmless below the 20 s policy grace.
+- The detector only sees progress. It cannot tell a person from a trolley, and it does
+  not use the laser scan directly.
+
+Fixes found while building this, now in the launch and test scripts:
+
+- **Nav2 bringup.** Nav2's lifecycle manager allows a node about 2 s to answer
+  and aborts the whole bringup otherwise. With the full stack running,
+  bt_navigator kept missing that. `nav2_bringup` now starts Nav2 once every node
+  answers, with retries (`autostart: false`).
+- **Launch settings.** `navigation.launch.py` resolves its settings at launch
+  time. Its delayed Nav2 start failed ("launch configuration 'nav2_delay_s' does
+  not exist") when another launch file included it in a scoped group.
+- **Shared memory.** Force-stopped runs filled the container's 64 MB
+  `/dev/shm` with Fast DDS segments until nodes stopped discovering each other.
+  The test runner now runs `fastdds shm clean` before and after each run.
+- **Result timeout.** A 120 s navigation result timeout raised false staff alerts
+  on the ~135 s Room 3 trip, so the delivery launch uses 300 s.
+
 ## Layout and clearance
 
 | Space | Clear dimensions / arrangement |

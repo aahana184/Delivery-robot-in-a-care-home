@@ -68,6 +68,17 @@ class RoomGoalTests(unittest.TestCase):
         self.assertAlmostEqual(clearance_to_box(box, 0.95, 0.0, 0.11), -0.06)  # touching
         self.assertLess(clearance_to_box(box, 1.2, 0.0, 0.11), -0.11)          # centre inside
 
+    def test_task_manager_destinations_match_the_room_goals(self):
+        # The task manager drives to carehome_destinations.json and the detector
+        # measures straight-line progress to the same poses; keep them identical.
+        destinations = json.loads((PACKAGE / 'config/carehome_destinations.json').read_text())
+        self.assertTrue(destinations['test_fixture'])
+        self.assertEqual(destinations['frame_id'], 'map')
+        self.assertEqual(set(destinations['destinations']), set(self.fixture['rooms']))
+        for room, pose in destinations['destinations'].items():
+            self.assertEqual(tuple(pose[k] for k in ('x', 'y', 'yaw')), goal_for(self.fixture, room))
+            self.assertNotIn('path_cost', pose)  # real path costs are not known yet
+
     def test_quaternion_is_normalised(self):
         q = yaw_to_quaternion(math.pi / 2)
         self.assertAlmostEqual(sum(v * v for v in q), 1.0)
@@ -149,6 +160,15 @@ class Nav2ParamsTests(unittest.TestCase):
         smoother = self.params['velocity_smoother']['ros__parameters']
         self.assertLessEqual(smoother['max_velocity'][0], 0.22)
         self.assertLessEqual(abs(smoother['max_velocity'][2]), 2.84)
+
+    def test_nav2_is_started_by_the_bringup_helper_not_autostart(self):
+        # Regression: autostart aborted the whole bringup when bt_navigator
+        # answered get_state late, leaving Nav2 inactive for the run.
+        manager = self.params['lifecycle_manager_navigation']['ros__parameters']
+        self.assertIs(manager['autostart'], False)
+        launch = (PACKAGE / 'launch/navigation.launch.py').read_text()
+        self.assertIn("executable='nav2_bringup'", launch)
+        self.assertIn('scripts/nav2_bringup', (PACKAGE / 'CMakeLists.txt').read_text())
 
     def test_lifecycle_manager_starts_every_configured_server(self):
         managed = set(self.params['lifecycle_manager_navigation']['ros__parameters']['node_names'])

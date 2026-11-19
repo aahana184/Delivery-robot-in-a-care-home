@@ -332,6 +332,10 @@ the future on receipt. Refresh overlapping validity intervals to establish
 continuous blockage. Mismatched run/grant/destination/attempt IDs, duplicates,
 expired/out-of-order observations and evidence for inactive attempts are ignored.
 A new attempt needs new evidence. The input is not a physical stop command.
+A progress-based detector now publishes this input: `blockage_detector` in
+`carehome_navigation`, source `progress_detector`, 1 s period, 3 s validity.
+Its rules and Gazebo results are in
+[simulation setup](../simulation/README.md#live-blockage-detection).
 Detector thresholds remain Aahana's work; navigation failure alone cannot
 identify an obstacle as a person or trolley.
 

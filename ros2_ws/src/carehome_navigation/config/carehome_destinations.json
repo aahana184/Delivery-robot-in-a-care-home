@@ -1,0 +1,23 @@
+{
+  "test_fixture": true,
+  "provenance": "Same map-frame room goals as room_goals.json: worked out from the documented care-home layout and spawn pose for Gazebo tests, not labelled by an operator in a robot-built map. Replace before real delivery runs.",
+  "map_session_id": "carehome-fresh-slam",
+  "frame_id": "map",
+  "destinations": {
+    "room_1": {
+      "x": 5.6,
+      "y": 0.0,
+      "yaw": 0.0
+    },
+    "room_2": {
+      "x": 5.6,
+      "y": 4.0,
+      "yaw": 0.0
+    },
+    "room_3": {
+      "x": 5.6,
+      "y": 8.0,
+      "yaw": 0.0
+    }
+  }
+}

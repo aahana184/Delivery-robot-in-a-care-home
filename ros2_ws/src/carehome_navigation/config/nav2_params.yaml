@@ -270,7 +270,9 @@ collision_monitor:
 lifecycle_manager_navigation:
   ros__parameters:
     use_sim_time: true
-    autostart: true
+    # nav2_bringup starts the nodes once all of them answer get_state; Nav2's own
+    # autostart aborted the whole bringup when bt_navigator answered late.
+    autostart: false
     bond_timeout: 4.0
     node_names:
       - controller_server
