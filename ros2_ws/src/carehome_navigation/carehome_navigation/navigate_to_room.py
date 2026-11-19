@@ -138,6 +138,7 @@ def main(argv=None):
         goal_handle = None
         status = STATUS_NAMES.get(result.status, str(result.status))
         report.update({'nav2_status': status, 'wall_seconds': round(time.monotonic() - started, 1),
+                       'recoveries': node.feedback.number_of_recoveries if node.feedback else 0,
                        'error_code': getattr(result.result, 'error_code', None),
                        'error_msg': getattr(result.result, 'error_msg', '')})
         final = node.map_pose()

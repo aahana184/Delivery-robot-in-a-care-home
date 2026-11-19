@@ -136,23 +136,28 @@ Room goals in [`room_goals.json`](../ros2_ws/src/carehome_navigation/config/room
 are a **test fixture**: map-frame points worked out from the documented layout and
 spawn pose (SLAM's map origin is the start pose). They are not operator-labelled
 entrances and must be replaced before real delivery runs. The world bounds in the
-same file are evaluation-only and are never sent to Nav2. Status: **all three rooms verified once each** on 19 Nov 2026 (Apple Silicon,
+same file are evaluation-only and are never sent to Nav2.
+
+Status: **6 of 6 trials passed** on 19 Nov 2026, two per room (Apple Silicon,
 8 GB Mac, Docker VM with 4 GB, software rendering, RViz open), each from a fresh
-launch at the nurse-station spawn:
+launch at the nurse-station spawn with the current settings:
 
-| Room | Result | Wall time | Recoveries | Distance from goal | Diagnostic pose (world) |
-| --- | --- | --- | --- | --- | --- |
-| Room 1 | PASS, `SUCCEEDED` | 54 s | 1 | 0.19 m | (2.32, -3.94) |
-| Room 2 | PASS, `SUCCEEDED` | 80 s | 0 | 0.20 m | (2.30, 0.08) |
-| Room 3 | PASS, `SUCCEEDED` | 144 s | 2 | 0.20 m | (2.35, 4.14) |
+| Trial | Room | Result | Wall time | Recoveries | NavFn plan failures | "Collision ahead" stops |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Room 1 | PASS, `SUCCEEDED` | 48 s | 0 | 0 | 0 |
+| 2 | Room 2 | PASS, `SUCCEEDED` | 81 s | 0 | 0 | 0 |
+| 3 | Room 3 | PASS, `SUCCEEDED` | 149 s | 1 | 0 | 0 |
+| 4 | Room 1 | PASS, `SUCCEEDED` | 53 s | 0 | 0 | 0 |
+| 5 | Room 2 | PASS, `SUCCEEDED` | 79 s | 2 | 2 | 0 |
+| 6 | Room 3 | PASS, `SUCCEEDED` | 140 s | 1 | 1 | 0 |
 
-Room 3's two recoveries were NavFn planner failures ("Failed to create a plan
-from potential when a legal potential was found"), a known NavFn A* issue; the
-behaviour tree cleared the costmap, replanned and continued. Switching to the
-Smac 2D planner should be tried. One run per room is not a repeatability
-result, and the blocked world is not yet tested.
+Every run stopped 0.19-0.20 m from the goal with the diagnostic pose inside the
+requested room. No TF extrapolation errors and no failed Nav2 bringups occurred.
+NavFn still occasionally logs "Failed to create a plan from potential when a
+legal potential was found"; the behaviour tree replans and continues. Two runs per
+room is a small sample, and the blocked world is not yet tested.
 
-Tuning learned from the first runs on this hardware:
+Tuning learned on this hardware (each fix was prompted by a failed run):
 
 - The global costmap is a 24 m rolling window. Sized to the partial SLAM map it
   rejected Room 2 as `GOAL_OUTSIDE_MAP` (error 204).
@@ -160,6 +165,19 @@ Tuning learned from the first runs on this hardware:
   the loaded container acknowledged the planner late.
 - Turns are limited to 0.4 rad/s (the verified mapping fixture uses 0.25 rad/s).
   At 1 rad/s SLAM smeared the map while the robot turned.
+- Inflation uses Nav2's defaults (0.55 m radius, scaling 3.0). With 0.4 m / 4.0,
+  plans clipped the nurse-station doorway corner; the controller stopped for
+  "collision ahead" up to 61 times per run and some runs never left the room.
+- NavFn uses its default Dijkstra search. A* mode produced up to 8 plan failures
+  in one run.
+- The lifecycle manager starts 6 s after the Nav2 servers. Started together, it
+  once timed out asking `bt_navigator` for its state and aborted the bringup.
+- Smac 2D was tried as a replacement planner. It got stuck at the same doorway
+  under the old inflation, so the planner was not the cause and NavFn was kept.
+
+Known gap: in Jazzy's default behaviour tree a controller `TF_ERROR` is not
+recoverable, so a single "extrapolation into the future" TF race (seen once, in a
+Smac run) aborts the whole goal. A custom tree that retries it is a possible fix.
 
 Live blockage detection, path-cost queries for the task manager, and the
 task-manager connection are next.

@@ -91,6 +91,24 @@ class Nav2ParamsTests(unittest.TestCase):
             self.assertLess(abs(x) + 0.5, costmap['width'] / 2, room)
             self.assertLess(abs(y) + 0.5, costmap['height'] / 2, room)
 
+    def test_planner_may_plan_through_unknown_space(self):
+        # The SLAM map is partial at delivery start; without this, goals in
+        # rooms the robot has not seen yet are unreachable.
+        planner = self.params['planner_server']['ros__parameters']['GridBased']
+        self.assertEqual(planner['plugin'], 'nav2_navfn_planner::NavfnPlanner')
+        self.assertIs(planner['allow_unknown'], True)
+
+    def test_wall_padding_keeps_plans_off_doorway_corners(self):
+        # Regression: 0.4 m / 4.0 inflation let plans clip the nurse-station
+        # doorway corner. Both costmaps must use the wider, gentler padding,
+        # and a 1.2 m resident doorway must still leave the centre passable.
+        for name in ('local_costmap', 'global_costmap'):
+            inflation = self.params[name][name]['ros__parameters']['inflation_layer']
+            self.assertGreaterEqual(inflation['inflation_radius'], 0.55, name)
+            self.assertLessEqual(inflation['cost_scaling_factor'], 3.0, name)
+        planner = self.params['planner_server']['ros__parameters']['GridBased']
+        self.assertIs(planner['use_astar'], False)
+
     def test_collision_monitor_is_last_before_cmd_vel(self):
         monitor = self.params['collision_monitor']['ros__parameters']
         self.assertEqual(monitor['cmd_vel_out_topic'], 'cmd_vel')

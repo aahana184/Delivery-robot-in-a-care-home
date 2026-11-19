@@ -16,7 +16,10 @@ room="${ROOM:-room_2}"
 world="${WORLD:-care_home}"
 log_dir="$(mktemp -d "$repo_dir/ros2_ws/log/navigation-check.XXXXXX")"
 
-if [ -n "$(timeout 3 ros2 node list 2>/dev/null)" ]; then
+# Ask the network directly: the ros2 daemon caches nodes from a run that just
+# ended and would report the domain as busy for a while.
+ros2 daemon stop >/dev/null 2>&1 || true
+if [ -n "$(timeout 8 ros2 node list --no-daemon --spin-time 2 2>/dev/null)" ]; then
   echo "ROS domain $ROS_DOMAIN_ID is busy; set CAREHOME_NAV_TEST_DOMAIN_ID to a free one." >&2
   exit 2
 fi
@@ -32,6 +35,7 @@ cleanup() {
   kill -TERM -- "-$launch_pid" 2>/dev/null || true
   sleep 1
   kill -KILL -- "-$launch_pid" 2>/dev/null || true
+  ros2 daemon stop >/dev/null 2>&1 || true
 }
 trap cleanup EXIT INT TERM
 

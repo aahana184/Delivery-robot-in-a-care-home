@@ -111,10 +111,13 @@ local_costmap:
           raytrace_min_range: 0.0
           obstacle_max_range: 2.5
           obstacle_min_range: 0.0
+      # Nav2 default padding. A steep 0.4 m / 4.0 inflation let plans hug the
+      # nurse-station doorway corner, and the controller then kept stopping for
+      # "collision ahead" (live scan vs SLAM map differ by a few cm).
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.0
-        inflation_radius: 0.4
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.55
       always_send_full_costmap: true
 
 global_costmap:
@@ -157,10 +160,13 @@ global_costmap:
           raytrace_min_range: 0.0
           obstacle_max_range: 2.5
           obstacle_min_range: 0.0
+      # Nav2 default padding. A steep 0.4 m / 4.0 inflation let plans hug the
+      # nurse-station doorway corner, and the controller then kept stopping for
+      # "collision ahead" (live scan vs SLAM map differ by a few cm).
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.0
-        inflation_radius: 0.4
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.55
       always_send_full_costmap: false
 
 planner_server:
@@ -168,10 +174,14 @@ planner_server:
     use_sim_time: true
     expected_planner_frequency: 20.0
     planner_plugins: ["GridBased"]
+    # NavFn with its default full (Dijkstra) search. A* mode intermittently
+    # failed with "Failed to create a plan from potential" (8 times in one
+    # Room 3 run). Smac 2D was also tried; with the old tight inflation it got
+    # stuck at the same doorway corner as NavFn, so the planner was not the cause.
     GridBased:
       plugin: "nav2_navfn_planner::NavfnPlanner"
       tolerance: 0.3
-      use_astar: true
+      use_astar: false
       allow_unknown: true
 
 behavior_server:

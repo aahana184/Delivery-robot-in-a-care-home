@@ -10,7 +10,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, TimerAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 
 NAV2_NODES = [
@@ -34,9 +34,12 @@ def generate_launch_description():
              respawn=False)
         for package, executable, remaps in NAV2_NODES
     ]
-    nav2.append(Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
-                     name='lifecycle_manager_navigation', output='screen',
-                     parameters=[params, {'use_sim_time': True}]))
+    # Started a few seconds after the servers: Nav2's lifecycle manager gives a
+    # node about 2 s to answer get_state and aborts the whole bringup otherwise,
+    # which happened once while the container was busy starting everything.
+    lifecycle_manager = Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
+                             name='lifecycle_manager_navigation', output='screen',
+                             parameters=[params, {'use_sim_time': True}])
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='care_home',
                               choices=['care_home', 'care_home_blocked']),
@@ -55,5 +58,10 @@ def generate_launch_description():
              arguments=['-d', str(nav_share / 'config/navigation.rviz')],
              parameters=[{'use_sim_time': True}],
              condition=IfCondition(LaunchConfiguration('rviz'))),
+        DeclareLaunchArgument('lifecycle_delay_s', default_value='6.0',
+                              description='Extra wall seconds before Nav2 lifecycle bringup'),
         TimerAction(period=LaunchConfiguration('nav2_delay_s'), actions=nav2),
+        TimerAction(period=PythonExpression([LaunchConfiguration('nav2_delay_s'), ' + ',
+                                             LaunchConfiguration('lifecycle_delay_s')]),
+                    actions=[lifecycle_manager]),
     ])
