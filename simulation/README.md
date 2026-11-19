@@ -136,11 +136,21 @@ Room goals in [`room_goals.json`](../ros2_ws/src/carehome_navigation/config/room
 are a **test fixture**: map-frame points worked out from the documented layout and
 spawn pose (SLAM's map origin is the start pose). They are not operator-labelled
 entrances and must be replaced before real delivery runs. The world bounds in the
-same file are evaluation-only and are never sent to Nav2. Status: **verified once** on 19 Nov 2026 (Apple Silicon, 8 GB Mac, Docker VM
-with 4 GB, software rendering, RViz open): `PASS: Nav2 reached room_2` in 80 s
-wall time, Nav2 `SUCCEEDED`, 0 recoveries, stopped 0.20 m from the goal, and the
-diagnostic pose (2.30, 0.08) inside Room 2. This is a single run of Room 2 only;
-Rooms 1 and 3, repeated runs and the blocked world are not yet tested.
+same file are evaluation-only and are never sent to Nav2. Status: **all three rooms verified once each** on 19 Nov 2026 (Apple Silicon,
+8 GB Mac, Docker VM with 4 GB, software rendering, RViz open), each from a fresh
+launch at the nurse-station spawn:
+
+| Room | Result | Wall time | Recoveries | Distance from goal | Diagnostic pose (world) |
+| --- | --- | --- | --- | --- | --- |
+| Room 1 | PASS, `SUCCEEDED` | 54 s | 1 | 0.19 m | (2.32, -3.94) |
+| Room 2 | PASS, `SUCCEEDED` | 80 s | 0 | 0.20 m | (2.30, 0.08) |
+| Room 3 | PASS, `SUCCEEDED` | 144 s | 2 | 0.20 m | (2.35, 4.14) |
+
+Room 3's two recoveries were NavFn planner failures ("Failed to create a plan
+from potential when a legal potential was found"), a known NavFn A* issue; the
+behaviour tree cleared the costmap, replanned and continued. Switching to the
+Smac 2D planner should be tried. One run per room is not a repeatability
+result, and the blocked world is not yet tested.
 
 Tuning learned from the first runs on this hardware:
 
