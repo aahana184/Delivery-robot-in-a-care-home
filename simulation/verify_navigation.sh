@@ -3,7 +3,9 @@
 # into one resident room. Run inside the sourced Dev Container from the repo root:
 #   bash simulation/verify_navigation.sh            # Room 2, headless
 #   ROOM=room_1 GUI=true bash simulation/verify_navigation.sh
-# CHECK selects the check script (default navigate_to_room); see verify_blocked_door.sh.
+# CHECK selects the check script (default navigate_to_room), CHECK_ARGS adds its
+# arguments and LAUNCH the launch file; see verify_blocked_door.sh and
+# verify_delivery_blockage.sh.
 set -eo pipefail
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source /opt/ros/jazzy/setup.bash
@@ -17,6 +19,11 @@ room="${ROOM:-room_2}"
 world="${WORLD:-care_home}"
 log_dir="$(mktemp -d "$repo_dir/ros2_ws/log/navigation-check.XXXXXX")"
 
+# Force-stopped runs leave Fast DDS shared-memory segments behind; after a day of
+# testing they filled the container's 64 MB /dev/shm and nodes could no longer
+# discover each other. This removes only segments whose processes have exited.
+fastdds shm clean >/dev/null 2>&1 || true
+
 # Ask the network directly: the ros2 daemon caches nodes from a run that just
 # ended and would report the domain as busy for a while.
 ros2 daemon stop >/dev/null 2>&1 || true
@@ -25,8 +32,9 @@ if [ -n "$(timeout 8 ros2 node list --no-daemon --spin-time 2 2>/dev/null)" ]; t
   exit 2
 fi
 
-setsid ros2 launch carehome_navigation navigation.launch.py \
-  world:="$world" gui:="${GUI:-false}" rviz:="${RVIZ:-false}" \
+# shellcheck disable=SC2086  # LAUNCH_ARGS is a deliberate word list
+setsid ros2 launch carehome_navigation "${LAUNCH:-navigation.launch.py}" \
+  world:="$world" gui:="${GUI:-false}" rviz:="${RVIZ:-false}" ${LAUNCH_ARGS:-} \
   >"$log_dir/launch.log" 2>&1 &
 launch_pid=$!
 
@@ -37,13 +45,15 @@ cleanup() {
   sleep 1
   kill -KILL -- "-$launch_pid" 2>/dev/null || true
   ros2 daemon stop >/dev/null 2>&1 || true
+  fastdds shm clean >/dev/null 2>&1 || true
 }
 trap cleanup EXIT INT TERM
 
 echo "Launch log: $log_dir/launch.log"
 check="${CHECK:-navigate_to_room}"
 status=0
-ros2 run carehome_navigation "$check" --room "$room" | tee "$log_dir/result.jsonl" || status=$?
+# shellcheck disable=SC2086  # CHECK_ARGS is a deliberate word list
+ros2 run carehome_navigation "$check" --room "$room" ${CHECK_ARGS:-} | tee "$log_dir/result.jsonl" || status=$?
 if [ "$status" -eq 0 ] && [ "$check" = navigate_to_room ]; then
   echo "PASS: Nav2 reached $room"
 elif [ "$status" -eq 0 ]; then
