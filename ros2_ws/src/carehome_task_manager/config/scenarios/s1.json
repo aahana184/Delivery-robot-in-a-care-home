@@ -1,0 +1,10 @@
+{
+    "scenario": "s1",
+    "description": "Clear corridor, three requests; check nothing is broken.",
+    "world": "care_home",
+    "requests": [
+        {"request_id": "s1-r1", "destination_id": "room_2", "priority":3, "send_at_s":0},
+        {"request_id": "s1-r2", "destination_id": "room_1", "priority":2, "send_at_s":0},
+        {"request_id": "s1-r3", "destination_id": "room_3", "priority":1, "send_at_s":0}
+    ]
+}

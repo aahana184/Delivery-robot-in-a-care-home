@@ -1,0 +1,85 @@
+"""Request sender schedule logic; runs without ROS."""
+import json
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'ros2_ws/src/carehome_task_manager'))
+from carehome_task_manager.request_schedule import (RequestSchedule, load_scenario, parse_scenario)
+
+SCENARIOS = ROOT / 'ros2_ws/src/carehome_task_manager/config/scenarios'
+DESTINATIONS = json.loads(
+    (ROOT / 'ros2_ws/src/carehome_navigation/config/carehome_destinations.json').read_text())
+ROOMS = set(DESTINATIONS['destinations'])    
+
+
+def request(request_id='r1', destination_id='room_1', priority=2, send_at_s=0):
+    return {'request_id': request_id, 'destination_id': destination_id,
+            'priority': priority, 'send_at_s': send_at_s}
+
+
+def scenario(*requests):
+    return {'scenario': 'test', 'requests': list(requests)}
+
+
+class ParseScenarioTest(unittest.TestCase):
+    def test_sorted_by_send_time_then_id(self):
+        parsed = parse_scenario(scenario(request('b', send_at_s=10), request('a', send_at_s=0)))
+        self.assertEqual([r.request_id for r in parsed.requests], ['a', 'b'])
+
+    def test_rejects_invalid_priorities(self):
+        for bad in (0, 4, '3', True):
+            with self.subTest(priority=bad), self.assertRaises(ValueError):
+                parse_scenario(scenario(request(priority=bad)))
+                
+    def test_rejects_invalid_send_times(self):
+        for bad in (-1, float('nan'), '5', None):
+            with self.subTest(send_at_s=bad), self.assertRaises(ValueError):
+                parse_scenario(scenario(request(send_at_s=bad)))
+
+    def test_rejects_duplicate_request_ids(self):
+        with self.assertRaises(ValueError):
+            parse_scenario(scenario(request('r1'), request('r1', destination_id='room_2')))
+
+    def test_rejects_unknown_room(self):
+        with self.assertRaises(ValueError):
+            parse_scenario(scenario(request(destination_id='room_9')), known_destinations=ROOMS)
+
+
+class RequestScheduleTest(unittest.TestCase):
+    def setUp(self):
+        self.parsed = parse_scenario(scenario(request('now', send_at_s=0),
+                                              request('later', send_at_s=30)))
+
+    def test_nothing_before_readiness(self):
+        schedule = RequestSchedule(self.parsed.requests)
+        self.assertEqual(schedule.due(1000.0), [])
+
+    def test_times_are_relative_to_readiness(self):
+        schedule = RequestSchedule(self.parsed.requests)
+        schedule.start(100.0)
+        self.assertEqual([r.request_id for r in schedule.due(100.0)], ['now'])
+        self.assertEqual(schedule.due(129.9), [])
+        self.assertEqual([r.request_id for r in schedule.due(130.0)], ['later'])
+        self.assertTrue(schedule.done)
+
+    def test_each_request_released_once(self):
+        schedule = RequestSchedule(self.parsed.requests)
+        schedule.start(0.0)
+        released = []
+        for tenth in range(600):
+            released += [r.request_id for r in schedule.due(tenth / 10)]
+        self.assertEqual(released, ['now', 'later'])
+
+
+class ShippedScenariosTest(unittest.TestCase):
+    def test_s1_to_s5_load(self):
+        for name in ('s1', 's2', 's3', 's4', 's5'):
+            with self.subTest(scenario=name):
+                parsed = load_scenario(SCENARIOS / f'{name}.json', known_destinations=ROOMS)
+                self.assertEqual(parsed.name, name)
+
+
+if __name__ == '__main__':
+    unittest.main()

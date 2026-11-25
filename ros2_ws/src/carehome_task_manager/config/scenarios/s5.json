@@ -1,0 +1,10 @@
+{
+    "scenario": "s5",
+    "description": "High-priority request arrives mid-run.",
+    "world": "care_home",
+    "requests": [
+        {"request_id": "s5-r1", "destination_id": "room_1", "priority": 2, "send_at_s":0},
+        {"request_id": "s5-r2", "destination_id": "room_3", "priority": 2, "send_at_s":0},
+        {"request_id": "s5-r3", "destination_id": "room_2", "priority":3, "send_at_s":30}
+    ]
+}
