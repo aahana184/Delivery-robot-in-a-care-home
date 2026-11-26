@@ -112,3 +112,10 @@ class RequestSchedule:
             released.append(self._requests[self._next])
             self._next += 1
         return released                 
+
+    def reset(self):
+        self._next = 0
+        self.started_at = None
+
+    def send_time(self, request):
+        return self.started_at + request.send_at_s

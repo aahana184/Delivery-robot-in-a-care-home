@@ -73,12 +73,35 @@ class RequestScheduleTest(unittest.TestCase):
         self.assertEqual(released, ['now', 'later'])
 
 
+    def test_send_time_is_fixed_from_readiness(self):
+        schedule = RequestSchedule(self.parsed.requests)
+        schedule.start(100.0)
+        later = schedule.due(500.0)[1]
+        self.assertEqual(schedule.send_time(later), 130.0)
+
+    def test_reset_starts_a_new_run_from_scratch(self):
+        schedule = RequestSchedule(self.parsed.requests)
+        schedule.start(0.0)
+        schedule.due(100.0)
+        schedule.reset()
+        self.assertFalse(schedule.started)
+        self.assertEqual(schedule.due(100.0), [])
+        schedule.start(50.0)
+        self.assertEqual([r.request_id for r in schedule.due(50.0)], ['now'])
+
+
 class ShippedScenariosTest(unittest.TestCase):
     def test_s1_to_s5_load(self):
         for name in ('s1', 's2', 's3', 's4', 's5'):
             with self.subTest(scenario=name):
                 parsed = load_scenario(SCENARIOS / f'{name}.json', known_destinations=ROOMS)
                 self.assertEqual(parsed.name, name)
+
+    def test_unbuilt_scenarios_are_marked_pending(self):
+        for name in ('s2', 's3'):
+            self.assertIn('pending', load_scenario(SCENARIOS / f'{name}.json').metadata)
+        for name in ('s1', 's4', 's5'):
+            self.assertNotIn('pending', load_scenario(SCENARIOS / f'{name}.json').metadata)
 
 
 if __name__ == '__main__':

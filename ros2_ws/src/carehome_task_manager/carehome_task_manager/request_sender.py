@@ -46,6 +46,8 @@ class RequestSender(Node):
         self.scenario = load_scenario(path, known_destinations(destinations_file))
         self.schedule = RequestSchedule(self.scenario.requests)
         self.ownership = None
+        self.active_run = None
+        self.last_now = None
         self.finished = False
 
         self.publisher = self.create_publisher(DeliveryRequest, 'delivery/requests', 100)
@@ -55,38 +57,63 @@ class RequestSender(Node):
         self.get_logger().info(
             f'scenario {self.scenario.name}: {len(self.scenario.requests)} requests from {path}; '
             'waiting for delivery readiness')
+        pending = self.scenario.metadata.get('pending')
+        if pending:
+            self.get_logger().warning(f'scenario {self.scenario.name} is PENDING: {pending}')
+
+    @staticmethod
+    def run_identity(message):
+        origin = message.clock_origin
+        return (message.run_id, origin.sec, origin.nanosec)
 
     def _on_ownership(self, message):
+        if self.active_run is not None and self.run_identity(message) != self.active_run:
+            self._restart(f'run changed to {message.run_id}')
         self.ownership = message
+
+    def _restart(self, reason):
+        self.get_logger().warning(f'{reason}; discarding the current schedule')
+        self.schedule.reset()
+        self.active_run = None
+        self.last_now = None
+        self.finished = False
 
     def run_now(self):
         origin = Time.from_msg(self.ownership.clock_origin)
         return (self.get_clock().now().nanoseconds - origin.nanoseconds) / 1e9
 
     def _tick(self):
-        if self.finished or self.ownership is None:
+        if self.ownership is None:
+            return
+        now = self.run_now()
+        if self.last_now is not None and now < self.last_now:
+            self._restart(f'clock went back from {self.last_now:.1f} s to {now:.1f} s')
+            self.ownership = None
+            return
+        self.last_now = now
+        if self.finished:
             return
         if not self.schedule.started:
             if not self.ownership.ready:
                 return
-            self.schedule.start(self.run_now())
+            self.schedule.start(self.ownership.timestamp)
+            self.active_run = self.run_identity(self.ownership)
             self.get_logger().info(
                 f'readiness granted for run {self.ownership.run_id} at run time '
-                f' {self.schedule.started_at:.1f} s; starting schedule')
-        now = self.run_now()
+                f'{self.schedule.started_at:.1f} s; starting schedule')
         for request in self.schedule.due(now):
-            self._publish(request, now)
+            self._publish(request)
         if self.schedule.done:
-            self.finished = True    
+            self.finished = True
             self.get_logger().info(f'all {len(self.scenario.requests)} requests sent')
 
-    def _publish(self, request, now):
+    def _publish(self, request):
         message = DeliveryRequest()
         message.run_id = self.ownership.run_id
         message.request_id = request.request_id
         message.destination_id = request.destination_id
         message.priority = request.priority
-        message.created_at = max(0.0, now)
+        message.created_at = max(0.0, self.schedule.send_time(request))
         self.publisher.publish(message)
         self.get_logger().info(
             f'sent {request.request_id}: {request.destination_id}, priority {request.priority}, '
