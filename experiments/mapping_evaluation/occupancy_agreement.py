@@ -4,6 +4,7 @@ from evaluation_config import get_config
 import csv
 import yaml
 import numpy as np
+from grid_utils import coordinate_to_index
 import matplotlib.pyplot as plt
 
 from PIL import Image
@@ -91,14 +92,13 @@ for obj in geometry:
 ground_truth_free = ~ground_truth_occupied
 
 
-# 7. Align SLAM map with reference grid
-slam_cols = np.floor(
-    (X - slam_x_min) / resolution
-).astype(int)
+slam_cols = coordinate_to_index(
+    X, slam_x_min, resolution
+)
 
-slam_rows = height - 1 - np.floor(
-    (Y - slam_y_min) / resolution
-).astype(int)
+slam_rows = height - 1 - coordinate_to_index(
+    Y, slam_y_min, resolution
+)
 
 inside_slam = (
     (slam_cols >= 0)

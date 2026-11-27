@@ -221,10 +221,10 @@ corridor wall boundaries and doorway regions.
 | Metric | Result |
 |---|---:|
 | Total reference floor area | 104.76 m² |
-| Observed floor area | 27.63 m² |
-| Unexplored floor area | 77.13 m² |
-| Mapping completeness | 26.37% |
-| Unexplored environment | 73.63% |
+| Observed floor area | 27.59 m² |
+| Unexplored floor area | 77.17 m² |
+| Mapping completeness | 26.33% |
+| Unexplored environment | 73.67% |
 
 The relatively low completeness reflects the limited
 exploration undertaken during the preliminary
@@ -234,17 +234,17 @@ experiment.
 
 | Metric | Result |
 |---|---:|
-| True positives | 391 |
-| True negatives | 10,467 |
-| False positives | 581 |
+| True positives | 429 |
+| True negatives | 10,485 |
+| False positives | 550 |
 | False negatives | 0 |
-| Evaluated cells | 11,439 |
-| Unknown cells excluded | 38,745 |
-| Occupied-space IoU | 0.4023 |
-| Free-space IoU | 0.9474 |
-| Mean IoU | 0.6748 |
-| Classification accuracy | 94.92% |
-| Occupied-space precision | 40.23% |
+| Evaluated cells | 11,464 |
+| Unknown cells excluded | 38,720 |
+| Occupied-space IoU | 0.4382 |
+| Free-space IoU | 0.9502 |
+| Mean IoU | 0.6942 |
+| Classification accuracy | 95.20% |
+| Occupied-space precision | 43.82% |
 | Occupied-space recall | 100% |
 
 Free-space agreement was substantially higher than
@@ -467,3 +467,49 @@ Outstanding:
 - Localisation accuracy evaluation
 - Autonomous exploration evaluation
 - Final comparative analysis
+
+## Evaluation Corrections and Regression Testing
+
+Following peer review, two issues in the evaluation
+pipeline were identified and corrected.
+
+### Grid Indexing Correction
+
+Floating-point rounding errors caused some grid cells
+to be skipped or duplicated during coordinate conversion.
+
+A shared coordinate conversion function was introduced
+in `grid_utils.py` to correct numerical errors at grid
+cell boundaries.
+
+The mapping completeness, occupancy agreement and
+dimension accuracy scripts were updated to use this
+function. All affected results were regenerated.
+
+Regression testing confirmed that no cells were skipped
+or duplicated along either axis of the tested reference
+grid.
+
+To reproduce the tests, run:
+
+    python3 experiments/mapping_evaluation/test_grid_utils.py
+
+### Zero-Measurement Handling
+
+The dimension accuracy script was updated to handle
+scenarios where no valid corridor widths can be measured.
+
+In these cases, the script now:
+- Saves a summary reporting 0% measurement availability.
+- Records undefined width and error metrics as N/A.
+- Removes outdated corridor width plots.
+- Preserves unrelated evaluation results.
+
+The correction was validated using both the original
+SLAM map and a synthetic, entirely unexplored map.
+
+Both validation scenarios passed successfully.
+
+The corrected numerical results reflect improvements
+to the evaluation methodology rather than changes
+in the robot's mapping performance.

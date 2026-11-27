@@ -4,6 +4,7 @@ from evaluation_config import get_config
 import csv
 import yaml
 import numpy as np
+from grid_utils import coordinate_to_index
 import matplotlib.pyplot as plt
 
 from PIL import Image
@@ -111,9 +112,8 @@ for y in sample_positions:
     actual_right = float(right_wall["x_min"])
 
     actual_width = actual_right - actual_left
-
     row = height - 1 - int(
-        np.floor((y - world_y_min) / resolution)
+        coordinate_to_index(y, world_y_min, resolution)
     )
 
     result = {
@@ -228,10 +228,39 @@ print(f"Successful measurements: {len(valid)}")
 print(f"Unavailable measurements: {len(measurements) - len(valid)}")
 
 if not valid:
-    print("No valid corridor widths could be measured.")
-    print("Individual measurement statuses have been saved.")
-    raise SystemExit(0)
+    metrics = {
+        "Eligible measurement locations": len(measurements),
+        "Successful measurements": 0,
+        "Measurement availability (%)": 0.0,
+        "Mean actual width (m)": "N/A",
+        "Mean SLAM width (m)": "N/A",
+        "Mean signed error (cm)": "N/A",
+        "Mean absolute error (cm)": "N/A",
+        "RMSE (cm)": "N/A",
+        "Maximum absolute error (cm)": "N/A",
+        "Mean percentage error (%)": "N/A"
+    }
 
+    with open(
+        RESULTS_DIR / "dimension_accuracy_metrics.csv",
+        "w",
+        newline=""
+    ) as file:
+        writer = csv.writer(file)
+        writer.writerow(["Metric", "Value"])
+        writer.writerows(metrics.items())
+
+    for filename in [
+        "corridor_width_comparison.png",
+        "corridor_width_errors.png"
+    ]:
+        (RESULTS_DIR / filename).unlink(missing_ok=True)
+
+    print("No valid corridor widths could be measured.")
+    print("Measurement availability: 0.00%")
+    print("Summary saved and outdated corridor plots removed.")
+
+    raise SystemExit(0)
 
 # 9. Calculate summary metrics
 positions = np.array([
