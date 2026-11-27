@@ -4,6 +4,7 @@ import json
 from dataclasses import asdict
 from typing import Callable, Dict, List, Mapping, Optional, Set, Tuple
 
+from .experiment_logger import ExperimentLogger
 from .models import (
     CostStatus, DeliveryRequest, NavigationAttempt, NavigationOutcome, PathCost,
     RequestState, nonempty_string, nonnegative_number,
@@ -50,6 +51,7 @@ class TaskManager:
         self._attempt_count = 0
         self._sequence = 0
         self.events: List[dict] = []
+        self.logger = ExperimentLogger()
         self._now()
         self._emit("run_started", details={"policy": "priority_path_cost",
                                            "policy_config": asdict(self.policy)})
@@ -494,3 +496,4 @@ class TaskManager:
             "attempt_id": attempt.attempt_id if attempt else None,
             "details": details if details is not None else {},
         })
+        self.logger.write_event(self.events[-1])
