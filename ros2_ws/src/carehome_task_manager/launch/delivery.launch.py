@@ -8,7 +8,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("destinations_file", default_value=""),
-        DeclareLaunchArgument("policy_mode", default_value="baseline", choices=["baseline", "adaptive"]),
+        DeclareLaunchArgument("policy_mode", default_value="baseline", choices=["baseline", "adaptive", "fixed_order"]),
         DeclareLaunchArgument("blockage_threshold_s", default_value="20.0"),
         DeclareLaunchArgument("retry_cooldown_s", default_value="20.0"),
         DeclareLaunchArgument("request_timeout_s", default_value="300.0"),

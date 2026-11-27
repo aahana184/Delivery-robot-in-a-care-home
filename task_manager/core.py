@@ -23,6 +23,8 @@ class TaskManager:
         if not isinstance(self.policy, PolicyConfig):
             raise TypeError("policy must be a PolicyConfig")
         self._admitted_at = {}
+        self._fixed_costs = {}
+        self._fixed_head = None
         self._attempts = {}
         self._eligible_at = {}
         self._terminal_alerts = set()
@@ -87,6 +89,11 @@ class TaskManager:
             self._emit("request_rejected", request.request_id,
                        details={"reason": "future_creation_time"})
             raise ValueError("request was created in the future")
+        if self.policy.mode == "fixed_order":
+            cost = self._path_costs.get_cost(request.destination_id)
+            if not isinstance(cost, PathCost):
+                raise TypeError("path-cost provider must return PathCost")
+            self._fixed_costs[request.request_id] = cost
         self._requests[request.request_id] = request
         self._admitted_at[request.request_id] = self._timestamp
         self._attempts[request.request_id] = 0
@@ -95,6 +102,10 @@ class TaskManager:
             "priority": request.priority, "created_at": request.created_at,
         })
         self._transition(request.request_id, RequestState.PENDING, "admitted")
+        if self.policy.mode == "fixed_order":
+            self._emit("admission_cost", request.request_id, details={
+                "cost_status": cost.status.value, "cost": cost.value,
+            })
         return True
 
     def set_readiness(self, ready: bool, ownership_id: Optional[str] = None) -> None:
@@ -120,6 +131,14 @@ class TaskManager:
             else:
                 self.cancel(self._active.request_id)
 
+    @staticmethod
+    def _selection_key(pair):
+        return (
+            -pair[0].priority, pair[1].status != CostStatus.KNOWN,
+            pair[1].value if pair[1].value is not None else float("inf"),
+            pair[0].created_at, pair[0].request_id,
+        )
+
     def dispatch(self) -> Optional[NavigationAttempt]:
         """Scheduling point: maintain policy timers and submit at most one goal."""
         self.tick()
@@ -130,6 +149,20 @@ class TaskManager:
         if self.policy.mode == "adaptive":
             requests = tuple(r for r in self._requests.values() if self._states[r.request_id]
                              in (RequestState.PENDING, RequestState.POSTPONED))
+        if self.policy.mode == "fixed_order" and requests:
+            requests = sorted(requests, key=lambda r: self._selection_key(
+                (r, self._fixed_costs[r.request_id])))
+            if self._fixed_head in {r.request_id for r in requests}:
+                requests.sort(key=lambda r: r.request_id != self._fixed_head)
+            head = requests[0]
+            if self._fixed_head != head.request_id:
+                self._fixed_head = head.request_id
+                self._emit("fixed_order", head.request_id, details={
+                    "order": [r.request_id for r in requests],
+                })
+            if self._timestamp < self._eligible_at.get(head.request_id, 0):
+                return None
+            requests = (head,)
         for request in requests:
             if (self._states[request.request_id] == RequestState.POSTPONED
                     and self._timestamp < self._eligible_at[request.request_id]):
@@ -153,11 +186,7 @@ class TaskManager:
                     self._emit("waiting_started", details={"reason": "cooldown_or_unavailable"})
                     self._waiting = True
             return None
-        request, cost = min(candidates, key=lambda pair: (
-            -pair[0].priority, pair[1].status != CostStatus.KNOWN,
-            pair[1].value if pair[1].value is not None else float("inf"),
-            pair[0].created_at, pair[0].request_id,
-        ))
+        request, cost = min(candidates, key=self._selection_key)
         while True:
             self._attempt_count += 1
             attempt_id = f"{self.run_id}/navigation/{self._attempt_count}"
@@ -203,7 +232,7 @@ class TaskManager:
             raise ValueError("accepted must be a boolean")
         if not accepted:
             self._emit("goal_rejected", attempt=attempt)
-            if self.policy.mode == "adaptive" and self._cancel_reason == "request_timeout":
+            if self._cancel_reason == "request_timeout":
                 self._fail(attempt.request_id, "request_timeout")
             else:
                 self._transition(attempt.request_id, RequestState.REJECTED, "goal_rejected")
@@ -291,6 +320,17 @@ class TaskManager:
                 if state == RequestState.FAILED:
                     self._emit("failure", attempt=attempt, details={"reason": reason or failure.value})
                     self._request_alert(request_id, reason or failure.value)
+        elif (self.policy.mode == "fixed_order" and outcome != NavigationOutcome.SUCCEEDED
+              and (self._cancel_reason == "request_timeout" or
+                   self._timestamp >= self._admitted_at[attempt.request_id] + self.policy.request_timeout_s)):
+            self._fail(attempt.request_id, "request_timeout")
+        elif (self.policy.mode == "fixed_order" and outcome == NavigationOutcome.FAILED
+              and failure.retryable and not self._cancel_reason):
+            if self._attempts[attempt.request_id] >= self.policy.max_attempts:
+                self._fail(attempt.request_id, "attempt_budget_exhausted")
+            else:
+                self._eligible_at[attempt.request_id] = self._timestamp + self.policy.retry_cooldown_s
+                self._transition(attempt.request_id, RequestState.PENDING, "retry_same_request")
         else:
             self._transition(attempt.request_id, state, reason or outcome.value)
         self._release()
@@ -322,7 +362,7 @@ class TaskManager:
     def tick(self) -> None:
         """Nonblocking timer maintenance; never queries paths or submits a goal."""
         self._now()
-        if self.policy.mode != "adaptive":
+        if self.policy.mode == "baseline":
             return
         for request_id, state in tuple(self._states.items()):
             if state not in (RequestState.PENDING, RequestState.POSTPONED,
@@ -334,6 +374,8 @@ class TaskManager:
                     self._request_alert(request_id, "request_timeout")
                 else:
                     self._fail(request_id, "request_timeout")
+        if self.policy.mode == "fixed_order":
+            return
         self._expire_blockage()
         if (self._active and self.state_of(self._active.request_id) == RequestState.ACTIVE
                 and self._blocked_since is not None

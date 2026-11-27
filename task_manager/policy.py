@@ -13,8 +13,8 @@ class PolicyConfig:
     request_timeout_s: float = 300.0
 
     def __post_init__(self):
-        if self.mode not in ('adaptive', 'baseline'):
-            raise ValueError('policy mode must be adaptive or baseline')
+        if self.mode not in ('adaptive', 'baseline', 'fixed_order'):
+            raise ValueError('policy mode must be adaptive, baseline or fixed_order')
         for value in (self.blockage_threshold_s, self.retry_cooldown_s, self.request_timeout_s):
             if not nonnegative_number(value) or value <= 0:
                 raise ValueError('policy durations must be positive finite seconds')
