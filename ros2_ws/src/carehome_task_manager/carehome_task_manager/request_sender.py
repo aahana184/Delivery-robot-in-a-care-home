@@ -1,20 +1,23 @@
 """Request sender: publishes a scenario's delivery requests on schedule."""
 import json
+import time
 from pathlib import Path
 
 import rclpy
 from ament_index_python.packages import get_package_share_directory
-from carehome_interfaces.msg import DeliveryRequest, NavigationOwnership
+from carehome_interfaces.msg import DecisionEvent, DeliveryRequest, NavigationOwnership
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
 
-from carehome_task_manager.request_schedule import RequestSchedule, load_scenario
+from carehome_task_manager.request_schedule import GrantTracker, RequestSchedule, load_scenario
+
+GRANT_EVENT_WAIT_S = 2.0
 
 
-def ownership_qos():
-    return QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+def durable_qos(depth):
+    return QoSProfile(depth=depth, reliability=ReliabilityPolicy.RELIABLE,
                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
 
@@ -45,14 +48,18 @@ class RequestSender(Node):
         path = resolve_scenario_path(scenario, scenario_file)
         self.scenario = load_scenario(path, known_destinations(destinations_file))
         self.schedule = RequestSchedule(self.scenario.requests)
+        self.grants = GrantTracker()
         self.ownership = None
-        self.active_run = None
         self.last_now = None
+        self.ready_since = None
         self.finished = False
+        self.logged = set()
 
         self.publisher = self.create_publisher(DeliveryRequest, 'delivery/requests', 100)
         self.create_subscription(NavigationOwnership, 'delivery/ownership', 
-                                 self._on_ownership, ownership_qos())
+                                 self._on_ownership, durable_qos(1))
+        self.create_subscription(DecisionEvent, 'delivery/events',
+                                 self._on_event, durable_qos(100))
         self.create_timer(0.1, self._tick)
         self.get_logger().info(
             f'scenario {self.scenario.name}: {len(self.scenario.requests)} requests from {path}; '
@@ -66,48 +73,86 @@ class RequestSender(Node):
         origin = message.clock_origin
         return (message.run_id, origin.sec, origin.nanosec)
 
+    def _log_once(self, key, text):
+        if key not in self.logged:
+            self.logged.add(key)
+            self.get_logger().warning(text)
+
     def _on_ownership(self, message):
-        if self.active_run is not None and self.run_identity(message) != self.active_run:
+        if self.ownership is not None and \
+                self.run_identity(message) != self.run_identity(self.ownership):
             self._restart(f'run changed to {message.run_id}')
         self.ownership = message
+
+    def _on_event(self, message):
+        if message.source != 'task_manager' or message.event_type != 'ownership_changed':
+            return
+        details = json.loads(message.details_json or '{}')
+        if details.get('ready') and details.get('ownership_id'):
+            self.grants.record(message.run_id, details['ownership_id'], message.timestamp)
 
     def _restart(self, reason):
         self.get_logger().warning(f'{reason}; discarding the current schedule')
         self.schedule.reset()
-        self.active_run = None
         self.last_now = None
+        self.ready_since = None
         self.finished = False
+        self.logged.clear()
 
     def run_now(self):
         origin = Time.from_msg(self.ownership.clock_origin)
         return (self.get_clock().now().nanoseconds - origin.nanoseconds) / 1e9
 
+    def _start(self, now):
+        owner = self.ownership
+        if not owner.ready or owner.timestamp > now:
+            self.ready_since = None
+            return False
+        if self.grants.used(owner.run_id, owner.ownership_id):
+            self._log_once(('used', owner.ownership_id),
+                            f'grant {owner.ownership_id} was already used; waiting for a new grant')
+            return False
+        granted_at = self.grants.time_of(owner.run_id, owner.ownership_id)
+        if granted_at is None:
+            if self.ready_since is None:
+                self.ready_since = time.monotonic()
+            if time.monotonic() - self.ready_since < GRANT_EVENT_WAIT_S:
+                return False
+            granted_at = owner.timestamp
+            self.get_logger().warning(
+                f'no grant event for {owner.ownership_id}; anchoring to ownership'
+                f'timestamp {granted_at:.1f} s, which may be later than the grant')
+        self.grants.use(owner.run_id, owner.ownership_id)
+        self.schedule.start(granted_at)
+        self.get_logger().info(
+            f'grant {owner.ownership_id} for ru {owner.run_id} made at run time '
+            f'{granted_at:.1f} s; starting schedule')
+        return True
+        
     def _tick(self):
         if self.ownership is None:
             return
         now = self.run_now()
         if self.last_now is not None and now < self.last_now:
             self._restart(f'clock went back from {self.last_now:.1f} s to {now:.1f} s')
+            self.grants.forget_after(now)
             self.ownership = None
             return
         self.last_now = now
         if self.finished:
             return
-        if not self.schedule.started:
-            if not self.ownership.ready:
-                return
-            self.schedule.start(self.ownership.timestamp)
-            self.active_run = self.run_identity(self.ownership)
-            self.get_logger().info(
-                f'readiness granted for run {self.ownership.run_id} at run time '
-                f'{self.schedule.started_at:.1f} s; starting schedule')
+        if not self.schedule.started and not self._start(now):
+            return
+        if self.publisher.get_subscription_count() == 0:
+            self._log_once('subscriber', 'no subscriber on delivery/requests yet; holding requests')
+            return
         for request in self.schedule.due(now):
-            self._publish(request)
+            self._publish(request, now)
         if self.schedule.done:
             self.finished = True
             self.get_logger().info(f'all {len(self.scenario.requests)} requests sent')
 
-    def _publish(self, request):
+    def _publish(self, request, now):
         message = DeliveryRequest()
         message.run_id = self.ownership.run_id
         message.request_id = request.request_id
@@ -117,7 +162,7 @@ class RequestSender(Node):
         self.publisher.publish(message)
         self.get_logger().info(
             f'sent {request.request_id}: {request.destination_id}, priority {request.priority}, '
-            f'created at {message.created_at:.1f} s')
+            f'schedule created at {message.created_at:.1f} s, published at {now:.1f} s')
 
         
 def main(args=None):

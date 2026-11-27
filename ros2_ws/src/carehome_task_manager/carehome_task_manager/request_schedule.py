@@ -119,3 +119,29 @@ class RequestSchedule:
 
     def send_time(self, request):
         return self.started_at + request.send_at_s
+
+
+class GrantTracker:
+    """Remembers when each delivery grant was made and which grants were used."""
+
+    def __init__(self):
+        self._times = {}
+        self._used = set()
+
+    def record(self, run_id, ownership_id, timestamp):
+        key = (run_id, ownership_id)
+        timestamp = float(timestamp)
+        self._times[key] = min(timestamp, self._times.get(key, timestamp))
+
+    def time_of(self, run_id, ownership_id):
+        return self._times.get((run_id, ownership_id))
+
+    def use(self, run_id, ownership_id):
+        self._used.add((run_id, ownership_id))
+
+    def used(self, run_id, ownership_id):
+        return (run_id, ownership_id) in self._used
+
+    def forget_after(self, now):
+        self._times = {key: t for key, t in self._times.items() if t <= now}
+

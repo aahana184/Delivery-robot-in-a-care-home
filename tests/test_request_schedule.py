@@ -6,7 +6,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'ros2_ws/src/carehome_task_manager'))
-from carehome_task_manager.request_schedule import (RequestSchedule, load_scenario, parse_scenario)
+from carehome_task_manager.request_schedule import (GrantTracker, RequestSchedule,
+                                                    load_scenario, parse_scenario)
 
 SCENARIOS = ROOT / 'ros2_ws/src/carehome_task_manager/config/scenarios'
 DESTINATIONS = json.loads(
@@ -89,6 +90,29 @@ class RequestScheduleTest(unittest.TestCase):
         schedule.start(50.0)
         self.assertEqual([r.request_id for r in schedule.due(50.0)], ['now'])
 
+
+class GrantTrackerTest(unittest.TestCase):
+    def test_keeps_the_earliest_grant_time(self):
+        grants = GrantTracker()
+        grants.record('run1', 'g1', 100.0)
+        grants.record('run1', 'g1', 105.0)
+        self.assertEqual(grants.time_of('run1', 'g1'), 100.0)
+        self.assertIsNone(grants.time_of('run2', 'g1'))
+
+    def test_a_grant_can_only_be_used_once(self):
+        grants = GrantTracker()
+        self.assertFalse(grants.used('run1', 'g1'))
+        grants.use('run1', 'g1')
+        self.assertTrue(grants.used('run1', 'g1'))
+        self.assertFalse(grants.used('run1', 'g2'))
+
+    def test_clock_reset_forgets_grants_from_the_old_clock(self):
+        grants = GrantTracker()
+        grants.record('run1', 'old', 500.0)
+        grants.record('run1', 'early', 3.0)
+        grants.forget_after(10.0)
+        self.assertIsNone(grants.time_of('run1', 'old'))
+        self.assertEqual(grants.time_of('run1', 'early'), 3.0)
 
 class ShippedScenariosTest(unittest.TestCase):
     def test_s1_to_s5_load(self):
