@@ -1,0 +1,119 @@
+"""Calculate delivery metrics from task-manager event logs using run-clock seconds."""
+import argparse
+import csv
+import json
+from pathlib import Path
+from statistics import mean
+
+
+TERMINAL = {"DELIVERED", "FAILED", "REJECTED", "CANCELLED"}
+
+
+def fraction(part, total):
+    return part / total if total else None
+
+
+def calculate(path):
+    manifest_path = path.with_name("manifest.json")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    start = None
+    last = None
+    requests = {}
+    stop = manifest.get("stopped_at")
+    limit = manifest.get("limit_seconds")
+    deadline = manifest["started_at"] + limit if limit is not None else None
+    cutoff = min(t for t in (stop, deadline) if t is not None) if (stop is not None or deadline is not None) else None
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            event = json.loads(line)
+            if event["source"] != "task_manager":
+                continue
+            t = event["timestamp"]
+            if cutoff is not None and t > cutoff:
+                continue
+            if last is not None and t < last:
+                raise ValueError("timestamps moved backwards")
+            last = t
+            details = event["details"]
+            kind = event["event_type"]
+            key = event["request_id"]
+            if kind == "run_started":
+                if start is not None:
+                    raise ValueError("multiple runs in one log")
+                start = t
+                run_id = event["run_id"]
+                policy = details.get("policy_config", {}).get("mode", "")
+            elif kind == "request_accepted" and key not in requests:
+                requests[key] = dict(request_id=key, room=details["destination_id"],
+                                     priority=details["priority"], created_at=details["created_at"],
+                                     admitted_at=t, state="PENDING", terminal_at=None)
+            elif kind == "state_changed" and key in requests:
+                state = details["new_state"]
+                requests[key].update(state=state, terminal_at=t if state in TERMINAL else None)
+    if start is None:
+        raise ValueError("missing run_started event")
+    if manifest and manifest.get("run_id") != run_id:
+        raise ValueError("manifest and event log have different run IDs")
+    start = manifest.get("started_at", start)
+    identity = dict(folder=path.parent.name, run_id=run_id, pair_id=manifest.get("pair_id", ""),
+                    scenario=manifest.get("scenario", ""), policy=policy,
+                    backend=manifest.get("backend", "mock" if run_id == "demo" else "unspecified"))
+    rows = []
+    for request in requests.values():
+        end = request["terminal_at"]
+        observed_end = end if end is not None else (cutoff if cutoff is not None else last)
+        elapsed = observed_end - request["created_at"]
+        rows.append(dict(**identity, **request, observed_seconds=elapsed,
+                         completion_seconds=elapsed if request["state"] == "DELIVERED" else None))
+    delivered = [r for r in rows if r["state"] == "DELIVERED"]
+    urgent = [r for r in rows if r["priority"] == 3]
+    delays = [r["completion_seconds"] for r in urgent if r["state"] == "DELIVERED"]
+    complete = bool(rows) and len(delivered) == len(rows)
+    summary = dict(**identity, admitted=len(rows), delivered=len(delivered),
+                   unfinished=len(rows)-len(delivered), success_rate=fraction(len(delivered), len(rows)),
+                   run_completion_seconds=max(r["terminal_at"] for r in delivered)-start if complete else None,
+                   started_at=start, stopped_at=stop, last_event_at=last,
+                   stop_reason=manifest.get("stop_reason", "unrecorded"),
+                   urgent_admitted=len(urgent), urgent_delivered=len(delays),
+                   urgent_success_rate=fraction(len(delays), len(urgent)),
+                   urgent_mean_delay_seconds=mean(delays) if delays else None,
+                   urgent_nonterminal=sum(r["state"] not in TERMINAL for r in urgent))
+    for state in ("FAILED", "REJECTED", "CANCELLED"):
+        summary["urgent_" + state.lower()] = sum(r["state"] == state for r in urgent)
+    return summary, rows
+
+
+def write_csv(path, fields, rows):
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, default=Path("experiments/outputs"))
+    parser.add_argument("--output", type=Path, default=Path("experiments/results"))
+    args = parser.parse_args()
+    paths = sorted(args.input.glob("run-*/events.jsonl"))
+    if not paths:
+        parser.exit(1, f"No run-*/events.jsonl found under {args.input}\n")
+    summaries, requests = [], []
+    for path in paths:
+        try:
+            summary, rows = calculate(path)
+        except (ValueError, KeyError) as exc:
+            parser.exit(1, f"Cannot read {path}: {exc}\n")
+        summaries.append(summary)
+        requests.extend(rows)
+    args.output.mkdir(parents=True, exist_ok=True)
+    fields = ["folder", "run_id", "pair_id", "scenario", "policy", "backend", "request_id",
+              "room", "priority", "created_at", "admitted_at", "state", "terminal_at",
+              "observed_seconds", "completion_seconds"]
+    write_csv(args.output / "requests.csv", fields, requests)
+    write_csv(args.output / "summary.csv", list(summaries[0]), summaries)
+    print(f"{len(summaries)} runs, {len(requests)} requests -> {args.output.resolve()}")
+
+
+if __name__ == "__main__":
+    main()
