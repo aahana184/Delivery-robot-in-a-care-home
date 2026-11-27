@@ -629,3 +629,29 @@ All three trials successfully reached the intended destination.
 Although the results demonstrate consistent performance under
 the tested conditions, additional experiments are required
 to establish robustness across more complex care-home scenarios.
+## 18. Software validation
+
+All four implementation scripts passed Python syntax validation.
+
+Seven numerical unit tests were implemented and successfully passed:
+
+- Coordinate alignment.
+- Positional localisation error.
+- Orientation angle wrapping.
+- Obstacle clearance.
+- Path-tracking error.
+- Selection of updated navigation paths.
+- Handling of missing navigation plans.
+
+The stationary recording test also achieved 205 matched poses
+out of 206 ground-truth samples (99.51%).
+
+The unit tests can be reproduced using:
+
+```bash
+python3 experiments/localisation_evaluation/test_evaluate_trajectory.py
+```
+
+These tests validate the evaluation functions against known
+numerical examples but do not establish the reliability of
+the entire navigation system.
