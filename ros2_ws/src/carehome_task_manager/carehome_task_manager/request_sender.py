@@ -5,7 +5,9 @@ from pathlib import Path
 
 import rclpy
 from ament_index_python.packages import get_package_share_directory
-from carehome_interfaces.msg import DecisionEvent, DeliveryRequest, NavigationOwnership
+from carehome_interfaces.msg import (DecisionEvent, DeliveryRequest, DeliveryStatus, 
+                                     NavigationOwnership)
+
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
@@ -14,6 +16,7 @@ from rclpy.time import Time
 from carehome_task_manager.request_schedule import GrantTracker, RequestSchedule, load_scenario
 
 GRANT_EVENT_WAIT_S = 2.0
+PUBLISH_MARGIN_S = 0.5
 
 
 def durable_qos(depth):
@@ -60,6 +63,9 @@ class RequestSender(Node):
                                  self._on_ownership, durable_qos(1))
         self.create_subscription(DecisionEvent, 'delivery/events',
                                  self._on_event, durable_qos(100))
+        self.create_subscription(DeliveryStatus, 'delivery/status',
+                                 self._on_status, durable_qos(100))
+        self.our_ids = {r.request_id for r in self.scenario.requests}
         self.create_timer(0.1, self._tick)
         self.get_logger().info(
             f'scenario {self.scenario.name}: {len(self.scenario.requests)} requests from {path}; '
@@ -91,6 +97,16 @@ class RequestSender(Node):
         if details.get('ready') and details.get('ownership_id'):
             self.grants.record(message.run_id, details['ownership_id'], message.timestamp)
 
+    def _on_status(self, message):
+        if message.request_id not in self.our_ids:
+            return
+        if message.state == 'ADMISSION_REJECTED':
+            self.get_logger().error(
+                f'task manager REJECTED {message.request_id}: {message.reason}')
+        elif message.state in ('DELIVERED', 'FAILED', 'CANCELLED'):
+            self.get_logger().info(
+                f'{message.request_id} finished: {message.state} ({message.reason})')
+            
     def _restart(self, reason):
         self.get_logger().warning(f'{reason}; discarding the current schedule')
         self.schedule.reset()
@@ -146,7 +162,7 @@ class RequestSender(Node):
         if self.publisher.get_subscription_count() == 0:
             self._log_once('subscriber', 'no subscriber on delivery/requests yet; holding requests')
             return
-        for request in self.schedule.due(now):
+        for request in self.schedule.due(now - PUBLISH_MARGIN_S):
             self._publish(request, now)
         if self.schedule.done:
             self.finished = True

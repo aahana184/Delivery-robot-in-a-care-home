@@ -2,6 +2,7 @@
     "scenario": "s4",
     "description": "Room 2 doorway blocked for the whole run.",
     "world": "care_home_blocked",
+    "request_timeout_s": 900,
     "requests": [
         {"request_id": "s4-r1", "destination_id": "room_2", "priority":3, "send_at_s":0},
         {"request_id": "s4-r2", "destination_id": "room_1", "priority":2, "send_at_s":0},

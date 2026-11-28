@@ -51,6 +51,6 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("gui", default_value="false"),
         DeclareLaunchArgument("world", default_value="minimal_room",
-                             choices=["minimal_room", "care_home", "care_home_blocked"]),
+                             choices=["minimal_room", "care_home", "care_home_blocked", "care_home_all_blocked"]),
         OpaqueFunction(function=launch_simulation),
     ])

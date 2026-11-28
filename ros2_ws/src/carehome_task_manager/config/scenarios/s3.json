@@ -2,6 +2,7 @@
     "scenario": "s3",
     "description": "Room 2 doorway blocked by a trolley that is removed after 180 s.",
     "world": "care_home_blocked",
+    "request_timeout_s": 900, 
     "trolley_clear_after_s": 180,
     "pending": "Automatic trolley removal is not implemented yet; the trolley stays for the whole run, so S3 currently behaves like S4.",
     "requests": [
