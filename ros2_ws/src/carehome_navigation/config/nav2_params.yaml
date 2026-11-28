@@ -19,6 +19,8 @@ bt_navigator:
     # default aborted runs when the busy container answered the planner late.
     default_server_timeout: 500
     wait_for_service_timeout: 1000
+    # Loaded in both delivery modes; used only by exploration's explicit BT.
+    plugin_lib_names: ["carehome_exploration_path_guard_bt_node", "carehome_exploration_plan_bt_node"]
     action_server_result_timeout: 900.0
     navigators: ["navigate_to_pose", "navigate_through_poses"]
     navigate_to_pose:
@@ -104,6 +106,8 @@ local_costmap:
         scan:
           topic: /scan
           data_type: "LaserScan"
+          # REP-117 +Inf means no return: clear along it without marking a hit.
+          inf_is_valid: true
           max_obstacle_height: 2.0
           clearing: true
           marking: true
@@ -147,16 +151,26 @@ global_costmap:
         map_topic: /map
         map_subscribe_transient_local: true
       obstacle_layer:
-        plugin: "nav2_costmap_2d::ObstacleLayer"
+        plugin: "carehome_navigation::LiveObstacleLayer"
         enabled: true
+        # Overwrite only fresh ray evidence; the layer drops free cells each
+        # cycle so older clears cannot hide newer or unobserved SLAM obstacles.
+        combination_method: 0
+        # The global layer may clear only laser rays, not unobserved footprint cells.
+        footprint_clearing_enabled: false
         observation_sources: scan
         scan:
           topic: /scan
           data_type: "LaserScan"
+          observation_persistence: 0.0
+          # Match the laser's valid no-return semantics in both costmaps.
+          inf_is_valid: true
           max_obstacle_height: 2.0
           clearing: true
           marking: true
-          raytrace_max_range: 3.0
+          # Keep clearing inside marking range: a farther finite wall endpoint
+          # must retain its static cost when it cannot be marked by this layer.
+          raytrace_max_range: 2.4
           raytrace_min_range: 0.0
           obstacle_max_range: 2.5
           obstacle_min_range: 0.0

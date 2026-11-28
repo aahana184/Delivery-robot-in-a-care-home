@@ -40,7 +40,7 @@ def generate_launch_description():
         GroupAction(scoped=True, actions=[IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(nav_share / 'launch/navigation.launch.py')),
             launch_arguments={'world': arg('world'), 'gui': arg('gui'),
-                              'rviz': arg('rviz')}.items())]),
+                              'rviz': arg('rviz'), 'allow_topic_goals': 'false'}.items())]),
         Node(package='carehome_task_manager', executable='delivery_task_manager',
              name='delivery_task_manager', output='screen',
              parameters=[{

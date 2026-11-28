@@ -1,0 +1,17 @@
+<!-- Plan admission reserves tracking room; execution keeps the safety disk.
+     A guard failure aborts this goal; the exploration owner handles bounded retries.
+     Delivery keeps the installed Nav2 recovery tree. -->
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <PipelineSequence>
+      <RateController hz="1.0">
+        <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased" error_code_id="{compute_path_error_code}"/>
+      </RateController>
+      <ReactiveSequence>
+        <ExplorationPlanClear path="{path}" validated_path="{validated_path}" goal="{goal}" clearance="@CLEARANCE@" stop_tolerance="@STOP_TOLERANCE@" tracking_allowance="@TRACKING_ALLOWANCE@" transition_max="@TRANSITION_MAX@"/>
+        <ExplorationPathClear path="{validated_path}" goal="{goal}" clearance="@CLEARANCE@" stop_tolerance="@STOP_TOLERANCE@"/>
+        <FollowPath path="{validated_path}" controller_id="FollowPath" error_code_id="{follow_path_error_code}"/>
+      </ReactiveSequence>
+    </PipelineSequence>
+  </BehaviorTree>
+</root>

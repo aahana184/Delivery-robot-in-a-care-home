@@ -3,6 +3,7 @@
 import json
 import math
 import uuid
+from pathlib import Path
 
 from nav2_msgs.action import NavigateToPose
 import rclpy
@@ -11,6 +12,7 @@ from rclpy.clock import Clock, ClockType
 from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from std_srvs.srv import Trigger
 
 from carehome_interfaces.msg import (
     BlockageObservation, DecisionEvent, DeliveryRequest, DeliveryStatus, NavigationOwnership,
@@ -35,6 +37,8 @@ class DeliveryTaskManagerNode(Node):
         run_id = self.declare_parameter("run_id", uuid.uuid4().hex).value
         filename = self.declare_parameter("destinations_file", "").value
         allow_fixture = self.declare_parameter("allow_test_fixtures", False).value
+        defer_destinations = self.declare_parameter('defer_destinations', False).value
+        lease_s = self.declare_parameter('readiness_lease_s', 0.0).value
         action_name = self.declare_parameter("navigation_action", "navigate_to_pose").value
         response_timeout = self.declare_parameter("response_timeout_s", 30.0).value
         result_timeout = self.declare_parameter("result_timeout_s", 120.0).value
@@ -47,8 +51,10 @@ class DeliveryTaskManagerNode(Node):
             retry_cooldown_s=self.declare_parameter("retry_cooldown_s", 20.0).value,
             max_attempts=self.declare_parameter("max_attempts", 3).value,
             request_timeout_s=self.declare_parameter("request_timeout_s", 300.0).value)
-        self.destinations = DestinationRegistry.from_file(
-            filename, allow_test_fixtures=allow_fixture)
+        self._destinations_file, self._allow_fixture = filename, allow_fixture
+        self.destinations = (DestinationRegistry('', 'map', {})
+                             if defer_destinations and not Path(filename).is_file()
+                             else DestinationRegistry.from_file(filename, allow_test_fixtures=allow_fixture))
         self._origin = self.get_clock().now()
         self._last_elapsed = 0.0
         self._faulted = ""
@@ -64,7 +70,8 @@ class DeliveryTaskManagerNode(Node):
         self.bridge = Nav2Bridge(
             self._client, self._make_goal, audit=self._audit, changed=self._flush,
             fault=self._fault, response_timeout=response_timeout, result_timeout=result_timeout)
-        self.session = DeliverySession(self.bridge, self.destinations, self._elapsed, run_id, policy=policy)
+        self.session = DeliverySession(self.bridge, self.destinations, self._elapsed, run_id,
+                                       policy=policy, lease_s=lease_s)
         self.manager = self.session.manager
         self.bridge.manager = self.manager
         self._request_sub = self.create_subscription(
@@ -73,6 +80,7 @@ class DeliveryTaskManagerNode(Node):
             BlockageObservation, "delivery/blockage", self._on_blockage, 100)
         self._readiness_service = self.create_service(
             SetDeliveryReadiness, "delivery/set_readiness", self._on_readiness)
+        self.create_service(Trigger, 'delivery/reload_destinations', self._reload_destinations)
         # Discovery/transport monitoring uses steady time even if simulation pauses.
         self._timer = self.create_timer(0.1, self._tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
         self._audit("adapter_configured", None, {
@@ -85,6 +93,25 @@ class DeliveryTaskManagerNode(Node):
 
     def _elapsed(self):
         return (self.get_clock().now().nanoseconds - self._origin.nanoseconds) / 1e9
+
+    def _reload_destinations(self, request, response):
+        try:
+            if self._faulted:
+                raise ValueError(self._faulted)
+            replacement = DestinationRegistry.from_file(
+                self._destinations_file, allow_test_fixtures=self._allow_fixture)
+            self.session.replace_destinations(replacement)
+            self.destinations = replacement
+            response.success = True
+            response.message = json.dumps({'sha256': replacement.fingerprint,
+                                           'map_session_id': replacement.map_session_id})
+            self._audit('destinations_reloaded', None, {
+                'map_session_id': replacement.map_session_id,
+                'provenance': replacement.provenance, 'destinations': sorted(replacement.poses)})
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            response.success, response.message = False, str(exc)
+        self._flush()
+        return response
 
     def _event_time(self):
         return self._last_elapsed if self._faulted else max(0.0, self._elapsed())
@@ -227,7 +254,7 @@ class DeliveryTaskManagerNode(Node):
                                          event["timestamp"])
             self._event_offset += 1
         key = (self.session.ready, self.session.quiescent, self.session.ownership_id,
-               self.session.map_session_id, self._faulted)
+               self.session.map_session_id, self._faulted, int(self._event_time()))
         if key != self._ownership_key:
             message = NavigationOwnership()
             message.run_id = self.manager.run_id

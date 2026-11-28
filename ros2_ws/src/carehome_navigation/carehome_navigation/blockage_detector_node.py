@@ -52,7 +52,14 @@ class BlockageDetectorNode(Node):
                          'stale_feedback_s', 'detour_ratio', 'detour_margin_m', 'near_m',
                          'retreat_m', 'clock_margin_s')})
         source = self.declare_parameter('source', 'progress_detector').value
-        goals = load_goals(self.declare_parameter('destinations_file', '').value)
+        self.destinations_file = self.declare_parameter('destinations_file', '').value
+        self.watch_destinations = self.declare_parameter('watch_destinations', False).value
+        try:
+            goals = load_goals(self.destinations_file)
+        except FileNotFoundError:
+            if not self.watch_destinations:
+                raise
+            goals = {}
         self.detector = BlockageDetector(config, source=source, goals=goals)
         self.origin = None
         self.counts = {}
@@ -88,6 +95,11 @@ class BlockageDetectorNode(Node):
                                   details.get('distance_remaining'), position)
 
     def _tick(self):
+        if self.watch_destinations:
+            try:
+                self.detector.goals = load_goals(self.destinations_file)
+            except (OSError, ValueError, TypeError, KeyError):
+                pass  # readiness controller validates the same file before grants
         if self.origin is None:
             return
         now = (self.get_clock().now().nanoseconds - self.origin.nanoseconds) / 1e9

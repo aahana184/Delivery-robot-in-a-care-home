@@ -1,0 +1,76 @@
+"""Record the next RViz /goal_pose as a room label; never send navigation goals."""
+import argparse
+import json
+import math
+import time
+
+import rclpy
+from geometry_msgs.msg import PoseStamped
+from nav_msgs.msg import OccupancyGrid
+from rclpy.node import Node
+from std_msgs.msg import String
+from carehome_task_manager.node import durable_qos
+from .labels import save_label
+from .mission_node import grid_from_message
+
+
+class LabelNode(Node):
+    def __init__(self, options):
+        super().__init__('label_destination')
+        self.options = options
+        self.state, self.grid = None, None
+        self.received_map = 0
+        self.received_state = 0
+        self.done = False
+        self.create_subscription(String, 'mission/state', self._state, durable_qos())
+        self.create_subscription(OccupancyGrid, '/map', self._map, durable_qos())
+        self.create_subscription(PoseStamped, '/goal_pose', self._pose, 10)
+        self.get_logger().info('Use RViz 2D Goal Pose inside %s; this tool only labels the map' % options.room)
+
+    def _state(self, message):
+        self.state = json.loads(message.data)
+        self.received_state = time.monotonic()
+
+    def _map(self, message):
+        try:
+            self.grid = grid_from_message(message)
+            self.received_map = time.monotonic()
+        except ValueError:
+            self.grid = None
+
+    def _pose(self, message):
+        try:
+            now = time.monotonic()
+            if (self.grid is None or self.state is None or now-self.received_map > 5
+                    or now-self.received_state > 5 or message.header.frame_id != 'map'
+                    or self.state['phase'] not in ('EXPLORING', 'WAITING_DESTINATIONS')):
+                raise ValueError('wait for fresh mission/map data in the exploration or label phase')
+            q = message.pose.orientation
+            if (not all(math.isfinite(v) for v in (q.x, q.y, q.z, q.w))
+                    or abs(q.x)+abs(q.y) > 1e-5 or abs(q.z*q.z+q.w*q.w-1) > 1e-3):
+                raise ValueError('orientation must be planar and normalized')
+            pose = (message.pose.position.x, message.pose.position.y, 2*math.atan2(q.z, q.w))
+            save_label(self.options.file, self.state['map_session_id'], self.grid,
+                       self.options.room, pose)
+            self.get_logger().info('saved %s in %s' % (self.options.room, self.options.file))
+            self.done = True
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            self.get_logger().error(str(exc))
+
+
+def main(args=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--file', required=True)
+    parser.add_argument('--room', required=True)
+    options, ros_args = parser.parse_known_args(args)
+    rclpy.init(args=ros_args)
+    node = LabelNode(options)
+    try:
+        while rclpy.ok() and not node.done:
+            rclpy.spin_once(node, timeout_sec=0.2)
+    except KeyboardInterrupt:
+        return 1
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+    return 0

@@ -1,8 +1,10 @@
 """Configuration and delivery handover rules, testable without ROS imports."""
 
 from dataclasses import dataclass
+import hashlib
 import json
 import math
+import time
 
 from task_manager import CostStatus, PathCost, TaskManager
 from task_manager.models import nonempty_string, nonnegative_number
@@ -23,13 +25,17 @@ class DestinationRegistry:
         self.poses = poses
         self.test_fixture = test_fixture
         self.provenance = provenance
+        self.fingerprint = ''
 
     @classmethod
     def from_file(cls, filename, *, allow_test_fixtures=False):
         if not filename:
             return cls("", "map", {})
-        with open(filename, encoding="utf-8") as stream:
-            return cls.from_dict(json.load(stream), allow_test_fixtures=allow_test_fixtures)
+        with open(filename, 'rb') as stream:
+            content = stream.read()
+        registry = cls.from_dict(json.loads(content), allow_test_fixtures=allow_test_fixtures)
+        registry.fingerprint = hashlib.sha256(content).hexdigest()
+        return registry
 
     @classmethod
     def from_dict(cls, data, *, allow_test_fixtures=False):
@@ -39,6 +45,8 @@ class DestinationRegistry:
         for key in ("map_session_id", "frame_id", "provenance"):
             if not nonempty_string(data.get(key)):
                 raise ValueError(f"{key} must be a nonempty string")
+        if data['frame_id'] != 'map':
+            raise ValueError('destination poses must be in the map frame')
         poses = {}
         for name, pose in data["destinations"].items():
             if not nonempty_string(name):
@@ -63,9 +71,14 @@ class DestinationRegistry:
 
 
 class DeliverySession:
-    """Receive a grant from Fatima's controller; never coordinate exploration."""
+    """Receive mission grants; a lease never releases a reserved action goal."""
 
-    def __init__(self, navigation, destinations, clock, run_id, *, policy=None):
+    def __init__(self, navigation, destinations, clock, run_id, *, policy=None,
+                 lease_s=0.0, lease_clock=time.monotonic):
+        if not nonnegative_number(lease_s):
+            raise ValueError('lease_s must be finite nonnegative seconds')
+        self.lease_s, self.lease_clock = lease_s, lease_clock
+        self._renewed_at = None
         self.navigation = navigation
         self.destinations = destinations
         self.clock = clock
@@ -96,7 +109,8 @@ class DeliverySession:
                 raise ValueError("destination configuration belongs to another map session")
             if ownership_id in self._retired:
                 raise ValueError("ownership grant has already been retired")
-            self.manager.set_readiness(True, ownership_id)
+            if not self.ready or ownership_id != self.ownership_id:
+                self.manager.set_readiness(True, ownership_id)
             if self.ownership_id and self.ownership_id != ownership_id:
                 self._retired.add(self.ownership_id)
             self.ownership_id = ownership_id
@@ -112,9 +126,25 @@ class DeliverySession:
             if self.ownership_id:
                 self._retired.add(self.ownership_id)
         self.ready = ready
+        self._renewed_at = self.lease_clock() if ready else None
         self._last_timestamp = timestamp
 
+    def replace_destinations(self, destinations):
+        if self.ready or not self.quiescent:
+            raise ValueError('reload requires revoked readiness and terminal navigation')
+        if not isinstance(destinations, DestinationRegistry) or destinations.frame_id != 'map':
+            raise ValueError('invalid map-frame destination registry')
+        self.destinations = destinations
+        self.manager._path_costs = destinations
+
     def dispatch(self):
+        if (self.ready and self.lease_s and self._renewed_at is not None
+                and self.lease_clock()-self._renewed_at >= self.lease_s):
+            self.apply_readiness(run_id=self.manager.run_id, timestamp=self.clock(),
+                                 phase='STOPPED', ready=False, owner='NONE',
+                                 ownership_id=self.ownership_id,
+                                 map_session_id=self.map_session_id,
+                                 reason='mission readiness lease expired')
         self.manager.tick()
         if not self.ready or not self.navigation.available or not self.quiescent:
             return None
