@@ -145,7 +145,19 @@ def path_tracking_error(x, y, sim_time, plans):
     )
 
     return error, active_plan["plan_id"]
+def original_path_deviation(x, y, sim_time, original_plan):
 
+    if original_plan is None:
+        return None
+
+    if sim_time < original_plan["time"]:
+        return None
+
+    robot_position = Point(x, y)
+
+    return robot_position.distance(
+        original_plan["geometry"]
+    )
 def load_trajectory(trajectory_file):
     with trajectory_file.open() as file:
         return list(csv.DictReader(file))
@@ -155,6 +167,15 @@ def evaluate_samples(rows, plans, obstacles,
                      start_time, end_time):
 
     results = []
+
+    original_plan = next(
+        (
+            plan for plan in plans
+            if plan["geometry"] is not None
+            and start_time <= plan["time"] <= end_time
+        ),
+        None
+    )
 
     for row in rows:
         sim_time = float(row["sim_time"])
@@ -191,6 +212,13 @@ def evaluate_samples(rows, plans, obstacles,
             plans
         )
 
+        original_deviation = original_path_deviation(
+            actual_x,
+            actual_y,
+            sim_time,
+            original_plan
+        )
+
         nearest_obstacle, clearance = obstacle_clearance(
             actual_x,
             actual_y,
@@ -203,7 +231,8 @@ def evaluate_samples(rows, plans, obstacles,
             "elapsed_time_s": sim_time - start_time,
             "localisation_error_m": position_error,
             "orientation_error_deg": heading_error,
-            "path_tracking_error_m": tracking_error,
+            "latest_path_deviation_m": tracking_error,
+            "original_path_deviation_m": original_deviation,
             "active_plan_id": plan_id,
             "obstacle_clearance_m": clearance,
             "nearest_obstacle": nearest_obstacle
@@ -243,11 +272,12 @@ def summarise_results(results):
         raise ValueError("No samples in evaluation period")
 
     summary = {}
-
+    
     metrics = [
         "localisation_error_m",
         "orientation_error_deg",
-        "path_tracking_error_m",
+        "latest_path_deviation_m",
+        "original_path_deviation_m",
         "obstacle_clearance_m"
     ]
 

@@ -28,8 +28,19 @@ def main():
     data_dir = BASE_DIR / "data" / args.trial
     results_dir = BASE_DIR / "results" / args.trial
 
+    # Remove previously generated figures
+    for filename in (
+        "trajectory_comparison.png",
+        "navigation_performance.png"
+    ):
+        (results_dir / filename).unlink(missing_ok=True)
+
     with (results_dir / "trajectory_metrics.csv").open() as file:
         rows = list(csv.DictReader(file))
+
+    if not rows:
+        print("No trajectory samples available. No figures generated.")
+        return
 
     with GROUND_TRUTH_FILE.open() as file:
         obstacles = list(csv.DictReader(file))
@@ -70,14 +81,36 @@ def main():
             linewidth=0.7
         ))
 
-    first_plan = np.array(plans[0]["points"])
+    with (results_dir / "summary_metrics.csv").open() as file:
+        summary = {
+            row["metric"]: row["value"]
+            for row in csv.DictReader(file)
+            if row["statistic"] == "value"
+        }
 
-    ax.plot(
-        first_plan[:, 0] + OFFSET_X,
-        first_plan[:, 1] + OFFSET_Y,
-        "--", color="green",
-        label="Initial planned path"
+    start_time = float(summary["start_time_s"])
+    end_time = float(summary["end_time_s"])
+
+    valid_plans = sorted(
+        [
+            plan for plan in plans
+            if plan.get("points")
+            and start_time <= plan["received_sim_time"] <= end_time
+        ],
+        key=lambda plan: plan["received_sim_time"]
     )
+
+    if valid_plans:
+        first_plan = np.array(valid_plans[0]["points"])
+
+        ax.plot(
+            first_plan[:, 0] + OFFSET_X,
+            first_plan[:, 1] + OFFSET_Y,
+            "--", color="green",
+            label="Initial planned path"
+        )
+    else:
+        print("No navigation plan available. Skipping planned path.")
 
     ax.plot(
         actual_x, actual_y,
@@ -124,9 +157,15 @@ def main():
 
     time = [float(r["elapsed_time_s"]) for r in rows]
 
-    tracking = [
-        float(r["path_tracking_error_m"]) * 100
-        if r["path_tracking_error_m"] else np.nan
+    latest_deviation = [
+        float(r["latest_path_deviation_m"]) * 100
+        if r["latest_path_deviation_m"] else np.nan
+        for r in rows
+    ]
+
+    original_deviation = [
+        float(r["original_path_deviation_m"]) * 100
+        if r["original_path_deviation_m"] else np.nan
         for r in rows
     ]
 
@@ -139,10 +178,40 @@ def main():
         2, 1, figsize=(10, 7), sharex=True
     )
 
-    axes[0].plot(time, tracking, color="blue")
-    axes[0].set_ylabel("Tracking error (cm)")
-    axes[0].set_title("(A) Path-tracking error")
-    axes[0].grid(alpha=0.3)
+    has_latest = np.any(np.isfinite(latest_deviation))
+    has_original = np.any(np.isfinite(original_deviation))
+
+    if has_latest or has_original:
+
+        if has_latest:
+            axes[0].plot(
+                time, latest_deviation,
+                color="blue",
+                label="Latest path deviation"
+            )
+
+        if has_original:
+            axes[0].plot(
+                time, original_deviation,
+                color="orange",
+                linestyle="--",
+                label="Original path deviation"
+            )
+
+        axes[0].set_ylabel("Path deviation (cm)")
+        axes[0].legend()
+        axes[0].grid(alpha=0.3)
+
+    else:
+        axes[0].text(
+            0.5, 0.5,
+            "Path deviation measurements unavailable",
+            ha="center", va="center",
+            transform=axes[0].transAxes
+        )
+        axes[0].set_axis_off()
+
+    axes[0].set_title("(A) Path deviation")
 
     axes[1].plot(time, clearance, color="green")
     axes[1].set_ylabel("Obstacle clearance (cm)")

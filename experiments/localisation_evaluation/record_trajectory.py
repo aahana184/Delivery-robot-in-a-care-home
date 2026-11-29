@@ -52,6 +52,8 @@ class TrajectoryRecorder(Node):
 
         self.pending = deque()
         self.last_sample = None
+        self.last_received_time = None
+        self.time_reset_detected = False
         self.sample_count = 0
         self.matched_count = 0
         self.unmatched_count = 0
@@ -154,6 +156,21 @@ class TrajectoryRecorder(Node):
 
             t = timestamp(transform.header.stamp)
 
+            if self.last_received_time is not None:
+                if t < self.last_received_time:
+                    self.time_reset_detected = True
+
+                    message = (
+                        "Simulation time moved backwards: "
+                        f"{self.last_received_time:.3f}s -> {t:.3f}s. "
+                        "Recording aborted to prevent invalid data."
+                    )
+
+                    self.get_logger().error(message)
+                    raise RuntimeError(message)
+
+            self.last_received_time = t
+
             # Record approximately 10 samples per simulation second.
             if self.last_sample is not None:
                 if t - self.last_sample < 0.099:
@@ -175,6 +192,11 @@ class TrajectoryRecorder(Node):
             actual = transform.transform
 
             try:
+                if self.time_reset_detected:
+                    raise TransformException(
+                        "TF matching disabled after time reset"
+                    )
+
                 estimated = self.tf_buffer.lookup_transform(
                     "map",
                     "base_footprint",
@@ -248,7 +270,11 @@ class TrajectoryRecorder(Node):
         self.plan_file.close()
         self.events_file.close()
 
-        print("\nRecording complete")
+        if self.time_reset_detected:
+            print("\nRecording aborted: simulation time moved backwards.")
+            print("Partial data preserved. Do not use as a completed trial.")
+        else:
+            print("\nRecording complete")
         print(f"Ground-truth samples: {self.sample_count}")
         print(f"Matched pose samples: {self.matched_count}")
         print(f"Unmatched pose samples: {self.unmatched_count}")

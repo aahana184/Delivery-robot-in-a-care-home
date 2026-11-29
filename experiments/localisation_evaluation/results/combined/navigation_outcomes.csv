@@ -1,4 +1,0 @@
-trial,room,nav2_status,inside_room,recoveries,final_goal_error_m,wall_duration_s
-room_2_trial_1,room_2,SUCCEEDED,true,0,0.193,98.1
-room_2_trial_2,room_2,SUCCEEDED,true,2,0.198,79.6
-room_2_trial_3,room_2,SUCCEEDED,true,3,0.193,80.8

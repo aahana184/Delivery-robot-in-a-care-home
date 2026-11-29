@@ -190,25 +190,55 @@ at plus or minus 180 degrees.
 
 Results are expressed in degrees.
 
-### 8.3 Path-tracking error
+### 8.3 Path deviation
 
-Path-tracking error is calculated as the shortest Euclidean
-distance between the ground-truth robot position and the most
-recently received global navigation path.
+Path deviation is calculated as the shortest Euclidean
+distance between the ground-truth robot position and a
+recorded global navigation path.
 
 Each planned path is represented geometrically as a sequence
 of connected line segments.
 
-Because Nav2 repeatedly updates its global path, the evaluation
-uses the latest received path at each sample timestamp rather
-than comparing the complete trajectory against the initial plan.
+Two complementary measurements are calculated:
 
-Samples recorded before the first available plan are excluded
-from path-tracking calculations.
+#### Latest path deviation
 
-This metric measures deviation from the recorded global path
-and does not directly measure the controller's internal tracking
-error.
+The ground-truth robot position is compared against the
+most recently received global navigation path at each
+sample timestamp.
+
+Because Nav2 repeatedly updates its global path, this
+measurement uses a dynamically changing reference path.
+
+#### Original path deviation
+
+The ground-truth robot position is compared against the
+first valid global navigation path received within the
+evaluation time window.
+
+This reference path remains fixed throughout the trial,
+allowing deviations from the initial planned route to
+be quantified independently of subsequent path updates.
+
+#### Interpretation and limitations
+
+Samples without an available reference path are excluded
+from the corresponding path deviation calculations.
+Unavailable measurements are reported as N/A in the
+combined results.
+
+Latest path deviation may underestimate the extent to
+which the robot departs from its initial route because
+the reference path is continuously updated.
+
+Original path deviation captures departures from the
+initial route but does not distinguish necessary route
+adaptation from undesirable navigation errors.
+
+Both measurements may be influenced by localisation
+error because Nav2 generates paths using the estimated
+robot position. Neither measurement independently
+isolates the controller's internal tracking accuracy.
 
 ### 8.4 Obstacle clearance
 
@@ -301,9 +331,12 @@ and evaluated successfully.
 | Maximum localisation error (cm) | 19.30 | 14.45 | 18.20 |
 | Mean orientation error (deg) | 0.83 | 0.36 | 0.50 |
 | Orientation RMSE (deg) | 1.23 | 0.76 | 0.84 |
-| Mean path-tracking error (cm) | 5.10 | 4.00 | 5.11 |
-| Path-tracking RMSE (cm) | 7.33 | 6.14 | 7.53 |
-| Maximum path-tracking error (cm) | 20.79 | 17.30 | 20.95 |
+| Mean latest path deviation (cm) | 5.10 | 4.00 | 5.11 |
+| Latest path deviation RMSE (cm) | 7.33 | 6.14 | 7.53 |
+| Maximum latest path deviation (cm) | 20.79 | 17.30 | 20.95 |
+| Mean original path deviation (cm) | 67.45 | 64.01 | 63.18 |
+| Original path deviation RMSE (cm) | 89.91 | 82.88 | 81.42 |
+| Maximum original path deviation (cm) | 192.56 | 172.48 | 167.57 |
 | Mean obstacle clearance (cm) | 70.25 | 65.60 | 64.97 |
 | Minimum obstacle clearance (cm) | 28.16 | 9.62 | 13.83 |
 | Zero-clearance samples | 0 | 0 | 0 |
@@ -311,6 +344,7 @@ and evaluated successfully.
 | Wall-clock duration (s) | 98.1 | 79.6 | 80.8 |
 | Recovery attempts | 0 | 2 | 3 |
 | Estimated final goal error (cm) | 19.3 | 19.8 | 19.3 |
+| Ground-truth final goal error (cm) | 26.36 | 21.46 | 22.99 |
 | Evaluated pose samples | 768 | 754 | 781 |
 | Pose matching (%) | 100 | 100 | 100 |
 | Navigation success | Yes | Yes | Yes |
@@ -327,9 +361,12 @@ deviation across three formal trials.
 | Maximum localisation error (cm) | 17.31 | 2.54 |
 | Mean orientation error (deg) | 0.56 | 0.24 |
 | Orientation RMSE (deg) | 0.95 | 0.25 |
-| Mean path-tracking error (cm) | 4.74 | 0.64 |
-| Path-tracking RMSE (cm) | 7.00 | 0.75 |
-| Maximum path-tracking error (cm) | 19.68 | 2.06 |
+| Mean latest path deviation (cm) | 4.74 | 0.64 |
+| Latest path deviation RMSE (cm) | 7.00 | 0.75 |
+| Maximum latest path deviation (cm) | 19.68 | 2.06 |
+| Mean original path deviation (cm) | 64.88 | 2.27 |
+| Original path deviation RMSE (cm) | 84.74 | 4.54 |
+| Maximum original path deviation (cm) | 177.54 | 13.24 |
 | Mean obstacle clearance (cm) | 66.94 | 2.89 |
 | Minimum obstacle clearance (cm) | 17.20 | 9.72 |
 | Simulation duration (s) | 78.31 | 1.38 |
@@ -373,15 +410,25 @@ The figure compares the actual robot trajectory against the
 estimated trajectory and initial planned global path.
 
 The initial plan is included for visual reference only.
-Quantitative path-tracking errors account for subsequent
-published navigation paths.
+The trajectory comparison displays the initial planned
+path alongside the actual and estimated robot trajectories.
+The original path remains fixed, while the latest path
+deviation calculations account for subsequent path updates.
 
 ### Preliminary navigation performance
 
 ![Preliminary performance](results/preliminary_room_2/navigation_performance.png)
 
-The figure shows changes in path-tracking error and obstacle
-clearance throughout navigation.
+The navigation performance figure contains two panels:
+
+- Panel A compares original and latest path deviations
+  over elapsed simulation time.
+
+- Panel B displays the minimum distance between the
+  robot footprint and the nearest modelled obstacle.
+
+Together, these measurements illustrate route adaptation
+and obstacle clearance throughout navigation.
 
 ### Formal trial visualisations
 
@@ -410,20 +457,33 @@ orientation error of 0.56 degrees.
 These findings demonstrate relatively consistent localisation
 performance under the tested conditions.
 
-### Path-tracking performance
+### Path deviation performance
 
-The mean path-tracking error was 4.74 cm, with a standard
-deviation of 0.64 cm across trials.
+Across the three formal navigation trials, mean latest
+path deviation was 4.74 cm, with a sample standard
+deviation of 0.64 cm.
 
-The relatively small between-trial variability indicates
-consistent deviation from the recorded global navigation paths.
+In comparison, mean original path deviation was
+64.88 cm, with a sample standard deviation of 2.27 cm.
 
-However, maximum path-tracking errors were considerably larger
-than mean errors, indicating periods of reduced tracking accuracy.
+The substantial difference between these measurements
+indicates that the robot departed from its initial
+planned route while remaining relatively close to its
+continuously updated navigation paths.
 
-Replanning, localisation error and recovery behaviour may
-contribute to these deviations, although their individual effects
-were not isolated experimentally.
+Visual inspection of Trial 1 revealed that the initial
+planned path intersected an internal wall, whereas the
+actual robot trajectory navigated around it.
+
+This may reflect necessary replanning as additional
+environmental information became available through SLAM.
+However, the precise cause of replanning was not verified.
+
+Latest path deviation may partly reflect localisation
+drift because navigation paths are generated using the
+estimated robot position. Therefore, neither measurement
+should be interpreted as an independent measure of
+controller accuracy.
 
 ### Obstacle clearance
 
@@ -470,8 +530,22 @@ general navigation reliability from three trials alone.
 - Clearance is sampled at approximately 10 Hz, so brief contacts
   between samples may not be detected.
 - Dynamic obstacles were not included in this evaluation.
-- Global path deviation may combine localisation and tracking
-  errors rather than isolating controller performance.
+- Latest path deviation is measured against a continuously
+  updated reference path and may conceal substantial
+  departures from the original planned route.
+
+- Original path deviation does not distinguish necessary
+  replanning and obstacle avoidance from undesirable
+  navigation errors.
+
+- Both path deviation measurements are influenced by
+  localisation accuracy and cannot independently isolate
+  controller performance.
+
+- The initial planned path may intersect obstacles that
+  have not yet been identified in the SLAM map. The precise
+  causes of subsequent replanning were not independently
+  investigated.
 - The latest received global path may differ from the path
   currently being followed internally by the controller.
 - Navigation goals were predefined test fixtures.
@@ -593,7 +667,14 @@ results/combined/navigation_outcomes.csv
 
 The navigation outcomes CSV was manually transcribed from the
 original navigate_to_room terminal outputs.
+Ground-truth final goal errors ranged from 21.46 cm
+to 26.36 cm, with a mean of 23.60 cm across three trials.
 
+These errors were calculated using the last recorded
+Gazebo ground-truth position before navigation success.
+The SLAM-estimated final goal errors were consistently
+lower than the ground-truth measurements, highlighting
+the influence of localisation drift on destination accuracy.
 Estimated final goal error is distinct from localisation error:
 it measures the distance between the estimated final position
 and the requested navigation goal.
@@ -620,9 +701,20 @@ The evaluation pipeline successfully quantified localisation,
 orientation accuracy, global path deviation, obstacle clearance
 and navigation repeatability.
 
-Across three formal trials, the robot achieved a mean
-localisation error of 5.91 cm and a mean path-tracking error
-of 4.74 cm.
+Across three formal navigation trials, the robot achieved
+a mean localisation error of 5.91 cm, a mean latest path
+deviation of 4.74 cm and a mean original path deviation
+of 64.88 cm.
+
+The substantial difference between the two path deviation
+measurements highlights the importance of accounting for
+dynamic replanning when evaluating navigation performance.
+
+All three navigation trials successfully reached Room 2,
+with no detected footprint overlap with modelled obstacles.
+However, localisation drift and continuously updated
+reference paths limit the extent to which these results
+can independently demonstrate controller accuracy.
 
 All three trials successfully reached the intended destination.
 
