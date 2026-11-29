@@ -44,7 +44,7 @@ controller_server:
     enable_stamped_cmd_vel: false
     progress_checker_plugins: ["progress_checker"]
     goal_checker_plugins: ["general_goal_checker"]
-    controller_plugins: ["FollowPath"]
+    controller_plugins: ["FollowPath", "Transition"]
     progress_checker:
       plugin: "nav2_controller::SimpleProgressChecker"
       required_movement_radius: 0.3
@@ -82,6 +82,42 @@ controller_server:
       rotate_to_heading_min_angle: 0.785
       max_angular_accel: 1.5
       max_robot_pose_search_dist: 10.0
+
+    # Only selected by exploration when this goal starts below its reserve.
+    # Delivery retains the original FollowPath profile above. Short lookahead
+    # and alignment alone do not authorize motion: this real RPP subclass
+    # independently checks generated commands and incoming stopping motion.
+    Transition:
+      plugin: "carehome_navigation::TransitionController"
+      desired_linear_vel: 0.05
+      # Existing RPP minimum lookahead; must exceed the0.20m goal tolerance.
+      lookahead_dist: 0.25
+      min_lookahead_dist: 0.25
+      max_lookahead_dist: 0.25
+      lookahead_time: 1.5
+      use_velocity_scaled_lookahead_dist: false
+      min_approach_linear_velocity: 0.05
+      approach_velocity_scaling_dist: 0.6
+      use_collision_detection: true
+      max_allowed_time_to_collision_up_to_carrot: 1.0
+      use_regulated_linear_velocity_scaling: true
+      use_cost_regulated_linear_velocity_scaling: true
+      regulated_linear_scaling_min_radius: 0.9
+      regulated_linear_scaling_min_speed: 0.05
+      use_fixed_curvature_lookahead: false
+      allow_reversing: false
+      use_rotate_to_heading: true
+      rotate_to_heading_angular_vel: 0.4
+      rotate_to_heading_min_angle: 0.05
+      max_angular_accel: 1.5
+      transform_tolerance: 0.2
+      max_robot_pose_search_dist: 10.0
+      # Existing 1s command timeout + 1s handling/braking budget. Check the
+      # lease's entire arc expanded by speed_bound * 1s in both current grids.
+      # At 0.05m/s this requires 0.27m before motion; execution remains 0.22m.
+      # Trials must verify physical stopping within 1s; no general guarantee.
+      command_horizon_s: 2.0
+      stationary_hold_s: 0.2
 
 local_costmap:
   local_costmap:

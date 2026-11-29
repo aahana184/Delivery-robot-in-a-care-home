@@ -18,3 +18,5 @@ bool full_reserve
 geometry_msgs/PoseStamped robot
 nav_msgs/Path path
 float64 transition_length
+# Extra stopping displacement shared by selection, planning BT and controller.
+float64 stopping_allowance

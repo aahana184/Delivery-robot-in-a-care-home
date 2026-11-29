@@ -14,7 +14,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "tf2_ros/buffer.h"
-#include "carehome_navigation/path_connection.hpp"
+#include "carehome_navigation/transition_admission.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 
 namespace carehome_navigation
@@ -56,6 +56,7 @@ public:
   static BT::PortsList providedPorts()
   {
     return {BT::InputPort<nav_msgs::msg::Path>("path"),BT::OutputPort<nav_msgs::msg::Path>("validated_path"),
+      BT::OutputPort<std::string>("controller_id"),
       BT::InputPort<geometry_msgs::msg::PoseStamped>("goal"),
       BT::InputPort<double>("clearance"),BT::InputPort<double>("stop_tolerance"),
       BT::InputPort<double>("tracking_allowance"),BT::InputPort<double>("transition_max")};
@@ -167,6 +168,7 @@ private:
              now-state.stamp<-.1||now-state.stamp>.1||now-state.odom_stamp<-.1||now-state.odom_stamp>.1)
             reason="stale, restarted or invalid transition authority";
           else {robot={state.robot.pose.position.x,state.robot.pose.position.y};tf_stamp=seconds(state.robot.header.stamp);}
+          if(reason.empty()&&!state.accepted)reason=state.reason;
         }
       }
     }
@@ -186,24 +188,28 @@ private:
       const bool full=slam_.grid.clear(robot,clearance+margin)&&global_.grid.clear(robot,clearance+margin);
       traveled=state.traveled;
       const double remaining=state.remaining;
+      const bool transition_goal=!full||controller_for_goal_=="Transition";
+      const double planning_budget=transition_goal?std::max(0.,remaining-state.stopping_allowance):remaining;
+      if(transition_goal)reason=stopping_start_reason(slam_.grid,global_.grid,robot,2.*std::atan2(state.robot.pose.orientation.z,state.robot.pose.orientation.w),clearance,margin,state.stopping_allowance,remaining,state.full_reserve,{});
       const bool same_plan=prepared_version_==path_version&&prepared_hash_==path_hash;
       execution_path_=same_plan?prepared_path_:path;
       auto as_points=[](const nav_msgs::msg::Path & p){std::vector<Point> out;for(const auto & v:p.poses)out.push_back({v.pose.position.x,v.pose.position.y});return out;};
       auto actual=as_points(execution_path_);
-      verdict=validate_planning_path(slam_.grid,global_.grid,actual,robot,clearance,margin,tolerance,remaining);
-      if(!verdict.reason.empty() && same_plan && prepared_join_>=0 && prepared_admitted_ &&
+      verdict=validate_planning_path(slam_.grid,global_.grid,actual,robot,clearance,margin,tolerance,planning_budget);
+      if(!reason.empty())verdict.reason=reason;
+      if(reason.empty()&&!verdict.reason.empty() && same_plan && prepared_join_>=0 && prepared_admitted_ &&
          prepared_episode_==state.episode && !full) {
-        const auto tracking=validate_tracking_connection(slam_.grid,global_.grid,actual,robot,clearance,margin,tolerance,prepared_budget_,remaining);
+        const auto tracking=validate_tracking_connection(slam_.grid,global_.grid,actual,robot,clearance,margin,tolerance,prepared_budget_,planning_budget);
         if(tracking.verdict.reason.empty()){verdict=tracking.verdict;tracking_connection=true;tracking_deviation=tracking.deviation;}
       }
-      if(!verdict.reason.empty()) {
+      if(reason.empty()&&!verdict.reason.empty()) {
         // Memoise unchanged rejected plans, excluding their publication stamp.
         // A new goal stamp is not new geometry/evidence. Never send the failed
         // raw path to the controller while trying another frontier.
         const auto memo_key=key+":"+std::to_string(std::hash<double>{}(margin))+":"+std::to_string(std::hash<double>{}(clearance))+":"+std::to_string(std::hash<double>{}(tolerance))+":"+std::to_string(std::hash<double>{}(robot.x))+":"+
-          std::to_string(std::hash<double>{}(robot.y))+":"+std::to_string(std::hash<double>{}(remaining));
+          std::to_string(std::hash<double>{}(robot.y))+":"+std::to_string(std::hash<double>{}(remaining))+":"+std::to_string(std::hash<double>{}(state.stopping_allowance))+":"+std::to_string(transition_goal);
         memo_hit=memo_key==connection_key_;
-        if(!memo_hit){negative_connectors_.observe_grids(slam_.hash,global_.hash);connection_=connect_path_start(slam_.grid,global_.grid,points,robot,clearance,margin,tolerance,remaining,&negative_connectors_);connection_key_=memo_key;}
+        if(!memo_hit){negative_connectors_.observe_grids(slam_.hash,global_.hash);connection_=transition_goal ? connect_stopping_path(slam_.grid,global_.grid,points,robot,clearance,margin,tolerance,remaining,state.stopping_allowance,&negative_connectors_) : connect_path_start(slam_.grid,global_.grid,points,robot,clearance,margin,tolerance,remaining,&negative_connectors_);connection_key_=memo_key;}
         verdict=connection_.verdict;
         if(verdict.reason.empty()) {
           execution_path_=path;
@@ -222,18 +228,28 @@ private:
           prepared_join_=connection_.join_index;prepared_reason_=connection_.original_reason;
           prepared_path_=execution_path_;prepared_version_=path_version;prepared_hash_=path_hash;prepared_budget_=remaining;prepared_episode_=state.episode;prepared_admitted_=false;new_connection=prepared_join_>=0;
         }
-      } else if(!same_plan) {
+      } else if(reason.empty()&&!same_plan) {
         prepared_path_=execution_path_;prepared_version_=path_version;prepared_hash_=path_hash;prepared_join_=-1;prepared_admitted_=false;prepared_reason_.clear();
+        prepared_budget_=remaining;prepared_episode_=state.episode;
       }
       reason=verdict.reason;
+      if(reason.empty()&&transition_goal)reason=stopping_path_reason(slam_.grid,global_.grid,as_points(execution_path_),robot,clearance,tolerance,state.stopping_allowance,margin,remaining,prepared_budget_);
       if(traveled>limit)reason="start transition odometry budget exhausted";
     }
     const auto goal_version=std::to_string(goal.header.stamp.sec)+":"+std::to_string(goal.header.stamp.nanosec);
     const bool initial_admission=goal_version!=admitted_goal_version_;
+    const bool reserve_safe=slam_.grid.clear(robot,clearance+margin)&&global_.grid.clear(robot,clearance+margin);
+    // FollowPath's active controller cannot be swapped by merely updating its
+    // path. Halt this goal first; the owner must await its terminal result and
+    // admit a new Transition goal against the SAME distance ledger.
+    if(reason.empty()&&!initial_admission&&controller_for_goal_=="FollowPath"&&!reserve_safe)
+      reason="reserve lost: new transition-controller goal required";
     if(reason.empty()) {
+      if(initial_admission)controller_for_goal_=reserve_safe?"FollowPath":"Transition";
       admitted_goal_version_=goal_version;
       prepared_admitted_=true;
       setOutput("validated_path",execution_path_);
+      setOutput("controller_id",controller_for_goal_);
       if(execution_path_!=published_path_){validated_pub_->publish(execution_path_);published_path_=execution_path_;}
     }
     const auto audit_key=key+":"+std::to_string(execution_path_.header.stamp.sec)+":"+std::to_string(execution_path_.header.stamp.nanosec)+":"+std::to_string(memo_hit)+":"+std::to_string(tracking_connection)+":"+std::to_string(int(tracking_deviation*1000))+":"+reason+":"+std::to_string(verdict.transition)+":"+std::to_string(int(traveled*100));
@@ -262,9 +278,9 @@ private:
        <<",\"transition\":"<<(verdict.transition?"true":"false")
        <<",\"transition_length\":"<<verdict.transition_length
        <<",\"odom_stamp\":"<<state.odom_stamp
-       <<",\"transition_travel\":"<<traveled<<",\"transition_limit\":"<<limit;
+       <<",\"stopping_allowance\":"<<state.stopping_allowance<<",\"transition_travel\":"<<traveled<<",\"transition_limit\":"<<limit;
       if(std::isfinite(goal.pose.position.x) && std::isfinite(goal.pose.position.y)) {
-        s<<",\"requested_goal\":["<<goal.pose.position.x<<","<<goal.pose.position.y
+        s<<",\"controller_id\":"<<std::quoted(controller_for_goal_)<<",\"requested_goal\":["<<goal.pose.position.x<<","<<goal.pose.position.y
          <<"],\"goal_stamp\":"<<seconds(goal.header.stamp);
       }
       s<<",\"robot\":["<<robot.x<<","<<robot.y<<"]";
@@ -282,7 +298,7 @@ private:
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr validated_pub_;
   nav_msgs::msg::Path execution_path_,prepared_path_,published_path_;
   std::string prepared_version_,prepared_reason_,connection_key_;uint64_t prepared_hash_=0;
-  RejectedConnectorMemo negative_connectors_;std::string admitted_goal_version_;
+  RejectedConnectorMemo negative_connectors_;std::string admitted_goal_version_,controller_for_goal_;
   int prepared_join_=-1;ConnectedPath connection_;double prepared_budget_=0.;
   uint64_t episode_serial_=0,prepared_episode_=0;bool prepared_admitted_=false;
   rclcpp::Client<carehome_interfaces::srv::CheckExplorationPath>::SharedPtr budget_client_;

@@ -582,8 +582,8 @@ minimum distance to occupied/unknown geometry must not decrease. A farther
 cell may be approached only if a non-approached cell is proved continuously
 closer using exact piecewise-quadratic comparisons; this avoids treating wall
 raster cells as independent clearance minima. Full reserve
-must be established within `start_transition_max_m` (default 0.5 m, one current
-fixed controller lookahead); all subsequent path segments and endpoints retain
+must be established within `start_transition_max_m` (default 0.5 m);
+all subsequent path segments and endpoints retain
 normal planning requirements. Before execution, a rejected nearest-polyline join
 can be replaced by an explicit robot-to-forward-waypoint prefix. Both grids
 must certify its complete swept geometry and the untouched reserved suffix;
@@ -618,7 +618,8 @@ admission independently rechecks current authority state and geometry.
 An already admitted constructed path stays stable during tracking in the same
 odometry episode. Its original monotone-prefix/reserved-suffix certificate is
 rechecked on current grids, and the complete actual robot-to-polyline connection
-retains the 0.22 m swept check. Deviation is capped by the existing 0.10 m planning
+retains the independent 0.22 m swept check plus the transition stopping protection
+described below. Deviation is capped by the existing 0.10 m planning
 allowance; deviation plus remaining path distance to reserve must fit the
 remaining 0.5 m budget. Nondecreasing clearance is a conservative admission
 assumption, not a proven collision-safety requirement for an imaginary shortest
@@ -641,6 +642,66 @@ exploration goal and halt its follower. The existing owner handles bounded
 reassessment; no generic recovery motion bypasses that check. Delivery keeps
 Abdul's default recovery BT and unchanged shared planner/controller settings
 in both baseline and adaptive modes. All slots still wait for raw terminal results.
+
+A geometric start-transition certificate does not certify RPP's lookahead arc
+or braking. On its first successful admission, an exploration goal below the
+planning reserve selects the named `Transition` controller; that choice remains
+latched across its replans. Full-reserve goals and delivery retain `FollowPath`.
+If a full-reserve exploration goal later needs a low-reserve connection, its
+planning gate fails closed; the owner must await the terminal result before a
+new goal can select `Transition`. Updating a path never silently swaps an active
+controller or renews the shared distance allowance.
+`Transition` uses real RPP with 0.25 m lookahead (greater than the 0.20 m goal
+tolerance), 0.05 m/s speed and heading alignment. These settings alone grant no
+motion: after a stationary hold, fresh odometry, safety-chain output, TF, SLAM,
+master and authority state must certify each generated command. The entire
+one-second command-lease arc is checked with a disk enlarged by
+`speed_bound * 1s`, reserving direction-independent stopping displacement.
+The speed bound includes configured and observed speeds; at 0.05 m/s the initial
+disk is 0.27 m, while the independent execution requirement remains 0.22 m.
+The same stopping distance is reserved from the authoritative remaining
+transition allowance, without resetting it. Until the authority confirms actual
+full reserve, the entire command lease plus stopping displacement must fit that
+allowance; a predicted future crossing never releases it. Unknown cells remain unsafe.
+An insufficient stopping envelope rejects the controller command before motion;
+the existing bounded controller failure and terminal-result handling apply.
+This development envelope assumes the existing 1 s smoother command timeout
+and independently verified stopping within 1 s; it is not a general latency,
+mapping-error or physical safety guarantee. The original nominal-path,
+endpoint, independent execution, ownership and readiness checks remain intact.
+`/transition_controller/events` records proposals/rejections, stopping allowance,
+lease, authority episode/distance, velocities and grid/TF timestamps;
+`/transition_controller/costmap` records changed master snapshots.
+
+The shared stopping contract is implemented in `transition_admission.hpp`.
+`CheckExplorationPath.valid` describes ledger/observation validity;
+`accepted` on an empty query also gates current start eligibility, and
+`stopping_allowance` carries the authoritative extra displacement in metres.
+Its bound includes the current output and one command lease of recent odometry,
+so a stopped robot can be reconsidered after genuine motion evidence changes.
+Selection consumes that hint before planning; native preflight protects the
+complete connector with `0.22 + stopping_allowance`, retains the 0.32 m normal
+route/0.42 m endpoint requirements, and reserves stopping distance from the same
+remaining ledger. The BT and controller recheck the same contract; the controller
+never silently substitutes a different path. Negative caches include allowance.
+Rebuild both `carehome_interfaces` and `carehome_navigation`; retained legacy
+binaries require their matching historical service definition.
+
+A blocked start yields no candidates or navigation attempts. Reassessment is
+bounded by the existing 15 s retry window (5 s if the execution disk is unsafe),
+without renewal on timestamps/revisions or a cached positive hint contradicted
+by newer local grid evidence. Persistent rejection ends as `FAILED`
+with a specific `BLOCKED_START` reason and residual frontiers preserved. Changed
+accepted evidence can resume selection without resetting work/distance budgets.
+Readiness remains false while start admission is blocked; existing readiness
+criteria, terminal-result ownership and the independent 0.22 m guard are intact.
+The four recorded admission regressions are now ordinary passing tests.
+
+This fixes futile submissions, not recovery from an already inadmissible pose.
+The historical preceding goal ended below 0.27 m while still above 0.22 m;
+map/TF changes also affect that margin. No terminal-clearance invariant or
+recovery from such a pose has been demonstrated. Admissible live component
+motion and bounded live rejection are separate from a full mission/handover.
 
 `exploration_goal_pose` mission events record requested poses, request/attempt
 IDs and selection-map revision/stamp. `/mission/path_validation` is JSON

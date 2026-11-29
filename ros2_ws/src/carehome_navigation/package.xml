@@ -21,7 +21,8 @@
   <exec_depend>carehome_task_manager</exec_depend>
   <exec_depend>navigation2</exec_depend>
   <exec_depend>nav2_collision_monitor</exec_depend>
-  <exec_depend>nav2_regulated_pure_pursuit_controller</exec_depend>
+  <depend>nav2_regulated_pure_pursuit_controller</depend>
+  <depend>nav2_core</depend>
   <exec_depend>slam_toolbox</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>

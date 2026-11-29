@@ -154,11 +154,12 @@ class Survey:
     start_valid: bool
     dual_grid: bool = False
     rejections: tuple = ()
+    blocked_start: str = ''
 
 
 def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0,
            master=None, max_approaches=3, tracking_allowance=0.0, start_transition_m=0.5,
-           remaining_transition_m=None):
+           remaining_transition_m=None, start_admission=None):
     """Four-connected, footprint-eroded free-space reachability; unknown is blocked.
 
     A frontier is a free cell adjacent to unknown. Goals stand back in known free
@@ -179,6 +180,15 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
     frontier = {cell for cell in free if any(
         not (0 <= x < grid.width and 0 <= y < grid.height) or grid.data[y*grid.width+x] == -1
         for x, y in grid.neighbours(cell))}
+    allowance=0.
+    if start_admission is not None:
+        if not start_admission.valid:raise ValueError('invalid authoritative start admission')
+        if not start_admission.accepted:
+            reason=start_admission.reason or 'BLOCKED_START: native start admission rejected'
+            valid=all(math.isfinite(v) for v in position) and grid.clear(*position,clearance) and (master is None or master.clear(*position,clearance))
+            return Survey(len(frontier),(),valid,master is not None,(('controller_start_admission',1),),reason)
+        allowance=start_admission.stopping_allowance
+        if not math.isfinite(allowance) or allowance<=0:raise ValueError('invalid authoritative stopping allowance')
     route_clearance = clearance+tracking_allowance
     safe = grid.eroded_cells(route_clearance)
     # Nav2 may finish anywhere within its configured XY tolerance. Reserve that
@@ -191,23 +201,29 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
         safe=grid.cells_clear_in(master,route_clearance,safe)
         goal_safe=grid.cells_clear_in(master,goal_clearance,goal_safe)
     if not all(math.isfinite(v) for v in position):
-        return Survey(len(frontier), (), False,master is not None)
+        return Survey(len(frontier), (), False,master is not None,(),
+                      'BLOCKED_START: invalid current pose' if start_admission is not None else '')
     start = grid.cell(*position)
     centre = grid.world(*start)
     if (not grid.clear(*position,clearance) or
             (master is not None and not master.clear(*position,clearance)) or
             (tracking_allowance==0 and (not grid.clear(*centre,clearance) or
                 (master is not None and not master.clear(*centre,clearance))))):
-        return Survey(len(frontier), (), False,master is not None)
+        return Survey(len(frontier), (), False,master is not None,(),
+                      'BLOCKED_START: current grids invalidate execution clearance' if start_admission is not None else '')
     distances = {start: 0}
     if (start not in safe or not grid.clear(*position,route_clearance) or
             (master is not None and not master.clear(*position,route_clearance))):
         from .start_transition import transition_seeds
-        distances=(transition_seeds(grid,master,position,safe,clearance,route_clearance,remaining)
+        protected=clearance+allowance
+        if allowance and (not grid.clear(*position,protected) or (master is not None and not master.clear(*position,protected))):
+            return Survey(len(frontier),(),True,master is not None,(('controller_start_admission',1),),'BLOCKED_START: current grids invalidate stopping clearance')
+        distances=(transition_seeds(grid,master,position,safe,protected,route_clearance,max(0.,remaining-allowance))
                    if remaining>0 else {})
         if not distances:
             return Survey(len(frontier), (), True,master is not None,
-                          (('tracking_start_clearance',1),))
+                          (('tracking_start_clearance',1),),
+                          'BLOCKED_START: no protected connection to normal reserve' if start_admission is not None else '')
     # Anchor evidence to the observed cell, not submillimetre TF jitter. This
     # scopes reconsideration of one failed endpoint; it is NOT a NavFn prefix.
     start_evidence=('' if master is None else
@@ -310,12 +326,21 @@ class ExplorationPolicy:
         self.unsafe_revision = None
         self.deferred = {}
         self.deferred_since = None
+        self.blocked_start_since = None
 
     def choose(self, view, now, revision):
         if self.started is None:
             self.started = now
         if now-self.started >= self.timeout_s:
             return Choice('TIMEOUT', 'exploration run budget exhausted')
+        blocked=getattr(view,'blocked_start','')
+        if blocked:
+            if self.blocked_start_since is None:self.blocked_start_since=now
+            bound=self.retry_s if view.start_valid else 5.
+            if now-self.blocked_start_since>=bound:
+                return Choice('FAILED',blocked+'; bounded start reassessment exhausted')
+            return Choice('WAIT',blocked+'; awaiting changed map/TF or motion evidence')
+        self.blocked_start_since=None
         if (not view.start_valid or (self.unsafe_since is not None
                                      and revision == self.unsafe_revision)):
             self.empty_since = None

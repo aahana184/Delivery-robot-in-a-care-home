@@ -9,6 +9,8 @@
 #include "carehome_interfaces/srv/check_exploration_path.hpp"
 #include "carehome_navigation/path_connection.hpp"
 #include "carehome_navigation/transition_odometry.hpp"
+#include "carehome_navigation/transition_admission.hpp"
+#include "geometry_msgs/msg/twist.hpp"
 #include "nav_msgs/msg/occupancy_grid.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 #include "nav2_msgs/srv/get_costmap.hpp"
@@ -40,7 +42,11 @@ public:
    [this](nav_msgs::msg::Odometry::ConstSharedPtr m){std::lock_guard<std::mutex> lock(mutex_);
     if(m->header.frame_id!="odom"||m->child_frame_id!="base_footprint")odom_.invalidate();
     else odom_.update(int64_t(m->header.stamp.sec)*1000000000+m->header.stamp.nanosec,{m->pose.pose.position.x,m->pose.pose.position.y});
+    const double t=seconds(m->header.stamp);motion_={m->twist.twist.linear.x,m->twist.twist.angular.z};
+    motion_history_.push_back({t,motion_});while(!motion_history_.empty()&&t-motion_history_.front().first>transition_lease_s)motion_history_.pop_front();
     odom_received_=std::chrono::steady_clock::now();changed_.notify_all();},options);
+  output_sub_=create_subscription<geometry_msgs::msg::Twist>("/cmd_vel",rclcpp::QoS(10),
+   [this](geometry_msgs::msg::Twist::ConstSharedPtr m){std::lock_guard<std::mutex> lock(mutex_);output_={m->linear.x,m->angular.z};output_stamp_=now().seconds();},options);
   service_group_=create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive,false);
   query_executor_.add_callback_group(service_group_,get_node_base_interface());
   cost_=create_client<nav2_msgs::srv::GetCostmap>("/global_costmap/get_costmap",rclcpp::ServicesQoS(),service_group_);
@@ -69,7 +75,7 @@ private:
   out.stamp=now().seconds();const auto wall=std::chrono::steady_clock::now();
   auto fresh=[&](double stamp,double max){return stamp>0&&out.stamp-stamp>=-.1&&out.stamp-stamp<=max;};
   auto planar=[](const geometry_msgs::msg::Quaternion &q){return std::abs(q.x)+std::abs(q.y)<1e-5&&std::abs(q.z*q.z+q.w*q.w-1.)<1e-3;};
-  if(map.header.frame_id!="map"||master.header.frame_id!="map"||!planar(map.info.origin.orientation)||!planar(master.metadata.origin.orientation)||!fresh(seconds(map.header.stamp),5.)||!fresh(seconds(master.header.stamp),5.)||std::chrono::duration<double>(wall-map_received).count()>5.||!fresh(seconds(transform.header.stamp),5.)){out.reason="stale or invalid preflight grid/TF";return;}
+  if(map.header.frame_id!="map"||master.header.frame_id!="map"||!planar(map.info.origin.orientation)||!planar(master.metadata.origin.orientation)||!fresh(seconds(map.header.stamp),5.)||!fresh(seconds(master.header.stamp),.2)||std::chrono::duration<double>(wall-map_received).count()>5.||!fresh(seconds(transform.header.stamp),.2)){out.reason="stale or invalid preflight grid/TF";return;}
   auto make=[](int w,int h,double r,const geometry_msgs::msg::Pose &o,const std::vector<int8_t>&data){return ClearanceGrid{w,h,r,o.position.x,o.position.y,2.*std::atan2(o.orientation.z,o.orientation.w),data};};
   auto slam=make(map.info.width,map.info.height,map.info.resolution,map.info.origin,map.data);
   std::vector<int8_t> data;for(auto v:master.data)data.push_back(v==255?-1:v==254?100:0);
@@ -85,11 +91,21 @@ private:
   auto state=budget_.observe(odom,full,covered,usable,req.transition_limit);
   out.episode=state.episode;out.traveled=state.traveled;out.remaining=state.remaining;out.odom_stamp=odom.stamp*1e-9;out.full_reserve=state.full_reserve;out.valid=state.valid;
   out.reason=state.valid?"":"invalid or exhausted authoritative transition odometry";
-  if(state.valid&&!req.path.poses.empty()){
+  std::vector<StoppingMotion> observed,incoming;double output_stamp;
+  {std::lock_guard<std::mutex> lock(mutex_);incoming={motion_,output_};observed=incoming;output_stamp=output_stamp_;
+   for(const auto &sample:motion_history_)if(out.stamp-sample.first<=transition_lease_s)observed.push_back(sample.second);}
+  out.stopping_allowance=stopping_allowance(observed);
+  if(!std::isfinite(out.stopping_allowance)){out.stopping_allowance=0.;out.valid=false;out.reason="BLOCKED_START: invalid motion evidence";}
+  if(state.valid&&!full){
+   const auto &q=transform.transform.rotation;
+   out.reason=stopping_start_reason(slam,global,robot,2.*std::atan2(q.z,q.w),req.clearance,req.tracking_allowance,out.stopping_allowance,state.remaining,state.full_reserve,incoming);
+   if(out.reason.empty()&&out.stamp-output_stamp>transition_lease_s&&(std::abs(incoming.back().v)>.002||std::abs(incoming.back().w)>.002))out.reason="BLOCKED_START: stale nonzero safety output";
+  }
+  if(state.valid&&out.reason.empty()&&!req.path.poses.empty()){
    std::vector<Point> points;
    if(req.path.header.frame_id!="map"){out.reason="invalid preflight path frame";out.valid=false;}
    for(const auto &p:req.path.poses){if((!p.header.frame_id.empty()&&p.header.frame_id!="map")||!std::isfinite(p.pose.position.x)||!std::isfinite(p.pose.position.y)){out.valid=false;out.reason="invalid preflight pose/frame";break;}points.push_back({p.pose.position.x,p.pose.position.y});}
-   if(out.valid){const auto result=connect_path_start(slam,global,points,robot,req.clearance,req.tracking_allowance,req.stop_tolerance,state.remaining);
+   if(out.valid){const auto result=full ? connect_path_start(slam,global,points,robot,req.clearance,req.tracking_allowance,req.stop_tolerance,state.remaining) : connect_stopping_path(slam,global,points,robot,req.clearance,req.tracking_allowance,req.stop_tolerance,state.remaining,out.stopping_allowance);
     out.reason=result.verdict.reason;out.transition_length=result.verdict.transition_length;
     if(out.reason.empty()){
      out.path=req.path;out.path.header.stamp=now();out.path.poses.clear();
@@ -101,7 +117,7 @@ private:
   }
   out.accepted=out.valid&&out.reason.empty();
   grids_->publish(master);
-  std::ostringstream s;s<<std::setprecision(17)<<"{\"stamp\":"<<out.stamp<<",\"epoch\":"<<std::quoted(epoch_)<<",\"episode\":"<<out.episode<<",\"valid\":"<<(out.valid?"true":"false")<<",\"accepted\":"<<(out.accepted?"true":"false")<<",\"remaining\":"<<out.remaining<<",\"traveled\":"<<out.traveled<<",\"odom_stamp\":"<<out.odom_stamp<<",\"map_stamp\":"<<seconds(map.header.stamp)<<",\"costmap_stamp\":"<<seconds(master.header.stamp)<<",\"tf_stamp\":"<<seconds(transform.header.stamp)<<",\"raw_path_stamp\":"<<seconds(req.path.header.stamp)<<",\"robot\":["<<robot.x<<","<<robot.y<<"],\"path_poses\":"<<req.path.poses.size()<<",\"transition_length\":"<<out.transition_length<<",\"reason\":"<<std::quoted(out.reason)<<"}";
+  std::ostringstream s;s<<std::setprecision(17)<<"{\"stamp\":"<<out.stamp<<",\"epoch\":"<<std::quoted(epoch_)<<",\"episode\":"<<out.episode<<",\"valid\":"<<(out.valid?"true":"false")<<",\"accepted\":"<<(out.accepted?"true":"false")<<",\"remaining\":"<<out.remaining<<",\"stopping_allowance\":"<<out.stopping_allowance<<",\"traveled\":"<<out.traveled<<",\"odom_stamp\":"<<out.odom_stamp<<",\"map_stamp\":"<<seconds(map.header.stamp)<<",\"costmap_stamp\":"<<seconds(master.header.stamp)<<",\"tf_stamp\":"<<seconds(transform.header.stamp)<<",\"raw_path_stamp\":"<<seconds(req.path.header.stamp)<<",\"robot\":["<<robot.x<<","<<robot.y<<"],\"path_poses\":"<<req.path.poses.size()<<",\"transition_length\":"<<out.transition_length<<",\"reason\":"<<std::quoted(out.reason)<<"}";
   std_msgs::msg::String message;message.data=s.str();audit_->publish(message);
  }
  double clearance_,margin_,stopping_,limit_;
@@ -111,6 +127,8 @@ private:
  std::chrono::steady_clock::time_point map_received_,odom_received_;
  rclcpp::CallbackGroup::SharedPtr data_group_,service_group_;rclcpp::executors::SingleThreadedExecutor data_executor_,query_executor_;
  rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map_sub_;rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
+ rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr output_sub_;
+ StoppingMotion motion_,output_;double output_stamp_=0.;std::deque<std::pair<double,StoppingMotion>> motion_history_;
  rclcpp::Client<nav2_msgs::srv::GetCostmap>::SharedPtr cost_;rclcpp::Service<Check>::SharedPtr service_;
  rclcpp::Publisher<nav2_msgs::msg::Costmap>::SharedPtr grids_;
  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr audit_;rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr paths_;

@@ -8,9 +8,9 @@
         <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased" error_code_id="{compute_path_error_code}"/>
       </RateController>
       <ReactiveSequence>
-        <ExplorationPlanClear path="{path}" validated_path="{validated_path}" goal="{goal}" clearance="@CLEARANCE@" stop_tolerance="@STOP_TOLERANCE@" tracking_allowance="@TRACKING_ALLOWANCE@" transition_max="@TRANSITION_MAX@"/>
+        <ExplorationPlanClear path="{path}" validated_path="{validated_path}" controller_id="{exploration_controller}" goal="{goal}" clearance="@CLEARANCE@" stop_tolerance="@STOP_TOLERANCE@" tracking_allowance="@TRACKING_ALLOWANCE@" transition_max="@TRANSITION_MAX@"/>
         <ExplorationPathClear path="{validated_path}" goal="{goal}" clearance="@CLEARANCE@" stop_tolerance="@STOP_TOLERANCE@"/>
-        <FollowPath path="{validated_path}" controller_id="FollowPath" error_code_id="{follow_path_error_code}"/>
+        <FollowPath path="{validated_path}" controller_id="{exploration_controller}" error_code_id="{follow_path_error_code}"/>
       </ReactiveSequence>
     </PipelineSequence>
   </BehaviorTree>

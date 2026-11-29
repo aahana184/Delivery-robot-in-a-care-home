@@ -51,7 +51,7 @@ int main(int argc,char **argv){
  nav_msgs::msg::Path path;path.header.frame_id="map";
  for(auto xy:std::vector<std::pair<double,double>>{{-.16,-.05},{-.16,.05},{.1,.05},{.8,0}}){geometry_msgs::msg::PoseStamped p;p.header.frame_id="map";p.pose.position.x=xy.first;p.pose.position.y=xy.second;p.pose.orientation.w=1.;path.poses.push_back(p);}
  bb->set("path",path);bb->set("goal",path.poses.back());
- const auto xml=R"(<root BTCPP_format="4"><BehaviorTree ID="MainTree"><ReactiveSequence><ExplorationPlanClear path="{path}" validated_path="{validated_path}" goal="{goal}" clearance="0.22" stop_tolerance="0.2" tracking_allowance="0.1" transition_max="0.5"/><ExplorationPathClear path="{validated_path}" goal="{goal}" clearance="0.22" stop_tolerance="0.2"/><Follower path="{validated_path}"/></ReactiveSequence></BehaviorTree></root>)";
+ const auto xml=R"(<root BTCPP_format="4"><BehaviorTree ID="MainTree"><ReactiveSequence><ExplorationPlanClear path="{path}" validated_path="{validated_path}" controller_id="{controller}" goal="{goal}" clearance="0.22" stop_tolerance="0.2" tracking_allowance="0.1" transition_max="0.5"/><ExplorationPathClear path="{validated_path}" goal="{goal}" clearance="0.22" stop_tolerance="0.2"/><Follower path="{validated_path}"/></ReactiveSequence></BehaviorTree></root>)";
  std::atomic<double> odom_x{0.},robot_x{-.15};std::mutex sensor_mutex;
  auto emit=[&](){
   std::lock_guard<std::mutex> sample_lock(sensor_mutex);
@@ -62,10 +62,25 @@ int main(int argc,char **argv){
  auto publish=[&](double x){robot_x=x;emit();};
  std::atomic<bool> emitting{true};std::thread sensors([&]{while(emitting){emit();std::this_thread::sleep_for(20ms);}});
  auto tree=factory.createTreeFromText(xml,bb);
+ {
+  auto full_bb=BT::Blackboard::create();full_bb->set("node",node);full_bb->set("tf_buffer",tf);full_bb->set("path",path);full_bb->set("goal",path.poses.back());
+  auto full_tree=factory.createTreeFromText(R"(<root BTCPP_format="4"><BehaviorTree ID="MainTree"><ExplorationPlanClear path="{path}" validated_path="{validated}" controller_id="{controller}" goal="{goal}" clearance="0.22" stop_tolerance="0.2" tracking_allowance="0.1" transition_max="0.5"/></BehaviorTree></root>)",full_bb);
+  auto full_status=BT::NodeStatus::RUNNING;auto full_deadline=std::chrono::steady_clock::now()+2s;
+  while(full_status!=BT::NodeStatus::SUCCESS&&std::chrono::steady_clock::now()<full_deadline){publish(-.12);full_status=full_tree.tickOnce();if(full_status==BT::NodeStatus::FAILURE)full_tree.haltTree();std::this_thread::sleep_for(20ms);}
+  if(full_status!=BT::NodeStatus::SUCCESS){std::lock_guard<std::mutex> lock(mutex);for(const auto &row:audits)std::cerr<<row<<"\n";}
+  assert(full_status==BT::NodeStatus::SUCCESS);assert(full_bb->get<std::string>("controller")=="FollowPath");
+  // A30mm map-frame correction can enter the reserve band during this SAME
+  // goal. Its normal controller must not receive an escape it cannot certify.
+  publish(-.15);std::this_thread::sleep_for(30ms);
+  assert(full_tree.tickOnce()==BT::NodeStatus::FAILURE);
+  assert(full_bb->get<std::string>("controller")=="FollowPath"); // no live controller swap
+  full_tree.haltTree();
+ }
  const auto deadline=std::chrono::steady_clock::now()+3s;
  while(starts==0&&std::chrono::steady_clock::now()<deadline){publish(-.15);tree.tickOnce();std::this_thread::sleep_for(20ms);}
  if(starts!=1){std::lock_guard<std::mutex> lock(mutex);for(const auto &v:audits)std::cerr<<v<<"\n";}
  assert(starts==1); // raw quantized connector was rejected; constructed path reached guard/follower
+ assert(bb->get<std::string>("controller")=="Transition");
  auto initial=bb->get<nav_msgs::msg::Path>("validated_path");
  for(int i=0;i<3;++i){publish(-.15);tree.tickOnce();std::this_thread::sleep_for(10ms);}
  auto again=bb->get<nav_msgs::msg::Path>("validated_path");
@@ -83,6 +98,8 @@ int main(int argc,char **argv){
  // Full reserve ends the privilege. Re-entering the band must perform
  // fresh strict admission, rather than reuse a previous episode's tracking latch.
  publish(.1);assert(tree.tickOnce()==BT::NodeStatus::RUNNING);
+ assert(bb->get<std::string>("controller")=="Transition"); // latch through this goal
+
  publish(-.14);assert(tree.tickOnce()==BT::NodeStatus::RUNNING);
  assert(std::abs(bb->get<nav_msgs::msg::Path>("validated_path").poses.front().pose.position.x+.14)<1e-9);
  publish(-.15);assert(tree.tickOnce()==BT::NodeStatus::RUNNING);

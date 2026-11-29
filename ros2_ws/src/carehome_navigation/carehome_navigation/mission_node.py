@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 import signal
 import sys
@@ -456,13 +457,14 @@ class MissionNode(Node):
                                 goal_tolerance=self.goal_tolerance,
                                 tracking_allowance=self.tracking_allowance,
                                 start_transition_m=self.start_transition,
-                                remaining_transition_m=state.remaining)
+                                remaining_transition_m=state.remaining,start_admission=state)
                     self._event('frontier_survey',{
                         'map_revision':self.revision,'map_stamp':self.health.observations['map'][0],
                         'costmap_stamp':snapshot.stamp,'duration_s':time.monotonic()-started,
                         'frontier_cells':view.frontier_cells,'start_valid':view.start_valid,
                         'candidate_count':len(view.goals),'rejections':dict(view.rejections),
                         'remaining_transition_m':state.remaining,'transition_epoch':state.epoch,
+                        'blocked_start':view.blocked_start,'stopping_allowance':state.stopping_allowance,
                         'transition_episode':state.episode,
                         'candidates':[{'pose':[g.x,g.y,g.yaw],'pose_key':g.pose_key,
                                        'frontier':g.frontier,'evidence':g.evidence,
@@ -475,12 +477,17 @@ class MissionNode(Node):
                                 for name in self.required_rooms}
                     decision=self.residual_readiness.assess(self.grid,snapshot.grid,position,
                         labels,self._elapsed(),labels_valid=bool(fingerprint))
+                    if view.blocked_start:
+                        decision=replace(decision,ready=False,reason=view.blocked_start,details={**decision.details,'start_admission_blocked':True})
                     self.last_residual_decision=decision
                     self._event('residual_readiness_assessment',dict(
                         ready=decision.ready,reason=decision.reason,map_revision=self.revision,
                         map_stamp=self.health.observations['map'][0],costmap_stamp=snapshot.stamp,
                         manual_labels_sha256=fingerprint,**decision.details))
-                    self.runner.finish_readiness(decision)
+                    # A blocked execution start cannot use a plateau/labels to
+                    # bypass admission. All existing readiness rules still apply
+                    # once a current start certificate permits movement.
+                    if not view.blocked_start:self.runner.finish_readiness(decision)
                     # No navigation attempt is charged until the full native
                     # connector and suffix have a current certificate.
                     context=(hash(self.grid),hash(snapshot.grid),self.grid.cell(*position),

@@ -503,6 +503,123 @@ python3 -m unittest tests.test_exploration tests.test_exploration_path_guard tes
 CAREHOME_SLAM_ROTATION_TEST_DOMAIN=151 python3 -m unittest tests.test_slam_rotation -v
 ```
 
+The 29 November controller-level regression is `verify_transition_tracking.py`.
+It uses an unchanged Burger, physical corner fixtures, fresh sensor-built SLAM,
+native certificates and real RPP → smoother → collision monitor execution.
+Supplied test paths are explicitly controlled inputs, not autonomous planner or
+mission evidence. The baseline shortcut breached 0.22 m even against frozen
+pre-motion grids: a certified polyline did not certify tracking or braking.
+
+Low-reserve exploration goals now latch a separate real-RPP `Transition` profile.
+Existing minimum speed/lookahead (0.05 m/s, 0.25 m), heading alignment and a
+stationary hold are supplemented by dual-grid generated-command/stopping checks.
+The complete one-second command arc is expanded by a one-second stopping
+allowance: 0.05 m at this speed, requiring 0.27 m initially. The recorded
+0.223977 m start is refused; no safe execution from it is claimed. The entire
+lease plus stopping distance must fit the authoritative remaining budget until
+actual reserve is confirmed; predicted crossings grant no credit. A normal
+exploration goal losing reserve must terminate before a new transition goal
+can take over. The shared ledger, independent 0.22 m guard, normal delivery
+`FollowPath`, collision monitor, readiness and ownership remain intact.
+
+Inside the sourced container, use unique output names:
+
+```bash
+(cd ros2_ws && colcon build --packages-select carehome_interfaces carehome_navigation --symlink-install)
+source ros2_ws/install/setup.bash
+python3 -m unittest tests.test_transition_controller tests.test_transition_evidence tests.test_start_transition_bt tests.test_start_transition tests.test_path_connection -v
+DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 python3 simulation/verify_transition_tracking.py --name transition-straight-new --static-corner --corner-x -1.07 --heading 1.2 --straight-prefix
+# Only after the helper exits and its recorder stops:
+python3 simulation/transition_tracking_evidence.py simulation/outputs/transition-controller-2026-11-29/transition-straight-new
+```
+
+Evidence is retained in `outputs/transition-controller-2026-11-29/`: inputs,
+source/library identities, raw recordings, correlated real action results,
+sweep audits and failed setups. Ground truth has only the recorder as a
+subscriber and is evaluated offline. SQLite is never read during recording.
+The oracle requires a matching result, interval coverage and a full stationary
+tail in odometry/physical truth; controller rejection additionally requires
+ABORTED/NO_VALID_CONTROL and no motion across the velocity chain and body traces.
+
+| Real component check | Actual outcome | Minimum mapped swept clearance |
+| --- | --- | --- |
+| Legacy RPP shortcut | Guard stop; requirement breached | 0.21664 m |
+| Three earlier envelope/profile corners, varied headings/rotation | All succeeded | 0.27218–0.29479 m |
+| Fresh-output-gated straight escape | Succeeded | 0.31148 m |
+| Insufficient stopping envelope, native path accepted | ABORTED, zero motion | 0.26766 m |
+| Moving cancellation, rotated corner | Matching CANCELED | 0.26990 m |
+| Post-review budget/selection-hardened build, straight escape | Succeeded | 0.29689 m |
+
+Moving cancellation produced zero command in 0.158 s, stopped physically within
+0.204 s and returned the matching CANCELED result after 0.226 s. The post-review
+success stopped physically within 0.254 s; its offline physical centre-to-corner
+minimum was 0.35856 m. All retained accepted proposals also satisfy the stricter
+whole-lease budget check retrospectively; this is separate from the new live
+trial. An earlier intended negative began above the envelope, rotated, then
+stopped safely on changed map evidence (0.22975 m); its no-motion test failed.
+A closer fixture failed native preflight; several setups were outside the
+reserve band or failed discovery. None is counted as transition success.
+
+Final build and canonical suite: 297 passed, six opt-ins skipped (three synthetic
+costmap probes, two desktop tests, one mapping-interruption test). Duplicate
+` 2` files were preserved and excluded from duplicate execution. The separate
+scan-admission regression passed using replay, not live Gazebo. Native protocol,
+budget and oracle regressions are also distinct from physical trial evidence.
+`colcon test` still registers zero tests. All test processes/recorders stopped.
+This development envelope has no general safety guarantee and does not resolve
+historical mapping/obstacle persistence. No full mission or handover was run.
+
+The subsequent shared-admission fix rejects both recorded 0.223977 m and
+0.267668 m starts before navigation: selector candidate counts are now zero,
+native replies report `BLOCKED_START`, and the four prior expected failures pass
+as ordinary tests. The positive recorded connection remains admissible. One
+shared C++ kernel covers start/incoming motion, the full protected connector and
+the authoritative remaining distance; Python consumes its eligibility/allowance.
+Changed stopping allowance invalidates negative connector caches without renewing
+budgets. `CheckExplorationPath` adds one reply field, `stopping_allowance`; rebuild
+both interface/navigation packages and do not mix retained old service binaries.
+
+Live component evidence is in `outputs/shared-transition-admission-2026-11-29/`.
+The blocked fixture used fresh scans/SLAM and zero navigation submissions; actual
+policy/native reassessment ended `FAILED / BLOCKED_START` after 15.016 simulation
+seconds with zero attempts and unchanged ledger epoch/episode/remaining distance.
+The admissible fixture reached matching real Nav2 success, with minimum swept
+mapped clearance 0.284203 m and offline physical centre clearance 0.358902 m;
+the final zero command followed the result by 0.024 s and physical stopping by
+0.278 s. The blocked fixture stayed stationary (mapped clearance 0.248766 m).
+These are controlled
+corner components, with guarded setup spins and supplied test paths, not
+frontier exploration, room labelling, mission handover or delivery evidence.
+
+Final verification: 316 unique tests, 310 passed and six opt-in tests skipped
+(three synthetic costmap, two desktop lifecycle, one mapping interruption).
+This combines the default suite with the three separately enabled Nav2 ownership
+protocol tests. Both affected packages build; scoped `colcon test` registers zero
+tests. An initial unscoped discovery failed on preserved duplicate package trees;
+its log is retained. Installed Python/service definitions match final source and
+native library hashes match the positive live trial. The final local-grid/stale
+hint deadline regression was tested after that trial; it changes blocked-start
+classification, not the recorded positive path. All test processes stopped.
+
+Historical preceding-motion analysis found goal 13 began at 0.34256 m mapped
+clearance, was at 0.22716 m before its ABORTED result at 141.726 s, and left the
+next start at 0.223977 m. Odometry moved and map→odom/costmap evidence changed;
+this is not attribution to tracking alone. The current normal-controller fence
+would halt on reserve loss earlier (first recorded sample 140.066 s), so the old
+closed-loop trajectory is not a prediction of the new controller. An earlier
+Transition component also remained stopped at 0.22975 m after changed mapping
+pose/evidence. The admission fix does not recover those states or guarantee a
+0.27 m terminal margin. No new full mission was launched because this known
+blocked-start/recovery limitation remains; readiness/ownership were not bypassed.
+
+Reproduce these components inside the sourced Jazzy container (new output names
+preserve the recorded evidence):
+
+```bash
+DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 python3 simulation/verify_transition_tracking.py --mode fixed --static-corner --corner-x -1.02 --heading 0 --expect-rejection --reassess-blocked-start --output-root simulation/outputs/shared-transition-admission-2026-11-29 --name blocked-new
+DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 python3 simulation/verify_transition_tracking.py --mode fixed --static-corner --corner-x -1.07 --heading 1.2 --straight-prefix --output-root simulation/outputs/shared-transition-admission-2026-11-29 --name admissible-new
+```
+
 Build and run (inside the existing Jazzy container, from the repository root):
 
 ```bash

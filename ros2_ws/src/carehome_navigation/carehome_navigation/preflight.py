@@ -13,6 +13,7 @@ class CandidatePreflight:
         self.wake,self.event=wake,event
         self.epoch=None;self.state_pending=None;self.last_state=None
         self.pending=None;self.rejected={};self.work=0;self.started=None
+        self.stopping_allowance=None
 
     def _watch(self,future):
         future.add_done_callback(lambda _done:self.wake())
@@ -23,6 +24,7 @@ class CandidatePreflight:
         if self.epoch is None:self.epoch=state.epoch
         if self.epoch!=state.epoch:raise RuntimeError('transition authority restarted; allowance cannot be renewed')
         return (all(math.isfinite(v) for v in (state.stamp,state.odom_stamp,state.remaining))
+                and (not hasattr(state,'stopping_allowance') or math.isfinite(state.stopping_allowance) and state.stopping_allowance>0)
                 and state.remaining>=0 and -.1<=now-state.stamp<=max_age
                 and -.1<=now-state.odom_stamp<=max_age)
 
@@ -34,7 +36,9 @@ class CandidatePreflight:
             if future.done():
                 self.state_pending=None
                 state=future.result()
-                if self._valid(state,now,1.):self.last_state=state
+                if self._valid(state,now,1.):
+                    self.last_state=state
+                    self.stopping_allowance=getattr(state,'stopping_allowance',None)
                 else:raise RuntimeError('invalid authoritative transition state: '+state.reason)
             elif steady-sent>1.:
                 self.check.remove_pending_request(future);self.state_pending=None
@@ -46,6 +50,9 @@ class CandidatePreflight:
 
     def filter(self,view,context,policy,now,steady,*,policy_now=None):
         if policy_now is None:policy_now=now
+        if getattr(view,'blocked_start',''):return replace(view,goals=())
+        if self.pending is None and self.last_state is not None and not self.last_state.accepted and self._valid(self.last_state,now,1.):
+            return replace(view,goals=(),blocked_start=self.last_state.reason)
         if self.pending is not None:
             goal,key,phase,future,sent=self.pending
             if steady-sent>5.:
@@ -61,17 +68,24 @@ class CandidatePreflight:
                     self.pending=(goal,key,'check',self._watch(self.check.call_async(self.request(value.result.path))),steady);return None
                 reason='preflight planner has no path'
             else:
+                if self._valid(value,now):
+                    self.stopping_allowance=getattr(value,'stopping_allowance',self.stopping_allowance)
+                    key=(context,goal.pose_key,goal.evidence,goal.start_evidence,self.stopping_allowance)
                 if self._valid(value,now) and value.accepted and value.path.poses:
                     self.pending=None
                     self.event('candidate_preflight',{'accepted':True,'pose_key':goal.pose_key,'remaining':value.remaining,'epoch':value.epoch,'episode':value.episode,'work':self.work})
                     return replace(view,goals=(goal,))
                 reason=value.reason or 'stale preflight certificate'
+                if self._valid(value,now) and reason.startswith('BLOCKED_START:'):
+                    self.pending=None;self.last_state=value
+                    self.event('candidate_start_blocked',{'reason':reason,'remaining':value.remaining,'epoch':value.epoch,'episode':value.episode,'work':self.work})
+                    return replace(view,goals=(),blocked_start=reason)
             self.pending=None;self.rejected[key]=reason
             self.event('candidate_preflight',{'accepted':False,'pose_key':goal.pose_key,'reason':reason,'work':self.work})
         # Negative-only memo, scoped to observed geometry/start context. A stamp
         # alone cannot reopen it. Positive checks are never cached or reused.
         for goal in view.goals:
-            key=(context,goal.pose_key,goal.evidence,goal.start_evidence)
+            key=(context,goal.pose_key,goal.evidence,goal.start_evidence,self.stopping_allowance)
             if not policy.can_attempt(goal,policy_now) or key in self.rejected:continue
             if self.work>=policy.work_limit:raise RuntimeError('finite candidate preflight work budget exhausted')
             if not self.planner.server_is_ready() or not self.check.service_is_ready():return None

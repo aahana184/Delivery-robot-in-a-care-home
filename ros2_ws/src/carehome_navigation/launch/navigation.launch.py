@@ -49,7 +49,11 @@ def delayed_nav2(context):
     servers = [
         Node(package=package, executable=executable, name=executable, output='screen',
              parameters=[params, {'use_sim_time': True},
-                         {'GridBased.allow_unknown': allow_unknown} if executable == 'planner_server' else {}],
+                         {'GridBased.allow_unknown': allow_unknown} if executable == 'planner_server' else {},
+                         {'Transition.tracking_allowance_m':float(LaunchConfiguration('tracking_allowance_m',default='0.1').perform(context)),
+                          'Transition.start_transition_max_m':float(LaunchConfiguration('start_transition_max_m',default='0.5').perform(context)),
+                          'Transition.stop_tolerance_m':float(controller['general_goal_checker']['xy_goal_tolerance'])}
+                         if executable=='controller_server' else {}],
              # Nav2 self-forwards goal_pose into an action, bypassing the owner.
              # Keep RViz's label topic separate when a manager owns navigation.
              remappings=remaps + ([('goal_pose', 'navigation/unmanaged_goal_pose')]
