@@ -23,10 +23,10 @@ def generate_launch_description():
     arg = LaunchConfiguration
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='care_home_blocked',
-                              choices=['care_home', 'care_home_blocked']),
+                              choices=['care_home', 'care_home_blocked', 'care_home_all_blocked']),
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='false'),
-        DeclareLaunchArgument('policy_mode', default_value='adaptive', choices=['adaptive', 'baseline']),
+        DeclareLaunchArgument('policy_mode', default_value='adaptive', choices=['adaptive', 'baseline', 'fixed_order']),
         DeclareLaunchArgument('blockage_threshold_s', default_value='20.0'),
         DeclareLaunchArgument('retry_cooldown_s', default_value='20.0'),
         DeclareLaunchArgument('request_timeout_s', default_value='300.0'),
