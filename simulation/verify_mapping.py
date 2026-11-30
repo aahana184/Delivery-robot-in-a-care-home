@@ -29,6 +29,24 @@ from tf2_ros import Buffer, TransformListener
 from carehome_simulation.mapping_checks import occupancy_stats, scan_clearance, alignment_score, tf_owners
 
 
+_interrupt_signal = None
+
+
+def interrupted(signum, frame):
+    # Raising inside rclpy's pybind11 take_message can replace SystemExit with
+    # RuntimeError. Defer it until execution returns to Python, with ROS alive.
+    global _interrupt_signal
+    _interrupt_signal = signum
+
+
+def spin_once(node, **kwargs):
+    global _interrupt_signal
+    rclpy.spin_once(node, **kwargs)
+    if _interrupt_signal is not None:
+        signum, _interrupt_signal = _interrupt_signal, None
+        raise SystemExit(128 + signum)
+
+
 def yaw(q):
     return math.atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z))
 
@@ -99,7 +117,7 @@ class MappingProbe(Node):
                 self.guard(turning=command[1]!=0)
             if time.monotonic()-self.last_command>=.1:
                 self.command(*command); self.last_command=time.monotonic()
-            rclpy.spin_once(self,timeout_sec=.03)
+            spin_once(self,timeout_sec=.03)
 
     def guard(self,turning=False):
         if (self.scan is None or self.odom is None
@@ -235,7 +253,7 @@ class MappingProbe(Node):
 
     def stop(self):
         for _ in range(5):
-            self.command(); rclpy.spin_once(self,timeout_sec=.05)
+            self.command(); spin_once(self,timeout_sec=.05)
 
 
 def run_session(logs,move,visual=False):
@@ -244,7 +262,7 @@ def run_session(logs,move,visual=False):
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     preflight=rclpy.create_node('mapping_domain_check')
     deadline=time.monotonic()+2
-    while time.monotonic()<deadline: rclpy.spin_once(preflight,timeout_sec=.1)
+    while time.monotonic()<deadline: spin_once(preflight,timeout_sec=.1)
     others=[name for name,_ in preflight.get_node_names_and_namespaces() if name!=preflight.get_name()]
     preflight.destroy_node()
     if others:
@@ -295,7 +313,6 @@ def main():
     os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE']='LOCALHOST'
     Path('simulation/outputs').mkdir(exist_ok=True)
     logs=Path(tempfile.mkdtemp(prefix='mapping-check.',dir='ros2_ws/log'))
-    def interrupted(signum,frame): raise SystemExit(128+signum)
     signal.signal(signal.SIGINT,interrupted); signal.signal(signal.SIGTERM,interrupted)
     first=run_session(logs,True,args.rviz)
     fresh=run_session(logs,False)

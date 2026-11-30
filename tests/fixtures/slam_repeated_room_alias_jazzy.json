@@ -1,0 +1,19 @@
+{
+  "source_run": "recovery-debug-2026-11-25/fresh-3 recorded real Gazebo autonomous exploration",
+  "cutoff_ros_s": 900,
+  "encoding": "wrapper-filtered raw LaserScan readings + scan-time wheel-odom TF + static laser mount",
+  "wrapper_passed_scans": 759,
+  "excluded_inputs": [
+    "ground truth",
+    "occupancy maps",
+    "map-to-odom",
+    "navigation goals/results",
+    "simulator geometry"
+  ],
+  "source_accepted_inputs_sha256": "862ac53ca38a264fdab8d371f87c3c71aa0410f739e003ba6dfdf35ce73ebcad",
+  "fixture_sha256": "cd6291ef45c724bac26d8d44444cee3cc5aae2d4422781f5eb8f95cbce82bbf3",
+  "source_sensor_odom_export_sha256": "212a7ce7d27ffe5f4b5254da65f66de4186ef27937923d0ea7f2f94c039b2109",
+  "reproduced_event": "native false closure898.6s, coarse covariance0.0107738/0.00241432m2 and fine response0.692972; live correction3.77m under repeated TF headerstamp",
+  "control": "coarse uncertainty0.4, loop search dimension8m; production changes only search dimension",
+  "evidence_limit": "No ground-truth or map inputs to mapper. Replay agrees with live before first optimisation; later optimisation can alter exact closure timing."
+}

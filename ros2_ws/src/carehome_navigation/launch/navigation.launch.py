@@ -4,6 +4,7 @@ SLAM Toolbox owns map -> odom; Nav2 plans in the live sensor-built map.
 The collision monitor is the last stage before /cmd_vel.
 """
 from pathlib import Path
+import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -37,9 +38,27 @@ def delayed_nav2(context):
     params = LaunchConfiguration('params_file').perform(context)
     nav2_delay = float(LaunchConfiguration('nav2_delay_s').perform(context))
     lifecycle_delay = float(LaunchConfiguration('lifecycle_delay_s').perform(context))
+    allow_unknown = LaunchConfiguration('allow_unknown').perform(context).lower() == 'true'
+    allow_topic_goals = LaunchConfiguration('allow_topic_goals').perform(context).lower() == 'true'
+    controller=yaml.safe_load(Path(params).read_text())['controller_server']['ros__parameters']
+    authority=Node(package='carehome_navigation', executable='exploration_path_check', output='screen',
+                   parameters=[{'use_sim_time':True,
+                     'tracking_allowance_m':float(LaunchConfiguration('tracking_allowance_m',default='0.1').perform(context)),
+                     'start_transition_max_m':float(LaunchConfiguration('start_transition_max_m',default='0.5').perform(context)),
+                     'goal_position_tolerance_m':float(controller['general_goal_checker']['xy_goal_tolerance'])}])
     servers = [
         Node(package=package, executable=executable, name=executable, output='screen',
-             parameters=[params, {'use_sim_time': True}], remappings=remaps, respawn=False)
+             parameters=[params, {'use_sim_time': True},
+                         {'GridBased.allow_unknown': allow_unknown} if executable == 'planner_server' else {},
+                         {'Transition.tracking_allowance_m':float(LaunchConfiguration('tracking_allowance_m',default='0.1').perform(context)),
+                          'Transition.start_transition_max_m':float(LaunchConfiguration('start_transition_max_m',default='0.5').perform(context)),
+                          'Transition.stop_tolerance_m':float(controller['general_goal_checker']['xy_goal_tolerance'])}
+                         if executable=='controller_server' else {}],
+             # Nav2 self-forwards goal_pose into an action, bypassing the owner.
+             # Keep RViz's label topic separate when a manager owns navigation.
+             remappings=remaps + ([('goal_pose', 'navigation/unmanaged_goal_pose')]
+                                  if executable == 'bt_navigator' and not allow_topic_goals else []),
+             respawn=False)
         for package, executable, remaps in NAV2_NODES
     ]
     # Nav2's lifecycle manager gives a node about 2 s to answer get_state and
@@ -53,7 +72,7 @@ def delayed_nav2(context):
     bringup = Node(package='carehome_navigation', executable='nav2_bringup', name='nav2_bringup',
                    output='screen', parameters=[{'use_sim_time': True, 'params_file': params}])
     return [TimerAction(period=nav2_delay, actions=servers),
-            TimerAction(period=nav2_delay + lifecycle_delay, actions=[lifecycle_manager, bringup])]
+            TimerAction(period=nav2_delay + lifecycle_delay, actions=[lifecycle_manager, bringup]),authority]
 
 
 def generate_launch_description():
@@ -64,6 +83,10 @@ def generate_launch_description():
                               choices=['care_home', 'care_home_blocked']),
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='true'),
+        DeclareLaunchArgument('allow_unknown', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('allow_topic_goals', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('tracking_allowance_m', default_value='0.1'),
+        DeclareLaunchArgument('start_transition_max_m', default_value='0.5'),
         DeclareLaunchArgument('params_file', default_value=str(nav_share / 'config/nav2_params.yaml')),
         DeclareLaunchArgument('nav2_delay_s', default_value='8.0',
                               description='Wall seconds before Nav2 starts, so SLAM has a first map'),
