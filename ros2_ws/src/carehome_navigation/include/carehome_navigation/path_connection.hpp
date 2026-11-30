@@ -2,6 +2,7 @@
 #include "carehome_navigation/start_transition.hpp"
 #include <array>
 #include <deque>
+#include <functional>
 namespace carehome_navigation {
 // Negative-only native geometry memo. Exact coordinates retain submillimetre
 // safety crossings; a failure never grants admission or rejects other joins.
@@ -32,21 +33,32 @@ struct ConnectedPath {
 // independently certify the complete new prefix AND the untouched suffix.
 inline ConnectedPath connect_path_start(const ClearanceGrid & slam,const ClearanceGrid & master,
  const std::vector<Point> & raw,Point robot,double execution,double margin,double stopping,double budget,
- RejectedConnectorMemo * memo=nullptr)
+ RejectedConnectorMemo * memo=nullptr,const std::function<bool()> &stop={})
 {
+ if(stop&&stop())return {raw,{"CANDIDATE_TIMEOUT: geometry work bound exceeded"}};
  ConnectedPath result{raw,validate_planning_path(slam,master,raw,robot,execution,margin,stopping,budget)};
+ if(stop&&stop())return {raw,{"CANDIDATE_TIMEOUT: geometry work bound exceeded"}};
  result.original_reason=result.verdict.reason;
  if(result.verdict.reason.empty()||raw.empty()||!slam.clear(robot,execution)||!master.clear(robot,execution))return result;
  const double reserve=execution+margin,endpoint=execution+std::max(margin,stopping);
  if(!std::isfinite(reserve)||!std::isfinite(budget)||budget<0||!slam.clear(raw.back(),endpoint)||!master.clear(raw.back(),endpoint))return result;
+ // Necessary feasibility only: no connector can repair its untouched tail.
+ // Prune invalid suffixes once; still fully validate every surviving path.
+ std::vector<bool> tail_safe(raw.size(),false);tail_safe.back()=true;
+ for(size_t j=raw.size()-1;j>0;--j){
+  if(stop&&stop())return {raw,{"CANDIDATE_TIMEOUT: geometry work bound exceeded"}};
+  tail_safe[j-1]=tail_safe[j]&&slam.segment_clear(raw[j-1],raw[j],reserve)&&master.segment_clear(raw[j-1],raw[j],reserve);
+ }
  size_t next=0;double best=squared(difference(robot,raw.front()));
  for(size_t i=1;i<raw.size();++i){const auto p=projection(robot,raw[i-1],raw[i]);const auto d=squared(difference(robot,p));if(d<best){best=d;next=i;}}
  for(size_t i=next;i<raw.size();++i) {
-  if(std::sqrt(squared(difference(raw[i],robot)))>budget || !slam.clear(raw[i],reserve)||!master.clear(raw[i],reserve))continue;
+  if(stop&&stop())return {raw,{"CANDIDATE_TIMEOUT: geometry work bound exceeded"}};
+  if(!tail_safe[i] || std::sqrt(squared(difference(raw[i],robot)))>budget || !slam.clear(raw[i],reserve)||!master.clear(raw[i],reserve))continue;
   ++result.alternatives_checked;
   if(memo&&!memo->clear(slam,master,robot,raw[i],execution,reserve))continue;
   std::vector<Point> connected{robot};connected.insert(connected.end(),raw.begin()+i,raw.end());
   const auto verdict=validate_planning_path(slam,master,connected,robot,execution,margin,stopping,budget);
+  if(stop&&stop())return {raw,{"CANDIDATE_TIMEOUT: geometry work bound exceeded"}};
   if(verdict.reason.empty()){result.points=std::move(connected);result.verdict=verdict;result.join_index=static_cast<int>(i);return result;}
  }
  // A raw NavFn prefix can head away from a nearby valid reserve exit. Search
@@ -58,22 +70,26 @@ inline ConnectedPath connect_path_start(const ClearanceGrid & slam,const Clearan
  const int x0=std::max(0,int(std::floor((local.x-budget)/r))),x1=std::min(slam.width-1,int(std::floor((local.x+budget)/r)));
  const int y0=std::max(0,int(std::floor((local.y-budget)/r))),y1=std::min(slam.height-1,int(std::floor((local.y+budget)/r)));
  for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x) {
+  if(stop&&stop())return {raw,{"CANDIDATE_TIMEOUT: geometry work bound exceeded"}};
   const double lx=(x+.5)*r,ly=(y+.5)*r,c=std::cos(slam.yaw),s=std::sin(slam.yaw);
   Point p{slam.ox+c*lx-s*ly,slam.oy+s*lx+c*ly};const double d=std::hypot(p.x-robot.x,p.y-robot.y);
   if(d<=budget&&slam.clear(p,reserve)&&master.clear(p,reserve))seeds.push_back({d,p});
  }
  std::sort(seeds.begin(),seeds.end(),[](const auto &a,const auto &b){return a.first<b.first;});
  for(const auto &seed:seeds) {
+  if(stop&&stop())return {raw,{"CANDIDATE_TIMEOUT: geometry work bound exceeded"}};
   const auto p=seed.second;
   if(memo ? !memo->clear(slam,master,robot,p,execution,reserve) :
      (!transition_segment(slam,robot,p,execution,reserve)||!transition_segment(master,robot,p,execution,reserve)))continue;
   for(size_t i=next;i<raw.size();++i) {
-   if(!slam.clear(raw[i],reserve)||!master.clear(raw[i],reserve)||
+  if(stop&&stop())return {raw,{"CANDIDATE_TIMEOUT: geometry work bound exceeded"}};
+   if(!tail_safe[i] || !slam.clear(raw[i],reserve)||!master.clear(raw[i],reserve)||
       !slam.segment_clear(p,raw[i],reserve)||!master.segment_clear(p,raw[i],reserve))continue;
    ++result.alternatives_checked;
    std::vector<Point> connected{robot,p};connected.insert(connected.end(),raw.begin()+i,raw.end());
    const auto verdict=validate_planning_path(slam,master,connected,robot,execution,margin,stopping,budget);
-   if(verdict.reason.empty()){result.points=std::move(connected);result.verdict=verdict;result.join_index=static_cast<int>(i);return result;}
+   if(stop&&stop())return {raw,{"CANDIDATE_TIMEOUT: geometry work bound exceeded"}};
+  if(verdict.reason.empty()){result.points=std::move(connected);result.verdict=verdict;result.join_index=static_cast<int>(i);return result;}
   }
  }
  return result; // no certificate: preserve the failure, never submit raw to FollowPath

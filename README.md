@@ -36,8 +36,10 @@ the full swept path and subsequent planning reserve remain checked. Focused
 Gazebo exit/stopped-corridor checks passed. A connector follow-up constructs certified
 forward joins and keeps admitted paths stable within checked tracking allowance;
 recorded cases and short controlled Gazebo checks pass.
-A conservative `MISSION_READY_WITH_RESIDUALS` outcome is separate
-from COMPLETE; its development thresholds require validation. Candidate retries
+The project uses `READY_FOR_DELIVERY_WITH_RESIDUALS` for observed, manually
+labelled destinations with current known-free routes, fresh coherent localisation
+and terminal-confirmed ownership release. Useful unexplored space is reported
+explicitly; this does not claim COMPLETE or explicit lecturer approval. Candidate retries
 now distinguish 5 cm stand-offs within a 0.5 m bin, with a permanent 240-attempt
 work cap under the current settings. A short autonomous Gazebo check executed a
 new alternative beyond the old bin quota, with 1.423 m offline-confirmed motion.
@@ -47,6 +49,14 @@ failures prevented further exploration. Room 3 remained unobserved; only Rooms 1
 and 2 were manually labelled. No readiness, handover or delivery was achieved.
 The run retained 170 frontier cells and 35.675 m² unknown within its map extent.
 Earlier failed, PARTIAL and TIMEOUT recordings remain unchanged.
+
+On 30 November 2026, one fresh run of the operational policy demonstrated
+terminal-confirmed handover and one real Room 1 delivery. Readiness explicitly
+retained 302 frontier cells and 36.6175 m² unknown; all room names were manual
+associations of observed interior patches. Nav2 success and DELIVERED matched,
+and offline physical arrival was 0.15135 m from the target. This is an operational
+demonstration with residuals, not COMPLETE. Evidence and commands are in
+[the simulation run instructions](simulation/README.md#autonomous-mission).
 Required recording was checked only after shutdown. The 2 m
 loop-search window remains a candidate; local tracking bias and historical SLAM
 obstacle persistence remain reliability issues. Actual outcomes and handover

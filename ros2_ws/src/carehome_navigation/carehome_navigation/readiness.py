@@ -1,8 +1,8 @@
-"""Conservative operational readiness, separate from full frontier exhaustion.
+"""Operational delivery readiness, separate from full frontier exhaustion.
 
-Unknown occupancy is never modified. Frontier-adjacent unknown component area is
-an upper bound on potentially useful sensing information, not predicted gain.
-Large/unbounded ambiguous regions fail closed, even with exhausted retries.
+Project design revision: observed required destinations may be served while
+useful exploration remains. Unknown occupancy stays blocked and is inventoried;
+no coverage-complete or insignificant-residual claim follows from readiness.
 """
 from collections import deque
 from dataclasses import dataclass
@@ -94,7 +94,9 @@ def residual_information(grid):
 
 
 def possible_new_connectivity(grid, position, clearance):
-    """Possibility test ONLY. This hypothetical grid NEVER routes navigation.
+    """Historical offline possibility test; not an operational readiness barrier.
+
+    This hypothetical grid NEVER routes navigation.
 
     A single unknown door cell may unlock a whole already observed area, so
     immediate unknown area is not a bound on useful operational information.
@@ -119,98 +121,54 @@ class ReadinessDecision:
 
     @property
     def outcome(self):
-        return 'MISSION_READY_WITH_RESIDUALS' if self.ready else ''
+        return 'READY_FOR_DELIVERY_WITH_RESIDUALS' if self.ready else ''
 
 
 class ResidualReadiness:
-    def __init__(self, *, window_s=60., growth_m2=.05, information_m2=.05,
-                 correction_m=.1, correction_rad=.05, clearance=.22, tolerance=.2):
-        if any(not math.isfinite(v) or v<=0 for v in
-               (window_s,growth_m2,information_m2,correction_m,correction_rad,clearance)):
-            raise ValueError('readiness windows and thresholds must be positive finite values')
+    """Current evidence/routes certificate for the fresh-SLAM mission launch.
+
+    The launcher supplies autonomous mapping from no saved map/state; the adapter
+    validates semantic labels against its current session and exact scan-time TF.
+    This policy neither detects room semantics nor asserts exhaustive coverage.
+    """
+    def __init__(self, *, clearance=.22, tolerance=.2,
+                 required_rooms=('room_1','room_2','room_3')):
+        if not math.isfinite(clearance) or clearance<=0:
+            raise ValueError('clearance must be positive finite')
         if not math.isfinite(tolerance) or tolerance<0:
             raise ValueError('invalid stopping tolerance')
-        self.window_s,self.growth_m2,self.information_m2=window_s,growth_m2,information_m2
-        self.correction_m,self.correction_rad=correction_m,correction_rad
         self.clearance,self.tolerance=clearance,tolerance
-        self.history=[]
-        self.stops=[]
-        self.geometry=None
-
-    def navigation_stop(self, now, position):
-        if all(math.isfinite(v) for v in (now,*position)):
-            self.stops.append((now,tuple(position)))
-
-    def localisation_stable(self, correction):
-        """Correction is the integrated scan-time innovation, not raw map->odom."""
-        if not self.history or correction is None or not all(math.isfinite(v) for v in correction):
-            return False
-        ref=self.history[0][2]
-        return (math.dist(correction[:2],ref[:2])<=self.correction_m and
-                abs(correction[2]-ref[2])<=self.correction_rad)
+        self.required_rooms=tuple(required_rooms)
+        if not self.required_rooms:raise ValueError('required destinations missing')
+        self.observed_at=None
 
     def observe(self, now, grid, position, correction, *, healthy, scan_fresh):
+        # healthy includes the adapter's CURRENT scan-time TF coherence. No
+        # cumulative-correction window, raster-phase window or floor flood here.
         if (not healthy or not scan_fresh or
-                not all(math.isfinite(v) for v in (now,*position,*correction))):
-            self.history.clear()
-            self.stops.clear()
+                not all(math.isfinite(v) for v in (now,*position,*correction)) or
+                (self.observed_at is not None and now<self.observed_at)):
+            self.observed_at=None
             return
-        # World cell centres survive integer-cell grid resize/crop. A change of
-        # resolution/orientation/phase invalidates this comparison window.
-        r=float(format(grid.resolution,'.7g'))
-        geometry=(r,round(grid.origin[2],6),*(round(v/r%1,4) for v in grid.origin[:2]))
-        if self.history:
-            ref=self.history[0][2]
-            unstable=(math.dist(correction[:2],ref[:2])>self.correction_m or
-                      abs(correction[2]-ref[2])>self.correction_rad)
-            if geometry!=self.geometry or now<self.history[-1][0] or unstable:
-                self.history.clear()
-        self.geometry=geometry
-        if self.history and now-self.history[-1][0]<5.:
-            return
-        safe=grid.eroded_cells(self.clearance)
-        cells=connected(grid,safe,grid.cell(*position))
-        free={tuple(round(v/r,4) for v in grid.world(*c)) for c in cells}
-        self.history.append((now,free,tuple(correction)))
-        # Keep a sample at/before the beginning of the complete window.
-        while len(self.history)>1 and self.history[1][0]<=now-self.window_s:
-            self.history.pop(0)
-        self.stops=[s for s in self.stops if s[0]>=now-self.window_s]
+        self.observed_at=now
 
     def assess(self, grid, master, position, labels, now, *, labels_valid=True):
-        details={'window_s':self.window_s,'growth_limit_m2':self.growth_m2,
-                 'information_limit_m2':self.information_m2}
+        details={'readiness_policy':'observed_destinations_v1',
+                 'readiness_scope':'required_observed_destinations',
+                 'coverage_complete':False,'unknown_space_traversable':False,
+                 'required_destinations':list(self.required_rooms)}
         def reject(reason):return ReadinessDecision(False,reason,details)
-        if not labels_valid or not labels:
+        if not labels_valid or not set(self.required_rooms).issubset(labels):
             return reject('required same-session manual room labels not valid')
+        if (self.observed_at is None or not math.isfinite(now) or
+                not 0<=now-self.observed_at<=5.):
+            return reject('current fresh coherent mapping/sensor evidence unavailable')
+        details['mapping_evidence_age_s']=now-self.observed_at
         routes,reason=operational_routes(grid,master,position,labels,self.clearance,self.tolerance)
         if not routes:return reject('required route invalid: '+reason)
-        if (len(self.history)<3 or now-self.history[-1][0]>5. or
-                self.history[-1][0]-self.history[0][0]<self.window_s):
-            return reject('waiting for complete fresh stable mapping/sensor window')
-        recent=[p for t,p in self.stops if now-self.window_s<=t<=now]
-        if not any(math.dist(a,b)>=.25 for a in recent for b in recent):
-            return reject('no recent successful navigation to distinct sensing positions; possible stall')
-        persistent=set.intersection(*(h[1] for h in self.history[-3:]))
-        growth=len(persistent-self.history[0][1])*grid.resolution**2
-        # Also bound all newly connected free cells seen during the window;
-        # net area subtraction alone can conceal gains offset by map corrections.
-        union=set.union(*(h[1] for h in self.history))
-        union_growth=len(union-self.history[0][1])*grid.resolution**2
-        details.update(persistent_connected_free_growth_m2=growth,
-                       observed_connected_free_growth_upper_bound_m2=union_growth,
-                       successful_sensing_stops=len(recent))
-        if growth>=self.growth_m2 or union_growth>=self.growth_m2:
-            return reject('mapping still produces potentially useful connected free space')
+        # Inventory is disclosure, not an exhaustive-information veto. Even an
+        # extent-connected unknown component may remain useful and unresolved.
         details.update(residual_information(grid))
-        new_connections=possible_new_connectivity(grid,position,self.clearance)
-        details['possible_new_connected_known_safe_cells']=new_connections
-        if new_connections:
-            return reject('resolving residual unknown may expose useful new route connectivity')
-        if (details['information_unbounded'] or
-                details['frontier_information_upper_bound_m2']>=self.information_m2):
-            return reject('residual sensing information potential unresolved; attempts do not remove it')
-        if not details['residual_frontier_cells']:
-            return reject('no residual frontier; retain the existing COMPLETE decision')
-        return ReadinessDecision(True,'operational routes observed; stable sensing plateau; '
-                                 'bounded residual information remains explicitly unknown',details)
+        details['useful_exploration_may_remain']=bool(details['residual_frontier_cells'])
+        return ReadinessDecision(True,'observed destinations have current known-free routes; '
+                                 'remaining exploration is explicitly unresolved',details)

@@ -618,6 +618,56 @@ and candidate evidence, with a permanent work cap derived from the existing
 exploration work limit. They consume no navigation attempt. Policy cooldowns use
 elapsed mission time; sensor/certificate freshness uses ROS time. Execution
 admission independently rechecks current authority state and geometry.
+Native freshness failures use `EVIDENCE_UNAVAILABLE:`; ledger discontinuities or
+exhaustion use `LEDGER_INVALID:`. A transient failure invalidates cached hints
+and holds selection with no navigation submission for at most **5 steady
+seconds**. Reassessment is rate limited to 10 Hz. A pending complete path is
+rechecked against fresh native inputs without replanning or charging another
+attempt; a fresh hint alone cannot restart that bound. No ledger distance,
+episode, retry or mission budget is renewed. Epoch changes and actual episode
+odometry discontinuities remain hard failures. During execution the existing
+planning/clearance guards still halt an invalid goal; its matching terminal
+result is required before the manager can reassess and dispatch another.
+Execution preserves a same-epoch `EVIDENCE_UNAVAILABLE:` reason. After a matching
+FAILED terminal, that diagnostic does not blacklist unchanged endpoint geometry;
+the existing cooldown, pose/work budgets and fresh native preflight still apply.
+Geometry failures, cancellation and authority restarts retain their deferrals.
+
+Candidate-check timeout is separate from authority loss. The existing five-second
+client bound never permits an unfinished/expired certificate to dispatch. Native
+connector search cooperatively observes the same five-second work deadline and
+returns `CANDIDATE_TIMEOUT:` without accepting a path. Its unchanged suffix is
+checked once to prune impossible joins; every surviving complete connector and
+suffix still receives the original independent clearance/stopping validation.
+
+On a client timeout, the selector defers that candidate in its unchanged evidence
+context and retains the sole outstanding future for settlement. A late response
+is discarded, including a positive result. A late accepted planner goal is
+cancelled and its terminal result awaited; cancel acknowledgement is insufficient.
+No further work is enqueued during settlement. Failure to settle within another
+five steady seconds ends assessment with a specific reason; this does not extend
+the certificate/authorization deadline. Successful settlement requires fresh
+same-epoch authority before alternatives. Completed geometric negatives can defer
+an old candidate even when their stamp has aged; they never authorize motion.
+Native/OS scheduling is not a hard real-time guarantee, so the client fence is
+still required. State-only query timeouts likewise retain one future, not a queue
+of replacements. Geometry retries do not renew navigation or transition budgets.
+
+Every native return now records its stage, ROS clock type/use_sim_time, snapshot
+stamps, receipt ages, unchanged configured freshness limits and ledger before/
+after state on `/mission/transition_state`. `/mission/preflight_map` captures the
+SLAM grid on rejected native evidence; `/mission/preflight_costmap` captures the
+queried master even on rejection. TF receipt fields refer to a diagnostic `/tf`
+subscriber, not an internal TF-buffer insertion timestamp. Missing inputs have
+receipt age -1. Live grid/TF validity is independent of ledger integrity.
+
+SLAM publishes TF at 50 Hz but, without restamping, its timestamp is the last
+scan stamp + 0.2 s. New scan evidence is normally 5 Hz; the latest common robot
+TF also depends on odometry. The unchanged 0.2 s native limit is satisfiable at
+normal cadence but cannot be guaranteed through producer/transport delays.
+Repeating an old TF publication does not refresh its evidence. Waiting must not
+restamp evidence, extend the age limit or clear obstacles.
+
 `/mission/transition_state`, `/mission/preflight_costmap` and
 `/mission/preflight_path` record the authority decision and checked geometry.
 An already admitted constructed path stays stable during tracking in the same
@@ -744,30 +794,28 @@ within 5 s yields `FAILED`; budget expiry yields `TIMEOUT`. After terminal navig
 a map/TF mismatch holds stationary without a new goal. A subsequent map revision
 and the unchanged clearance check are required to resume; new unsafe maps cannot
 extend the 5 s window. Completion settling restarts after reconciliation. These outcomes never mean full environment coverage.
-`COMPLETE` and the separate operational outcome `MISSION_READY_WITH_RESIDUALS`
-permit handover; `PARTIAL`, `TIMEOUT` and `FAILED` stop after terminal reconciliation.
-The latter outcome requires same-session manual room labels, observed stopping
-disks and current routes through both SLAM and master grids. It also requires a
-fresh stable sensor/map window, recent successful stops at distinct sensing
-positions, low persistent/union connected-free growth, and a conservative bound
-on all frontier-adjacent unknown information. A hypothetical unknown-free grid
-is used **only to reject readiness** if resolving unknown could connect separate
-known-safe regions; it is never a navigation input. Large or extent-connected
-ambiguous unknown regions remain unresolved, regardless of retry counts. Small
-unknown area alone cannot dismiss a doorway or a new connection.
+`READY_FOR_DELIVERY_WITH_RESIDUALS` permits operational handover; `COMPLETE`
+remains the independent frontier-exhaustion outcome. `PARTIAL`, `TIMEOUT` and
+`FAILED` still stop after terminal reconciliation. This is the team's project
+design revision of 30 November 2026, not a claim of explicit lecturer approval.
 
-Localisation stability uses committed SLAM `/pose` (`map`, configured
-`base_footprint`) paired with `odom -> base_footprint` at its exact scan stamp.
-For successive poses M and O, predict `M_previous * inverse(O_previous) * O_now`
-and integrate the signed position/heading innovations. The unchanged 0.10 m /
-0.05 rad limits apply across the 60 s window to this correction trajectory,
-not the origin-dependent translation of `map -> odom`. Ordinary motion with a
-constant correction contributes zero; passive odometry-origin changes cancel.
-This measures estimator consistency, not absolute accuracy: coherent bias and
-odometry/SLAM common errors can remain undetected. Thresholds remain development
-choices; correcting drift can legitimately invalidate stability.
+The fresh mission launcher uses autonomous live SLAM with no saved map/state.
+Readiness requires all three observed destinations manually associated in the
+current map session, current known-free routes through both SLAM and master,
+valid 0.42 m stopping disks and a currently safe robot footprint. Current sensor,
+clock, lifecycle and exact-scan localisation coherence checks remain mandatory.
+Global mapping plateau, exhaustive unknown-information bounds, a 60 s cumulative
+correction/grid-phase window and successful-stop counts are not delivery barriers.
+Useful unexplored space may remain. No unknown cell becomes traversable.
 
-All committed updates are observed, including reversals between manager ticks.
+Committed SLAM `/pose` (`map`, `base_footprint`) is paired with exact scan-time
+`odom -> base_footprint`; the live map-to-odom transform must agree numerically.
+Motion-compensated innovations remain diagnostics, not an absolute-accuracy
+certificate or a long-window handover veto. A current inconsistency withholds
+validation. Readiness is revalidated against current routes until grant, with
+existing in-flight grant reconciliation and safe revocation retained.
+
+All committed scan-time updates remain paired, including reversals between manager ticks.
 Exact-time TF is retried for at most 5 s, with a 100-pose queue bound. Missing,
 stale, malformed or unpaired evidence cannot authorize readiness. Live SLAM TF
 must numerically agree with the committed pair; its publisher may briefly use a
@@ -775,13 +823,14 @@ new scan timestamp with its previous matrix. This callback-order mismatch holds
 certification without inventing a pose jump. An unchanged committed correction
 can be held while stationary only with coherent live TF and the existing fresh
 scan/map/odom and lifecycle checks. `localisation_consistency` records committed
-scan stamps and innovations; assessments record coherence and history span.
+scan stamps and innovations; assessments record coherence and current evidence age.
 
 The full certificate is rechecked against current maps/routes/localisation until
 grant submission. An invalid unsent grant is withdrawn; an in-flight grant is
 reconciled before revocation/release. Cancellation acknowledgement still cannot
 release a navigation reservation. Unknown cells remain unchanged and are reported
-in `residual_readiness_assessment` / `exploration_finished` evidence. Readiness
+in `residual_readiness_assessment` / `exploration_finished` evidence, with policy
+`observed_destinations_v1`, unknown area and frontier count. Readiness
 does not assert complete environmental coverage or validate a semantic room label.
 
 `mission/state` is a reliable/transient-local `std_msgs/String` JSON heartbeat
@@ -900,3 +949,7 @@ and zero delivery grants. Candidate filtering does not predict later grid change
 the execution guard remains authoritative. COMPLETE/PARTIAL/FAILED/TIMEOUT,
 terminal-only ownership and readiness checks remain unchanged; see outcomes in
 [simulation/README.md](../simulation/README.md#returned-endpoint-clearance--26-november-2026).
+
+The blockage detector handles SIGINT/SIGTERM by ending its callback loop before
+logging counts, destroying subscriptions and shutting down the ROS context. This
+changes teardown ordering only; observation timing and policy are unchanged.

@@ -20,176 +20,136 @@ def room(unknown=((20, 20),)):
 
 
 class ResidualReadinessTests(unittest.TestCase):
+    """Prospective project policy: observed destinations, explicit residuals."""
     def setUp(self):
-        self.grid = room()
-        self.position = (.85,.85)
-        self.labels = {'room_1':(1.,1.),'room_2':(1.,2.),'room_3':(2.5,1.)}
-        self.rule = ResidualReadiness()
+        self.grid=room(tuple((x,y) for y in range(17,35) for x in range(19,25)))
+        self.position=(.85,.85)
+        self.labels={'room_1':(1.,1.),'room_2':(1.,2.),'room_3':(2.5,1.)}
+        self.rule=ResidualReadiness()
 
-    def window(self, *, grid=None, stops=True, correction=(0.,0.,0.)):
-        grid = grid or self.grid
-        if stops:
-            self.rule.navigation_stop(20.,(.8,.8))
-            self.rule.navigation_stop(50.,(1.2,.8))
-        for now in range(0,61,5):
-            self.rule.observe(float(now),grid,self.position,correction,healthy=True,scan_fresh=True)
+    def observed(self,now=10.,grid=None,healthy=True,scan=True,correction=(0.,0.,0.)):
+        self.rule.observe(now,grid or self.grid,self.position,correction,healthy=healthy,scan_fresh=scan)
 
-    def assess(self, **kwargs):
-        return self.rule.assess(self.grid,self.grid,self.position,self.labels,60.,**kwargs)
+    def assess(self,now=10.,**kwargs):
+        return self.rule.assess(self.grid,self.grid,self.position,self.labels,now,**kwargs)
 
-    def test_small_bounded_residual_can_be_operationally_ready_without_complete(self):
-        self.window()
-        decision = self.assess()
-        self.assertTrue(decision.ready,decision.reason)
-        self.assertEqual(decision.outcome,'MISSION_READY_WITH_RESIDUALS')
-        self.assertAlmostEqual(decision.details['residual_unknown_m2'],.01)
-        self.assertGreater(decision.details['residual_frontier_cells'],0)
-        self.assertEqual(self.grid.data[20*35+20],-1)
+    def test_observed_destinations_allow_operational_readiness_with_large_unbounded_residuals(self):
+        before=self.grid.data;self.observed();d=self.assess()
+        self.assertTrue(d.ready,d.reason)
+        self.assertEqual(d.outcome,'READY_FOR_DELIVERY_WITH_RESIDUALS')
+        self.assertFalse(d.details['coverage_complete'])
+        self.assertTrue(d.details['information_unbounded'])
+        self.assertGreater(d.details['residual_unknown_m2'],.05)
+        self.assertGreater(d.details['residual_frontier_cells'],0)
+        self.assertEqual(self.grid.data,before)
 
-    def test_unexplored_room_is_not_a_small_residual(self):
-        self.grid=room(tuple((x,y) for y in range(17,30) for x in range(17,30)))
-        self.window()
-        decision=self.assess()
-        self.assertFalse(decision.ready)
-        self.assertIn('information',decision.reason)
+    def test_mapping_growth_grid_phase_and_correction_are_not_delivery_completion_vetoes(self):
+        self.observed(1.,grid=room(),correction=(0.,0.,0.))
+        self.grid=Grid(self.grid.width,self.grid.height,self.grid.resolution,self.grid.data,(.01,.01,0.))
+        self.observed(2.,correction=(.3,.1,.2))
+        self.assertTrue(self.assess(now=2.).ready)
 
-    def test_one_unknown_door_cell_can_hide_large_new_route_connectivity(self):
-        values=[100 if x in (0,49) or y in (0,49) or
-                (x==25 and not 22<=y<=27) else 0 for y in range(50) for x in range(50)]
-        values[25*50+25]=-1
-        self.grid=Grid(50,50,.1,tuple(values))
-        self.labels={'room_1':(.85,.85),'room_2':(1.2,1.5),'room_3':(1.5,2.)}
-        self.window()
-        d=self.assess()
-        self.assertFalse(d.ready,'small immediate unknown area must not hide a doorway')
-        self.assertIn('connectivity',d.reason)
+    def test_no_successful_stop_count_is_required(self):
+        self.observed();self.assertTrue(self.assess().ready)
 
-    def test_required_destination_in_unknown_space_rejects(self):
-        self.window()
-        self.labels['room_3']=(2.05,2.05)
+    def test_missing_required_room_label_rejects(self):
+        self.observed();self.labels.pop('room_3')
         self.assertFalse(self.assess().ready)
 
-    def test_missing_room_label_rejects(self):
-        self.window()
-        self.assertFalse(self.assess(labels_valid=False).ready)
-
-    def test_temporary_blockage_of_one_required_route_rejects_plateau(self):
-        self.window()
-        values=list(self.grid.data)
-        for y in range(35):values[y*35+16]=100
-        master=Grid(35,35,.1,tuple(values))
-        d=self.rule.assess(self.grid,master,self.position,self.labels,60.)
-        self.assertFalse(d.ready)
-        self.assertIn('route',d.reason)
-
-    def test_stalled_exploration_is_not_mapping_plateau(self):
-        self.window(stops=False)
-        self.assertFalse(self.assess().ready)
-        self.assertIn('successful',self.assess().reason)
-
-    def test_failed_or_repeated_same_pose_stops_do_not_establish_progress(self):
-        self.window(stops=False)
-        self.rule.navigation_stop(20.,self.position)
-        self.rule.navigation_stop(50.,self.position)
+    def test_unobserved_required_destination_rejects_even_with_other_rooms_labelled(self):
+        self.observed();self.labels['room_3']=(2.05,2.05)
         self.assertFalse(self.assess().ready)
 
-    def test_unstable_localisation_resets_evidence_window(self):
-        self.window()
-        self.rule.observe(60.,self.grid,self.position,(.3,0.,0.),healthy=True,scan_fresh=True)
+    def test_unconfigured_or_wrong_session_labels_reject(self):
+        self.observed();self.assertFalse(self.assess(labels_valid=False).ready)
+
+    def test_unknown_doorway_cannot_be_used_as_a_traversable_route(self):
+        data=[100 if x in (0,49) or y in (0,49) or (x==25 and not 22<=y<=27) else 0 for y in range(50) for x in range(50)]
+        for y in range(22,28):data[y*50+25]=-1
+        self.grid=Grid(50,50,.1,tuple(data));self.labels['room_3']=(3.5,2.5)
+        self.observed();d=self.assess();self.assertFalse(d.ready);self.assertIn('route',d.reason)
+
+    def test_temporary_obstruction_of_required_route_prevents_readiness(self):
+        self.observed();data=list(self.grid.data)
+        for y in range(35):data[y*35+16]=100
+        master=Grid(35,35,.1,tuple(data))
+        d=self.rule.assess(self.grid,master,self.position,self.labels,10.)
+        self.assertFalse(d.ready);self.assertIn('route',d.reason)
+
+    def test_unsafe_current_pose_or_destination_stopping_disk_rejects(self):
+        self.observed();self.labels['room_1']=(.35,.85)
+        self.assertFalse(self.assess().ready)
+        self.setUp();self.position=(.15,.15);self.observed()
         self.assertFalse(self.assess().ready)
 
-    def test_correction_during_handover_cannot_reuse_a_previous_readiness_window(self):
-        self.window()
-        self.assertTrue(self.rule.localisation_stable((0.,0.,0.)))
-        self.assertFalse(self.rule.localisation_stable((.3,0.,0.)))
-
-    def test_invalid_unsent_grant_can_stop_without_faking_a_service_response(self):
-        c=MissionController()
-        inputs=dict(healthy=True,exploration_quiescent=True,delivery_ready=False,
-                    delivery_quiescent=True,destinations_valid=True)
-        c.step(**inputs);c.exploration_finished('MISSION_READY_WITH_RESIDUALS')
-        self.assertEqual(c.step(**inputs),('GRANT_DELIVERY',))
-        c.withdraw_unsent_grant('route changed before service was available')
-        self.assertEqual(c.step(**inputs),())
-        self.assertEqual(c.phase,'STOPPED')
-
-    def test_missing_sensor_or_unhealthy_state_cannot_complete(self):
+    def test_missing_or_stale_current_mapping_sensor_evidence_rejects(self):
+        self.assertFalse(self.assess().ready)
+        self.observed();self.assertFalse(self.assess(now=16.).ready)
         for healthy,scan in ((False,True),(True,False)):
-            self.setUp();self.window()
-            self.rule.observe(60.,self.grid,self.position,(0.,0.,0.),healthy=healthy,scan_fresh=scan)
-            self.assertFalse(self.assess().ready)
+            self.observed(healthy=healthy,scan=scan);self.assertFalse(self.assess().ready)
 
-    def test_frozen_maps_cannot_satisfy_window(self):
-        self.rule.observe(0.,self.grid,self.position,(0.,0.,0.),healthy=True,scan_fresh=True)
-        self.assertFalse(self.assess().ready)
+    def test_nonfinite_or_backward_current_evidence_rejects(self):
+        self.observed();self.observed(9.)
+        self.assertFalse(self.assess(now=9.).ready)
+        self.observed(correction=(float('nan'),0.,0.));self.assertFalse(self.assess().ready)
 
-    def test_current_evidence_cannot_be_reused_after_staleness(self):
-        self.window()
-        d=self.rule.assess(self.grid,self.grid,self.position,self.labels,66.)
-        self.assertFalse(d.ready)
+    def test_clearance_configuration_must_be_finite_positive(self):
+        for opts in ({'clearance':0.},{'clearance':float('nan')},{'tolerance':-.1}):
+            with self.assertRaises(ValueError):ResidualReadiness(**opts)
 
-    def test_configurable_thresholds_validate(self):
-        for options in ({'window_s':0},{'growth_m2':-1},{'information_m2':float('nan')}):
-            with self.assertRaises(ValueError):ResidualReadiness(**options)
-
-    def test_unknown_component_at_map_edge_is_unbounded_not_insignificant(self):
-        self.grid=room(tuple((20,y) for y in range(20,35)))
-        self.window()
-        self.assertFalse(self.assess().ready)
-
-    def test_free_growth_cannot_be_hidden_by_equal_area_losses_elsewhere(self):
-        self.grid=room(tuple((x,y) for x in range(19,23) for y in range(19,23)))
-        self.rule.navigation_stop(20.,(.8,.8));self.rule.navigation_stop(50.,(1.2,.8))
-        for now in range(0,61,5):
-            current=self.grid if now<30 else room()
-            self.rule.observe(float(now),current,self.position,(0.,0.,0.),healthy=True,scan_fresh=True)
-        self.grid=room()
-        self.assertFalse(self.assess().ready)
-
-    def test_residual_outcome_still_waits_for_terminal_goal_and_valid_destinations(self):
-        controller=MissionController()
-        inputs=dict(healthy=True,exploration_quiescent=True,delivery_ready=False,
-                    delivery_quiescent=True,destinations_valid=True)
-        controller.step(**inputs)
-        controller.exploration_finished('MISSION_READY_WITH_RESIDUALS')
+    def test_new_outcome_still_waits_for_terminal_goal_and_valid_destinations(self):
+        c=MissionController();inputs=dict(healthy=True,exploration_quiescent=True,delivery_ready=False,delivery_quiescent=True,destinations_valid=True)
+        c.step(**inputs);c.exploration_finished('READY_FOR_DELIVERY_WITH_RESIDUALS')
         inputs['exploration_quiescent']=False
-        self.assertEqual(controller.step(**inputs),('STOP_EXPLORATION',))
-        self.assertEqual(controller.step(**inputs),('STOP_EXPLORATION',))
-        inputs.update(exploration_quiescent=True,destinations_valid=False)
-        self.assertEqual(controller.step(**inputs),())
-        inputs['destinations_valid']=True
-        self.assertEqual(controller.step(**inputs),('GRANT_DELIVERY',))
-        self.assertEqual(controller.outcome,'MISSION_READY_WITH_RESIDUALS')
+        self.assertEqual(c.step(**inputs),('STOP_EXPLORATION',))
+        inputs.update(exploration_quiescent=True,destinations_valid=False);self.assertEqual(c.step(**inputs),())
+        inputs['destinations_valid']=True;self.assertEqual(c.step(**inputs),('GRANT_DELIVERY',))
+        self.assertEqual(c.outcome,'READY_FOR_DELIVERY_WITH_RESIDUALS')
 
-    def test_dual_grid_route_requires_stopping_clearance(self):
-        labels={'room_1':(.35,.85)}
-        valid,_=operational_routes(self.grid,self.grid,self.position,labels,.22,.2)
-        self.assertFalse(valid)
+    def test_old_pilot_outcome_does_not_authorise_a_new_grant(self):
+        c=MissionController();c.phase='EXPLORING'
+        with self.assertRaises(ValueError):c.exploration_finished('MISSION_READY_WITH_RESIDUALS')
 
-    @unittest.skipUnless(sys.platform=='linux' and importlib.util.find_spec('rclpy'),
-                         'native mission adapter requires Jazzy ROS imports')
-    def test_node_revalidates_new_information_before_handover_with_still_valid_routes(self):
-        import json
-        import tempfile
+    @unittest.skipUnless(sys.platform=='linux' and importlib.util.find_spec('rclpy'),'native mission adapter requires Jazzy ROS imports')
+    def test_adapter_revalidates_current_routes_labels_and_localisation_before_grant(self):
+        import json,tempfile
         from types import SimpleNamespace as S
         from carehome_navigation.mission_node import MissionNode
-        self.window()
-        self.assertTrue(self.assess().ready)
-        changed=room(tuple((x,y) for y in range(17,30) for x in range(17,30)))
+        self.observed()
         with tempfile.TemporaryDirectory() as directory:
-            filename=Path(directory)/'labels.json'
-            filename.write_text(json.dumps({'map_session_id':'sensor-session','frame_id':'map',
-                'test_fixture':False,'provenance':'manual synthetic map label for adapter test',
-                'destinations':{k:dict(x=v[0],y=v[1],yaw=0.) for k,v in self.labels.items()}}))
-            stub=S(filename=str(filename),map_session_id='sensor-session',required_rooms=list(self.labels),
-                grid=changed,clearance=.22,goal_tolerance=.2,
-                controller=S(outcome='MISSION_READY_WITH_RESIDUALS',phase='WAITING_DESTINATIONS'),
-                selection_used=S(grid=changed,stamp=60.),residual_readiness=self.rule,
-                localisation_coherent=True,localisation=S(correction=(0.,0.,0.)),
-                tf=S(lookup_transform=lambda *args:S(transform=S(translation=S(x=.85,y=.85)))),
-                get_clock=lambda:S(now=lambda:S(nanoseconds=60_000_000_000)),_elapsed=lambda:60.)
+            f=Path(directory)/'labels.json';f.write_text(json.dumps({'map_session_id':'sensor-session','frame_id':'map','test_fixture':False,'provenance':'manual synthetic association','destinations':{k:dict(x=v[0],y=v[1],yaw=0.) for k,v in self.labels.items()}}))
+            stub=S(filename=str(f),map_session_id='sensor-session',required_rooms=list(self.labels),grid=self.grid,clearance=.22,controller=S(outcome='READY_FOR_DELIVERY_WITH_RESIDUALS',phase='WAITING_DESTINATIONS'),selection_used=S(grid=self.grid,stamp=10.),residual_readiness=self.rule,localisation_coherent=True,tf=S(lookup_transform=lambda *args:S(transform=S(translation=S(x=.85,y=.85)))),get_clock=lambda:S(now=lambda:S(nanoseconds=10_000_000_000)),_elapsed=lambda:10.)
+            self.assertIsNotNone(MissionNode._validate_destinations(stub))
+            stub.localisation_coherent=False;self.assertIsNone(MissionNode._validate_destinations(stub))
+            stub.localisation_coherent=True;stub.map_session_id='different';self.assertIsNone(MissionNode._validate_destinations(stub))
+            stub.map_session_id='sensor-session';data=list(self.grid.data)
+            for y in range(35):data[y*35+16]=100
+            stub.selection_used=S(grid=Grid(35,35,.1,tuple(data)),stamp=10.)
             self.assertIsNone(MissionNode._validate_destinations(stub))
-            self.assertIn('information',stub.last_validation_error)
+
+
+    @unittest.skipUnless(sys.platform=='linux' and importlib.util.find_spec('rclpy'),'native mission adapter requires Jazzy ROS imports')
+    def test_route_change_while_grant_pending_revokes_accepted_grant_before_use(self):
+        import json,hashlib,tempfile
+        from concurrent.futures import Future
+        from types import SimpleNamespace as S
+        from carehome_navigation.mission_node import MissionNode
+        self.observed()
+        with tempfile.TemporaryDirectory() as directory:
+            f=Path(directory)/'labels.json';f.write_text(json.dumps({'map_session_id':'sensor-session','frame_id':'map','test_fixture':False,'provenance':'manual synthetic adapter association','destinations':{k:dict(x=v[0],y=v[1],yaw=0.) for k,v in self.labels.items()}}))
+            future=Future();controller=MissionController();controller.phase='GRANTING';controller._grant_pending=True;controller.outcome='READY_FOR_DELIVERY_WITH_RESIDUALS'
+            stub=S(filename=str(f),map_session_id='sensor-session',required_rooms=list(self.labels),grid=self.grid,clearance=.22,controller=controller,selection_used=S(grid=self.grid,stamp=10.),residual_readiness=self.rule,localisation_coherent=True,tf=S(lookup_transform=lambda *args:S(transform=S(translation=S(x=.85,y=.85)))),get_clock=lambda:S(now=lambda:S(nanoseconds=10_000_000_000)),_elapsed=lambda:10.,readiness_pending=None,ownership=S(ready=False,quiescent=True,ownership_id='',map_session_id='',timestamp=0.),next_service_at=0.,readiness_client=S(service_is_ready=lambda:True,call_async=lambda req:future),run_id='run',delivery_origin=0.,grant_id='grant',validated_hash=hashlib.sha256(f.read_bytes()).hexdigest(),health=S(check=lambda *args:''),action=S(server_is_ready=lambda:True),_event=lambda *args:None)
+            stub._validate_destinations=lambda:MissionNode._validate_destinations(stub)
+            self.assertIsNotNone(stub._validate_destinations())
+            MissionNode._readiness(stub,True)
+            data=list(self.grid.data)
+            for y in range(35):data[y*35+16]=100
+            stub.grid=Grid(35,35,.1,tuple(data))
+            future.set_result(S(accepted=True,quiescent=True,timestamp=10.,ownership_id='grant',map_session_id='sensor-session'))
+            self.assertTrue(controller._stopping,'accepted grant must not become usable after route loss')
+            self.assertFalse(controller._grant_pending);self.assertTrue(controller._granted)
+            actions=controller.step(healthy=True,exploration_quiescent=True,delivery_ready=True,delivery_quiescent=True,destinations_valid=False)
+            self.assertEqual(actions,('REVOKE_DELIVERY',));self.assertEqual(controller.phase,'STOPPING')
 
 
 class ReadinessReservationTests(unittest.TestCase):
@@ -199,7 +159,7 @@ class ReadinessReservationTests(unittest.TestCase):
 
     def decision(self):
         from carehome_navigation.readiness import ReadinessDecision
-        return ReadinessDecision(True,'synthetic bounded residual test',{})
+        return ReadinessDecision(True,'synthetic operational route test',{})
 
     def test_active_goal_and_cancel_ack_cannot_be_released_by_ready_decision(self):
         from tests.test_ros_boundary import FakeHandle

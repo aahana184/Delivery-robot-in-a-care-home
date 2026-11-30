@@ -43,13 +43,6 @@ def generate_launch_description():
         DeclareLaunchArgument('frontier_timeout_s', default_value='90.0'),
         DeclareLaunchArgument('tracking_allowance_m', default_value='0.1'),
         DeclareLaunchArgument('start_transition_max_m', default_value='0.5'),
-        # Development readiness thresholds; neither defaults nor loop-search
-        # settings constitute generally validated exploration completion.
-        DeclareLaunchArgument('readiness_plateau_s', default_value='60.0'),
-        DeclareLaunchArgument('readiness_growth_m2', default_value='0.05'),
-        DeclareLaunchArgument('readiness_information_m2', default_value='0.05'),
-        DeclareLaunchArgument('readiness_correction_m', default_value='0.1'),
-        DeclareLaunchArgument('readiness_correction_rad', default_value='0.05'),
         DeclareLaunchArgument('request_timeout_s', default_value='900.0'),
         DeclareLaunchArgument('blockage_threshold_s', default_value='20.0'),
         DeclareLaunchArgument('retry_cooldown_s', default_value='20.0'),
@@ -83,10 +76,5 @@ def generate_launch_description():
                           'exploration_timeout_s': value('exploration_timeout_s'),
                           'frontier_timeout_s': value('frontier_timeout_s'),
                           'tracking_allowance_m': value('tracking_allowance_m'),
-                          'start_transition_max_m': value('start_transition_max_m'),
-                          'readiness_plateau_s': value('readiness_plateau_s'),
-                          'readiness_growth_m2': value('readiness_growth_m2'),
-                          'readiness_information_m2': value('readiness_information_m2'),
-                          'readiness_correction_m': value('readiness_correction_m'),
-                          'readiness_correction_rad': value('readiness_correction_rad')}]),
+                          'start_transition_max_m': value('start_transition_max_m')}]),
     ])

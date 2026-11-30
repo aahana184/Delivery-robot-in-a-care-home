@@ -33,7 +33,7 @@ inline std::string stopping_start_reason(const ClearanceGrid &slam,const Clearan
 }
 inline ConnectedPath connect_stopping_path(const ClearanceGrid &slam,const ClearanceGrid &master,
  const std::vector<Point> &path,Point robot,double execution,double margin,double stopping,
- double remaining,double allowance,RejectedConnectorMemo *memo=nullptr)
+ double remaining,double allowance,RejectedConnectorMemo *memo=nullptr,const std::function<bool()> &stop={})
 {
  const bool full=slam.clear(robot,execution+margin)&&master.clear(robot,execution+margin);
  const auto reason=stopping_start_reason(slam,master,robot,0.,execution,margin,allowance,remaining,full,{});
@@ -41,7 +41,7 @@ inline ConnectedPath connect_stopping_path(const ClearanceGrid &slam,const Clear
  // Preserve normal reserve/endpoint disks, protect the ENTIRE connector, and
  // reserve stopping displacement from the same authoritative distance ledger.
  return connect_path_start(slam,master,path,robot,execution+allowance,
-  std::max(0.,margin-allowance),std::max(0.,stopping-allowance),std::max(0.,remaining-allowance),memo);
+  std::max(0.,margin-allowance),std::max(0.,stopping-allowance),std::max(0.,remaining-allowance),memo,stop);
 }
 inline std::string stopping_path_reason(const ClearanceGrid &slam,const ClearanceGrid &master,
  const std::vector<Point> &path,Point robot,double execution,double stopping,double allowance,

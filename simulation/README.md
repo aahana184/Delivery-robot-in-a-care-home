@@ -388,25 +388,40 @@ and Gazebo partition at the same time.
 
 ## Autonomous mission
 
-`MISSION_READY_WITH_RESIDUALS` is an operational outcome distinct from
-`COMPLETE`, `PARTIAL` and `TIMEOUT`. It never converts a recorded timeout into
-success. The pilot defaults `readiness_plateau_s:=60.0` and
-`readiness_growth_m2:=0.05` are development choices requiring validation, not
-generally validated stopping thresholds. Also configurable are
-`readiness_information_m2:=0.05`, `readiness_correction_m:=0.1` and
-`readiness_correction_rad:=0.05`. The existing 2 m SLAM loop-search window remains
-a candidate configuration, not a generally validated setting.
+`READY_FOR_DELIVERY_WITH_RESIDUALS` means the three observed, manually labelled
+current-session destinations have validated known-free routes and stopping
+clearance, with current healthy sensors and coherent scan-time localisation.
+Exploration starts from a fresh sensor map; unknown is never traversable. The
+matching terminal exploration result must release the slot before delivery owns
+navigation. Remaining unknown area and frontier count are logged explicitly;
+useful exploration may remain and this outcome does not mean COMPLETE.
 
-Low growth alone cannot grant readiness: all required manually associated rooms
-need observed stopping disks and current conservative routes in both grids;
-recent distinct successful sensing stops and stable localisation are required.
-The initial residual classifier uses a conservative information upper bound,
-not a furniture recogniser or a safe-view visibility proof. A large unknown
-component, an opening to the map extent or possible new route connectivity
-blocks readiness even after retries are exhausted. Unknown occupancy and the
-0.22 m execution clearance / 0.42 m stopping disk are unchanged. The complete
-certificate is refreshed through handover, and terminal action release remains
-mandatory. Full unknown area is reported separately from operational readiness.
+This is a project design decision of 30 November 2026, not explicit lecturer approval.
+The earlier pilot's global plateau, exhaustive residual bound, 60 s cumulative
+correction/grid-phase window and successful-stop count have been removed from
+this barrier. The obsolete `readiness_plateau_s`, `readiness_growth_m2`,
+`readiness_information_m2` and `readiness_correction_*` launch arguments are removed.
+Current health/consistency, 0.22 m execution checks, 0.42 m destination stopping disks,
+planning/controller protection and all attempt/time limits remain unchanged.
+Historical pilot outcomes, including MISSION_READY_WITH_RESIDUALS proposals and
+recorded TIMEOUT/PARTIAL/FAILED runs, are preserved below without relabelling.
+The 2 m loop-search window remains a candidate, not generally validated.
+
+One prospective run of this revised policy completed on 30 November 2026:
+`outputs/operational-handover-2026-11-30/fresh-mission-1/`. All three labels were
+manual, entered only after observed interior patches were visible (ROS 207.160,
+254.008 and 461.036 s). Exploration had 19 Nav2 successes and 14 aborts; its last
+matching success was at 477.662 s. Readiness at 478.456 s explicitly retained
+302 frontier cells and 36.6175 m² unknown in the map extent; useful unexplored
+space remains. Ownership was granted at 479.566 s. The single Room 1 request
+reached matching Nav2 success and DELIVERED at 558.300 s. Offline ground truth,
+aligned once at startup 8 s, placed the robot 0.15135 m from the labelled target
+(configured tolerance 0.20 m). This demonstrates operational handover and delivery,
+not exhaustive mapping or general reliability. Fourteen planning/guard rejections
+were preserved; no accepted transition exceeded its bound. The stopped MCAP,
+`offline-mission-audit.json`, `offline-alignment.json`, manual-input records and
+frozen source/configuration retain the evidence. Launch, recorder and observers
+exited 0; no automatic repeat ran. Previous failed outcomes remain unchanged.
 
 Retrospective evidence in `outputs/residual-readiness-2026-11-27/` leaves
 `fresh-dual-1`'s TIMEOUT at 1216.672 s unchanged. No labels were configured, so
@@ -628,7 +643,7 @@ colcon build --base-paths ros2_ws/src --build-base ros2_ws/build --install-base 
 source ros2_ws/install/setup.bash
 python3 -m unittest tests.test_residual_readiness tests.test_mission_handover tests.test_exploration -v
 export ROS_DOMAIN_ID=87 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST GZ_PARTITION=carehome-residual-mission
-DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ros2 launch carehome_navigation mission.launch.py world:=care_home gui:=false rviz:=true destinations_file:=/workspaces/Robot-carehome/simulation/outputs/manual-residual-destinations.json readiness_plateau_s:=60.0 readiness_growth_m2:=0.05
+DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ros2 launch carehome_navigation mission.launch.py world:=care_home gui:=false rviz:=true destinations_file:=/workspaces/Robot-carehome/simulation/outputs/manual-residual-destinations.json
 ```
 
 Use the manual room-label procedure below on this run's map; this is semantic
@@ -682,7 +697,8 @@ original setting. No simulator poses or geometry feed the mission.
 
 In another container terminal, source the same setup files and use domain 74.
 Watch `ros2 topic echo /mission/state --field data`. The terminal exploration
-outcome must be COMPLETE; PARTIAL/TIMEOUT/FAILED stops without granting delivery.
+outcome must be READY_FOR_DELIVERY_WITH_RESIDUALS or COMPLETE;
+PARTIAL/TIMEOUT/FAILED stops without granting delivery.
 While EXPLORING or WAITING_DESTINATIONS, label the three required room poses:
 
 ```bash
@@ -693,7 +709,7 @@ done
 ```
 
 For each prompt, use RViz **2D Goal Pose** inside the corresponding observed room
-and drag its orientation. Pick free floor at least 0.22 m from obstacles/unknown.
+and drag its orientation. Pick observed free floor with the 0.42 m stopping disk clear of obstacles/unknown.
 This tool records `/goal_pose`; it sends no navigation goal. Coordinates are metres
 and yaw radians in SLAM's `map` frame, tied to the live session. The old JSON
 room fixtures come from layout/spawn geometry and are never enabled here.
@@ -1906,3 +1922,71 @@ DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 python3 "$d/mission_runtime_observer.py" --r
 python3 "$d/verify_mission_recording.py" "$d/fresh-dual-new"
 python3 "$d/audit_selection_run.py" "$d/fresh-dual-new"
 ```
+
+
+### Mapping recordings available for Fatima — 30 November 2026
+
+These stopped recordings can be evaluated now; delivery integration is not a
+prerequisite. Paths below are under `simulation/outputs/` and are local evidence,
+not committed datasets. All are fresh sensor-only autonomous exploration with
+unchanged TurtleBot3 and no ground-truth navigation. Room labels, where present,
+are manual semantic input.
+
+| Recording (`fresh-mission-1/bag`) | Actual outcome | Same-run alignment / audit |
+| --- | --- | --- |
+| `manager-reassessment-mission-2026-11-29` (SQLite) | TIMEOUT 1216.342 s; 48 successes, 51 aborts, one cancellation; no handover | `readiness-history-analysis-2026-11-29/pose-accuracy.json` and `processed-pose-consistency.json`; reference 8 s |
+| `native-freshness-2026-11-30` (MCAP) | PARTIAL 507.444 s; 18 successes, 24 aborts; native geometry timeout; no handover | `geometry-timeout-2026-11-30/native-freshness-2026-11-30-alignment.json`; `native-freshness-2026-11-30/readiness-audit.json` |
+| `stability-exploration-fixes-2026-11-30` (MCAP, startup negative case) | FAILED 23.856 s; two aborts; no labels or handover | `geometry-timeout-2026-11-30/stability-exploration-fixes-2026-11-30-alignment.json` |
+
+Each run retains `slam.yaml`, `nav2_params.yaml`, recording coverage and source/
+installation identity. All three have identical SLAM/Nav2 configuration hashes:
+`20c0f5962143…` / `72104147134a…`; 0.05 m SLAM, 2 m loop window (candidate, not
+generally validated), 0.1 distance-variance penalty, 0.22 m execution clearance,
+0.32 m exploration planning reserve. Manager/selection revisions differ, so these
+are not a controlled parameter ablation. Room 1 entrance labels do not establish
+that its deeper interior was explored. Keep failed runs and unknown inventory.
+
+Align offline with each bag's own frozen startup SE(2), not a later fitted pose:
+`world_from_map ≈ (-3.100142774, -4, -1.03109e-7 rad)` here, independently measured
+at 8 s in each run. Header-time interpolation and the base/model XY-offset
+convention are recorded in the alignment JSONs; do not apply the laser offset to
+the base pose. Ground truth is evaluation-only. Retain TF revisions/scan stamps,
+project grids in world coordinates, and report unknown/zero-availability cases
+separately. Use corrected projection tools in an isolated evaluation checkout;
+older indexing-defect aggregate metrics are not evidence. Those runs did not complete handover or delivery; this handoff does not assign
+experiment/report work.
+
+For terminal-time comparisons, select `/map` from the bag at/before the recorded
+`exploration_finished` event; exported final snapshots can include stationary
+post-terminal updates. Bag header time, receipt time and map origin/resolution
+must remain explicit. The per-run `*-map.json` files provide occupancy snapshots
+for tools that do not ingest MCAP; record the chosen snapshot timestamp.
+
+
+### Temporary-evidence retry component — 30 November 2026
+
+The corrected short Gazebo/Nav2 check used a guarded sensing turn at a currently
+observed pose. An explicitly injected authority-only odometry withholding fault
+produced `EVIDENCE_UNAVAILABLE` at ROS15.122s. The matching Nav2 abort released the
+slot at15.144s; the existing15s cooldown held, fresh native preflight admitted the
+retry at30.172s, and real Nav2 succeeded at32.534s. A live endpoint-clearance
+negative remained memoized through repeated checks: native work stayed3 and
+navigation attempts stayed2. Maximum simultaneous active goals was1; native
+epoch/remaining0.5m and the3-per-pose/240-total caps were not renewed. The controlled
+candidate identity was retained while live sensing changed its fingerprint; fresh
+preflight still checked current grids. This is component/fault-injection evidence,
+not an exploration-to-delivery demonstration. Launch/recorder exited0.
+
+Reproduce once from a sourced Jazzy container, with other simulations stopped:
+
+```bash
+python3 simulation/verify_evidence_retry.py --output-dir simulation/outputs/evidence-retry-new
+```
+
+Existing autonomous mapping recordings are also packaged as the83MB
+`outputs/failure-classification-live-2026-11-30/fatima-mapping-handoff-2026-11-30.zip`:
+four verified mapping-only MCAP exports with same-run alignment/configuration,
+terminal-time map snapshots, original outcomes and checksums. They omit Nav2
+costmaps/controller diagnostics and cannot replace full navigation recordings.
+These ignored local files are **not available through GitHub**. Upload the bundle
+to a Drive folder shared with Fatima; no upload/shared URL has been established.

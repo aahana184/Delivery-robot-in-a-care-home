@@ -19,12 +19,12 @@ class MissionController:
     def exploration_finished(self, outcome):
         if self.phase != 'EXPLORING':
             return
-        if outcome not in ('COMPLETE', 'MISSION_READY_WITH_RESIDUALS', 'PARTIAL', 'TIMEOUT', 'FAILED'):
+        if outcome not in ('COMPLETE', 'READY_FOR_DELIVERY_WITH_RESIDUALS', 'PARTIAL', 'TIMEOUT', 'FAILED'):
             raise ValueError('invalid exploration outcome')
         self.outcome = outcome
         self.phase = 'DRAINING_EXPLORATION'
         self.reason = 'exploration '+outcome.lower()
-        if outcome not in ('COMPLETE', 'MISSION_READY_WITH_RESIDUALS'):
+        if outcome not in ('COMPLETE', 'READY_FOR_DELIVERY_WITH_RESIDUALS'):
             self._stopping = True
 
     def grant_response(self, accepted):

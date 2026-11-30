@@ -164,7 +164,11 @@ private:
         } else {
           state=*future.get();now=node_->now().seconds();
           if(authority_epoch_.empty())authority_epoch_=state.epoch;
-          if(!state.valid||state.epoch!=authority_epoch_||state.epoch.empty()||
+          if(state.epoch!=authority_epoch_||state.epoch.empty())
+            reason="stale, restarted or invalid transition authority";
+          else if(!state.valid&&state.reason.rfind("EVIDENCE_UNAVAILABLE:",0)==0)
+            reason=state.reason; // stop safely, without claiming endpoint infeasibility
+          else if(!state.valid||
              now-state.stamp<-.1||now-state.stamp>.1||now-state.odom_stamp<-.1||now-state.odom_stamp>.1)
             reason="stale, restarted or invalid transition authority";
           else {robot={state.robot.pose.position.x,state.robot.pose.position.y};tf_stamp=seconds(state.robot.header.stamp);}

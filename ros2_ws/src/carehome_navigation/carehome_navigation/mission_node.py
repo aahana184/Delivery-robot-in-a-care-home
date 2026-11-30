@@ -90,12 +90,8 @@ class MissionNode(Node):
         self.goal_timeout = float(self.declare_parameter('frontier_timeout_s', 90.0).value)
         self.exploration_timeout = float(self.declare_parameter('exploration_timeout_s', 1200.0).value)
         self.residual_readiness = ResidualReadiness(
-            window_s=float(self.declare_parameter('readiness_plateau_s',60.).value),
-            growth_m2=float(self.declare_parameter('readiness_growth_m2',.05).value),
-            information_m2=float(self.declare_parameter('readiness_information_m2',.05).value),
-            correction_m=float(self.declare_parameter('readiness_correction_m',.1).value),
-            correction_rad=float(self.declare_parameter('readiness_correction_rad',.05).value),
-            clearance=self.clearance,tolerance=self.goal_tolerance)
+            clearance=self.clearance,tolerance=self.goal_tolerance,
+            required_rooms=self.required_rooms)
         self.localisation = ScanPoseBuffer()
         self.localisation_coherent = False
         self.last_residual_decision = None
@@ -322,11 +318,10 @@ class MissionNode(Node):
             if self.grid is None or any(not self.grid.clear(p.x, p.y, self.clearance)
                                         for p in registry.poses.values()):
                 raise ValueError('destination footprint not in clear known free space')
-            if (self.controller.outcome == 'MISSION_READY_WITH_RESIDUALS' and
+            if (self.controller.outcome == 'READY_FOR_DELIVERY_WITH_RESIDUALS' and
                     self.controller.phase != 'DELIVERING'):
-                if (not self.localisation_coherent or not
-                        self.residual_readiness.localisation_stable(self.localisation.correction)):
-                    raise ValueError('scan-time localisation certificate unavailable or unstable')
+                if not self.localisation_coherent:
+                    raise ValueError('current scan-time localisation certificate unavailable or incoherent')
                 snapshot=self.selection_used
                 now=self.get_clock().now().nanoseconds/1e9
                 if snapshot is None or not -.5<=now-snapshot.stamp<=2.:
@@ -396,7 +391,18 @@ class MissionNode(Node):
                     self.ownership.ownership_id = response.ownership_id
                     self.ownership.map_session_id = response.map_session_id
                 if initial_grant:
+                    # Acceptance transfers authority at the receiver. Recheck
+                    # before exposing DELIVERING: callbacks may have changed
+                    # routes/labels/health while the service was in flight.
+                    current_valid = (not response.accepted or (
+                        self.localisation_coherent and self.action.server_is_ready()
+                        and not self.health.check(self.get_clock().now().nanoseconds/1e9,
+                                                  time.monotonic())
+                        and bool(self.validated_hash)
+                        and self._validate_destinations() == self.validated_hash))
                     self.controller.grant_response(response.accepted)
+                    if response.accepted and not current_valid:
+                        self.controller.stop('readiness changed during grant; revoke accepted ownership')
                 elif ready and not response.accepted:
                     self.controller.stop('readiness lease renewal rejected: '+response.reason)
                 if not response.accepted:
@@ -426,12 +432,6 @@ class MissionNode(Node):
 
     def _audit_navigation(self, event_type, attempt, details):
         self._event(event_type, details, attempt.request_id, attempt.attempt_id)
-        if event_type=='nav2_result' and details.get('status')==4 and details.get('error_code')==0:
-            try:
-                p=self.tf.lookup_transform('map','base_footprint',Time()).transform.translation
-                self.residual_readiness.navigation_stop(self._elapsed(),(p.x,p.y))
-            except TransformException:
-                pass
 
     def _tick(self):
         try:
@@ -476,13 +476,10 @@ class MissionNode(Node):
         if (self.controller.phase in ('EXPLORING','DRAINING_EXPLORATION',
                                       'WAITING_DESTINATIONS','GRANTING') and
                 self.grid is not None and position is not None and correction is not None):
-            # Observe every committed innovation, including a correction that
-            # reverses before this timer callback. Callback-order mismatch only
-            # withholds certification; it does not fabricate a pose correction.
-            for sample in updates or ([correction] if self.localisation_coherent else []):
-                self.residual_readiness.observe(self._elapsed(),self.grid,position,sample,
-                    healthy=healthy,scan_fresh=not bool(health_reason))
-        if (self.controller.outcome=='MISSION_READY_WITH_RESIDUALS' and
+            self.residual_readiness.observe(self._elapsed(),self.grid,position,correction,
+                healthy=healthy and self.localisation_coherent,
+                scan_fresh=not bool(health_reason))
+        if (self.controller.outcome=='READY_FOR_DELIVERY_WITH_RESIDUALS' and
                 self.controller.phase in ('DRAINING_EXPLORATION','WAITING_DESTINATIONS','GRANTING')):
             try:
                 current=self.selection_feed.poll(now,steady)
@@ -540,9 +537,6 @@ class MissionNode(Node):
                         ready=decision.ready,reason=decision.reason,map_revision=self.revision,
                         localisation_coherent=self.localisation_coherent,
                         localisation_scan_stamp=self.localisation.estimate.stamp,
-                        history_samples=len(self.residual_readiness.history),
-                        history_span_s=(self.residual_readiness.history[-1][0]-self.residual_readiness.history[0][0]
-                                        if self.residual_readiness.history else 0.),
                         map_stamp=self.health.observations['map'][0],costmap_stamp=snapshot.stamp,
                         manual_labels_sha256=fingerprint,**decision.details))
                     # A blocked execution start cannot use a plateau/labels to
@@ -586,11 +580,10 @@ class MissionNode(Node):
                             'readiness_evidence':(self.last_residual_decision.details
                                                   if self.last_residual_decision else None)})
         fingerprint = self._validate_destinations()
-        if (self.controller.outcome=='MISSION_READY_WITH_RESIDUALS' and
+        if (self.controller.outcome=='READY_FOR_DELIVERY_WITH_RESIDUALS' and
                 self.controller.phase in ('DRAINING_EXPLORATION','WAITING_DESTINATIONS','GRANTING')):
-            if (not self.localisation_coherent or
-                    not self.residual_readiness.localisation_stable(correction)):
-                self.controller.stop('localisation correction invalidated operational readiness')
+            # Incoherent current evidence withholds validation/grant. It is
+            # not a permanent failure merely because SLAM is committing a scan.
             if self.controller.phase=='GRANTING' and (not healthy or not fingerprint or
                     fingerprint!=self.validated_hash or self.controller._stopping):
                 reason='health, labels or routes lost before delivery grant'
@@ -620,7 +613,7 @@ class MissionNode(Node):
         if (self.controller.phase == 'GRANTING' and self.readiness_pending is None
                 and healthy and fingerprint and fingerprint==self.validated_hash):
             self._readiness(True)
-        if (self.controller.phase == 'DELIVERING' and healthy
+        if (self.controller.phase == 'DELIVERING' and healthy and self.localisation_coherent
                 and fingerprint == self.validated_hash and steady-self.last_lease_at >= 1.0):
             self._readiness(True)
         if self.readiness_pending and steady-self.readiness_pending[1] > 5:

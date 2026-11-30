@@ -401,10 +401,14 @@ class ExplorationPolicy:
         eligibility=goal.pose_key if goal.evidence else goal.key
         return not unchanged and now>=self.eligible.get(eligibility,0)
 
-    def finished(self, goal, succeeded, now):
+    def finished(self, goal, succeeded, now, *, defer_unchanged=True):
         # Success without new map information must also be bounded.
         self.eligible[goal.pose_key if goal.evidence else goal.key] = now+self.retry_s
-        if goal.evidence:self.deferred[goal.pose_key]=goal.evidence
+        # Missing execution evidence is not a negative endpoint observation.
+        # Retry still needs cooldown, finite pose/work budgets and fresh native
+        # preflight; geometry failures and successful no-gain visits stay scoped.
+        if goal.evidence and (succeeded or defer_unchanged):
+            self.deferred[goal.pose_key]=goal.evidence
         if succeeded or self.initial_failures.get(goal.pose_key)!=(goal.evidence,goal.start_evidence):
             self.initial_failures.pop(goal.pose_key,None)
 
@@ -441,19 +445,26 @@ class ExplorationRunner:
         self.stopped = False
         self.last_choice = None
         self.goal_stamp = None
+        self.evidence_interrupted = False
 
     def admission_rejected(self, details):
-        """Only a correlated current initial-connection rejection may defer it."""
+        """Correlate current failures; transient evidence does not poison geometry."""
         if (self.current is None or self.goal_stamp is None or not isinstance(details,dict)
-                or details.get('accepted') is not False
-                or details.get('initial_admission') is not True):return False
+                or type(details.get('accepted')) is not bool):return False
         try:
-            if (details.get('accepted') or details.get('role')!='planning' or
+            if (details.get('role')!='planning' or
                     not math.isfinite(float(details['goal_stamp'])) or
                     abs(float(details['goal_stamp'])-self.goal_stamp)>1e-6 or
                     not all(math.isfinite(v) for v in details['requested_goal']) or
                     math.dist(details['requested_goal'],
                               (self.current[1].x,self.current[1].y))>1e-6):return False
+            reason=details.get('reason','')
+            self.evidence_interrupted=(details['accepted'] is False and
+                isinstance(reason,str) and reason.startswith('EVIDENCE_UNAVAILABLE:'))
+            # False means no initial-endpoint deferral event. Keep the slot
+            # until its matching terminal; a later real geometry failure wins.
+            if details['accepted'] or self.evidence_interrupted:return False
+            if details.get('initial_admission') is not True:return False
             return self.policy.reject_initial_connection(self.current[1],details['reason'],self.clock())
         except (KeyError,TypeError,ValueError):return False
 
@@ -499,8 +510,11 @@ class ExplorationRunner:
                         and self.manager.state_of(request_id) != RequestState.CANCELLING):
                     self.manager.cancel(request_id)
                 return
-            succeeded = self.manager.state_of(request_id) == RequestState.DELIVERED
-            self.policy.finished(goal, succeeded, now)
+            terminal = self.manager.state_of(request_id)
+            succeeded = terminal == RequestState.DELIVERED
+            self.policy.finished(goal, succeeded, now, defer_unchanged=not (
+                self.evidence_interrupted and terminal == RequestState.FAILED))
+            self.evidence_interrupted = False
             self.current = None
         if not self.navigation.available:
             return

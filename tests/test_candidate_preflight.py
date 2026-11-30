@@ -13,7 +13,8 @@ class Check:
  def __init__(self,accepted=True,stamp=10.):self.calls=[];self.accepted=accepted;self.stamp=stamp
  def service_is_ready(self):return True
  def call_async(self,req):
-  self.calls.append(req);return ready(S(valid=True,accepted=self.accepted,reason='' if self.accepted else 'start transition distance exhausted',epoch='epoch',episode=1,stamp=self.stamp,odom_stamp=self.stamp,remaining=.149,path=S(poses=[1,2])))
+  accepted=self.accepted or req.path is None
+  self.calls.append(req);return ready(S(valid=True,accepted=accepted,reason='' if accepted else 'start transition distance exhausted',epoch='epoch',episode=1,stamp=self.stamp,odom_stamp=self.stamp,remaining=.149,path=S(poses=[1,2])))
 class Planner:
  def __init__(self):self.calls=[]
  def server_is_ready(self):return True
@@ -37,7 +38,8 @@ class CandidatePreflightTests(unittest.TestCase):
   filtered=self.drive(gate,view,p);self.assertEqual(p.choose(filtered,10.,1).status,'GOAL');self.assertEqual(p.total_attempts,1)
  def test_stale_or_restarted_authority_never_authorizes_submission(self):
   gate=self.gate(Check(stamp=9.));p=ExplorationPolicy();view=Survey(10,(FrontierGoal(1.,1.,0.,1.),),True,True)
-  filtered=self.drive(gate,view,p);self.assertFalse(filtered.goals);self.assertEqual(p.total_attempts,0)
+  result=self.drive(gate,view,p);self.assertFalse(result.goals)
+  self.assertEqual(p.total_attempts,0);self.assertEqual(len(self.planner.calls),1)
  def test_new_grid_evidence_cannot_reset_finite_preflight_work_or_charge_navigation_budget(self):
   gate=self.gate(Check(False));p=ExplorationPolicy(timeout_s=2,retry_s=2,max_attempts=1)
   view=Survey(10,(FrontierGoal(1.,1.,0.,1.),),True,True)

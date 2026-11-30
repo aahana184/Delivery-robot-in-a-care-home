@@ -12,6 +12,7 @@ the task manager expects. Run with use_sim_time:=true in simulation.
 """
 import json
 import sys
+import signal
 
 import rclpy
 from carehome_interfaces.msg import (BlockageObservation, DecisionEvent, DeliveryStatus,
@@ -19,6 +20,7 @@ from carehome_interfaces.msg import (BlockageObservation, DecisionEvent, Deliver
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
+from rclpy.signals import SignalHandlerOptions
 
 from carehome_navigation.blockage_detector import BlockageDetector, DetectorConfig
 
@@ -124,10 +126,19 @@ class BlockageDetectorNode(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    # Stop taking callbacks before shutting down their ROS handles/context.
+    # Default signal handlers can invalidate a subscription during take_message.
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
+    stopping = False
+    def stop(_signum, _frame):
+        nonlocal stopping
+        stopping = True
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
     node = BlockageDetectorNode()
     try:
-        rclpy.spin(node)
+        while rclpy.ok() and not stopping:
+            rclpy.spin_once(node, timeout_sec=0.1)
     except KeyboardInterrupt:
         pass
     finally:
