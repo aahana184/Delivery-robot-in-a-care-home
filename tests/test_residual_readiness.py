@@ -185,6 +185,7 @@ class ResidualReadinessTests(unittest.TestCase):
                 grid=changed,clearance=.22,goal_tolerance=.2,
                 controller=S(outcome='MISSION_READY_WITH_RESIDUALS',phase='WAITING_DESTINATIONS'),
                 selection_used=S(grid=changed,stamp=60.),residual_readiness=self.rule,
+                localisation_coherent=True,localisation=S(correction=(0.,0.,0.)),
                 tf=S(lookup_transform=lambda *args:S(transform=S(translation=S(x=.85,y=.85)))),
                 get_clock=lambda:S(now=lambda:S(nanoseconds=60_000_000_000)),_elapsed=lambda:60.)
             self.assertIsNone(MissionNode._validate_destinations(stub))

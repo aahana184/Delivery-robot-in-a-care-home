@@ -142,11 +142,12 @@ class ResidualReadiness:
             self.stops.append((now,tuple(position)))
 
     def localisation_stable(self, correction):
+        """Correction is the integrated scan-time innovation, not raw map->odom."""
         if not self.history or correction is None or not all(math.isfinite(v) for v in correction):
             return False
         ref=self.history[0][2]
         return (math.dist(correction[:2],ref[:2])<=self.correction_m and
-                abs(math.remainder(correction[2]-ref[2],2*math.pi))<=self.correction_rad)
+                abs(correction[2]-ref[2])<=self.correction_rad)
 
     def observe(self, now, grid, position, correction, *, healthy, scan_fresh):
         if (not healthy or not scan_fresh or
@@ -161,7 +162,7 @@ class ResidualReadiness:
         if self.history:
             ref=self.history[0][2]
             unstable=(math.dist(correction[:2],ref[:2])>self.correction_m or
-                      abs(math.remainder(correction[2]-ref[2],2*math.pi))>self.correction_rad)
+                      abs(correction[2]-ref[2])>self.correction_rad)
             if geometry!=self.geometry or now<self.history[-1][0] or unstable:
                 self.history.clear()
         self.geometry=geometry

@@ -537,7 +537,12 @@ safe stand-offs, preferring spatially distinct alternatives. This is grid
 feasibility, not validation of a returned Nav2 path.
 
 Each 5 cm world-space pose key gets at most three submissions; 0.5 m bin counts
-are retained as audit aggregates and do not exclude different stand-offs.
+provide service fairness and do not exclude different stand-offs. Candidate
+selection and native preflight share the order `(region attempts, path length,
+x, y)`: changed local evidence cannot keep a repeatedly visited nearby region
+ahead of every unvisited region. This is bounded service priority, not a promise
+of information gain or reachability; negative path certificates still defer
+unchanged connections and all independent execution checks remain mandatory.
 A permanent total work cap is `max_attempts * ceil(timeout_s / retry_s)`:
 240 submissions with the current 3 / 1200 s / 15 s exploration settings. Map,
 pose and evidence changes never renew either counter. Exhaustion with residuals
@@ -750,6 +755,27 @@ is used **only to reject readiness** if resolving unknown could connect separate
 known-safe regions; it is never a navigation input. Large or extent-connected
 ambiguous unknown regions remain unresolved, regardless of retry counts. Small
 unknown area alone cannot dismiss a doorway or a new connection.
+
+Localisation stability uses committed SLAM `/pose` (`map`, configured
+`base_footprint`) paired with `odom -> base_footprint` at its exact scan stamp.
+For successive poses M and O, predict `M_previous * inverse(O_previous) * O_now`
+and integrate the signed position/heading innovations. The unchanged 0.10 m /
+0.05 rad limits apply across the 60 s window to this correction trajectory,
+not the origin-dependent translation of `map -> odom`. Ordinary motion with a
+constant correction contributes zero; passive odometry-origin changes cancel.
+This measures estimator consistency, not absolute accuracy: coherent bias and
+odometry/SLAM common errors can remain undetected. Thresholds remain development
+choices; correcting drift can legitimately invalidate stability.
+
+All committed updates are observed, including reversals between manager ticks.
+Exact-time TF is retried for at most 5 s, with a 100-pose queue bound. Missing,
+stale, malformed or unpaired evidence cannot authorize readiness. Live SLAM TF
+must numerically agree with the committed pair; its publisher may briefly use a
+new scan timestamp with its previous matrix. This callback-order mismatch holds
+certification without inventing a pose jump. An unchanged committed correction
+can be held while stationary only with coherent live TF and the existing fresh
+scan/map/odom and lifecycle checks. `localisation_consistency` records committed
+scan stamps and innovations; assessments record coherence and history span.
 
 The full certificate is rechecked against current maps/routes/localisation until
 grant submission. An invalid unsent grant is withdrawn; an in-flight grant is

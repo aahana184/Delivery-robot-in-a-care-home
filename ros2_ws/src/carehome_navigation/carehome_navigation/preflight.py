@@ -84,7 +84,7 @@ class CandidatePreflight:
             self.event('candidate_preflight',{'accepted':False,'pose_key':goal.pose_key,'reason':reason,'work':self.work})
         # Negative-only memo, scoped to observed geometry/start context. A stamp
         # alone cannot reopen it. Positive checks are never cached or reused.
-        for goal in view.goals:
+        for goal in policy.ranked_goals(view.goals):
             key=(context,goal.pose_key,goal.evidence,goal.start_evidence,self.stopping_allowance)
             if not policy.can_attempt(goal,policy_now) or key in self.rejected:continue
             if self.work>=policy.work_limit:raise RuntimeError('finite candidate preflight work budget exhausted')

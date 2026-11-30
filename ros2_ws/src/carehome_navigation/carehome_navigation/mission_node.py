@@ -18,6 +18,7 @@ from nav2_msgs.action import NavigateToPose, ComputePathToPose
 from nav2_msgs.msg import Costmap
 from nav2_msgs.srv import GetCostmap
 from nav_msgs.msg import OccupancyGrid, Odometry
+from geometry_msgs.msg import PoseWithCovarianceStamped
 from rclpy.action import ActionClient
 from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
@@ -38,6 +39,7 @@ from .mission import MissionController
 from .selection import SelectionCostmap
 from .preflight import CandidatePreflight
 from .readiness import ResidualReadiness
+from .localisation import ScanPoseBuffer
 
 
 def write_exploration_tree(directory, clearance, stop_tolerance, tracking_allowance=0.1,
@@ -94,6 +96,8 @@ class MissionNode(Node):
             correction_m=float(self.declare_parameter('readiness_correction_m',.1).value),
             correction_rad=float(self.declare_parameter('readiness_correction_rad',.05).value),
             clearance=self.clearance,tolerance=self.goal_tolerance)
+        self.localisation = ScanPoseBuffer()
+        self.localisation_coherent = False
         self.last_residual_decision = None
         if (not math.isfinite(self.goal_tolerance) or self.goal_tolerance < 0
                 or not self.filename or not self.required_rooms or any(not math.isfinite(v) or v <= 0
@@ -133,6 +137,7 @@ class MissionNode(Node):
         self.create_subscription(OccupancyGrid, '/map', self._map, durable_qos())
         self.create_subscription(LaserScan, '/scan', self._scan, qos_profile_sensor_data)
         self.create_subscription(Odometry, '/odom', self._odom, qos_profile_sensor_data)
+        self.create_subscription(PoseWithCovarianceStamped, '/pose', self._slam_pose, 100)
         self.create_subscription(NavigationOwnership, 'delivery/ownership', self._ownership, durable_qos())
         self.create_subscription(String,'mission/path_validation',self._path_validation,durable_qos(100))
         self.state_pub = self.create_publisher(String, 'mission/state', durable_qos())
@@ -153,6 +158,38 @@ class MissionNode(Node):
                                   for name in self.health.nodes}
         self.create_service(Trigger, 'mission/stop', self._stop)
         self.create_timer(0.5, self._tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
+
+    @staticmethod
+    def _planar_pose(position, q):
+        if (abs(q.x)>1e-5 or abs(q.y)>1e-5 or
+                abs(q.z*q.z+q.w*q.w-1)>1e-3):
+            raise ValueError('non-planar or unnormalised localisation orientation')
+        pose=(position.x,position.y,2*math.atan2(q.z,q.w))
+        if not all(math.isfinite(v) for v in (*pose,q.x,q.y)):
+            raise ValueError('nonfinite localisation pose')
+        return pose
+
+    def _slam_pose(self, message):
+        # slam.yaml defines base_frame=base_footprint. /pose is the committed
+        # base pose in map, at the admitted scan stamp (not the TF publish stamp).
+        try:
+            if message.header.frame_id!='map':
+                raise ValueError('committed SLAM pose must use map frame')
+            p=message.pose.pose
+            self.localisation.enqueue(seconds(message.header.stamp),
+                                       self._planar_pose(p.position,p.orientation))
+        except ValueError as exc:
+            self.localisation.reason=str(exc)
+
+    def _scan_odom_pose(self, stamp):
+        try:
+            transform=self.tf.lookup_transform('odom','base_footprint',
+                Time(nanoseconds=round(stamp*1e9)))
+            if abs(seconds(transform.header.stamp)-stamp)>1e-6:
+                raise LookupError('odometry TF does not match scan stamp')
+            return self._planar_pose(transform.transform.translation,transform.transform.rotation)
+        except TransformException as exc:
+            raise LookupError(str(exc)) from exc
 
     def _elapsed(self):
         return max(0.0, self.get_clock().now().nanoseconds/1e9-self.origin)
@@ -287,6 +324,9 @@ class MissionNode(Node):
                 raise ValueError('destination footprint not in clear known free space')
             if (self.controller.outcome == 'MISSION_READY_WITH_RESIDUALS' and
                     self.controller.phase != 'DELIVERING'):
+                if (not self.localisation_coherent or not
+                        self.residual_readiness.localisation_stable(self.localisation.correction)):
+                    raise ValueError('scan-time localisation certificate unavailable or unstable')
                 snapshot=self.selection_used
                 now=self.get_clock().now().nanoseconds/1e9
                 if snapshot is None or not -.5<=now-snapshot.stamp<=2.:
@@ -405,12 +445,12 @@ class MissionNode(Node):
         self.health.clock(now, steady)
         self._poll_lifecycle(steady)
         position = None
-        correction = None
+        live_correction = None
         try:
             transform = self.tf.lookup_transform('map', 'base_footprint', Time())
             odom = self.tf.lookup_transform('map', 'odom', Time())
             t,q=odom.transform.translation,odom.transform.rotation
-            correction=(t.x,t.y,2*math.atan2(q.z,q.w))
+            live_correction=(t.x,t.y,2*math.atan2(q.z,q.w))
             position = (transform.transform.translation.x, transform.transform.translation.y)
             if all(math.isfinite(v) for v in position):
                 self.health.observe('tf', min(seconds(transform.header.stamp), seconds(odom.header.stamp)), steady)
@@ -426,11 +466,22 @@ class MissionNode(Node):
             self.bridge.check_timeouts()
         if self.reload_pending and steady-self.reload_started > 5:
             self.controller.stop('destination reload service timed out')
+        updates=self.localisation.drain(self._scan_odom_pose,now)
+        self.localisation_coherent=self.localisation.coherent(live_correction)
+        correction=self.localisation.correction
+        if updates:
+            self._event('localisation_consistency',dict(scan_stamp=self.localisation.estimate.stamp,
+                innovation=correction,coherent=self.localisation_coherent,samples=len(updates),
+                reason=self.localisation.reason))
         if (self.controller.phase in ('EXPLORING','DRAINING_EXPLORATION',
                                       'WAITING_DESTINATIONS','GRANTING') and
-                position is not None and correction is not None):
-            self.residual_readiness.observe(self._elapsed(),self.grid,position,correction,
-                                            healthy=healthy,scan_fresh=not bool(health_reason))
+                self.grid is not None and position is not None and correction is not None):
+            # Observe every committed innovation, including a correction that
+            # reverses before this timer callback. Callback-order mismatch only
+            # withholds certification; it does not fabricate a pose correction.
+            for sample in updates or ([correction] if self.localisation_coherent else []):
+                self.residual_readiness.observe(self._elapsed(),self.grid,position,sample,
+                    healthy=healthy,scan_fresh=not bool(health_reason))
         if (self.controller.outcome=='MISSION_READY_WITH_RESIDUALS' and
                 self.controller.phase in ('DRAINING_EXPLORATION','WAITING_DESTINATIONS','GRANTING')):
             try:
@@ -467,6 +518,8 @@ class MissionNode(Node):
                         'blocked_start':view.blocked_start,'stopping_allowance':state.stopping_allowance,
                         'transition_episode':state.episode,
                         'candidates':[{'pose':[g.x,g.y,g.yaw],'pose_key':g.pose_key,
+                                       'path_length':g.path_length,
+                                       'region_attempts':self.runner.policy.attempts.get(g.key,0),
                                        'frontier':g.frontier,'evidence':g.evidence,
                                        'start_evidence':g.start_evidence} for g in view.goals]})
                     fingerprint=self._validate_destinations()
@@ -477,11 +530,19 @@ class MissionNode(Node):
                                 for name in self.required_rooms}
                     decision=self.residual_readiness.assess(self.grid,snapshot.grid,position,
                         labels,self._elapsed(),labels_valid=bool(fingerprint))
+                    if not self.localisation_coherent:
+                        decision=replace(decision,ready=False,reason='waiting for coherent scan-time localisation',
+                            details={**decision.details,'localisation_pairing_reason':self.localisation.reason})
                     if view.blocked_start:
                         decision=replace(decision,ready=False,reason=view.blocked_start,details={**decision.details,'start_admission_blocked':True})
                     self.last_residual_decision=decision
                     self._event('residual_readiness_assessment',dict(
                         ready=decision.ready,reason=decision.reason,map_revision=self.revision,
+                        localisation_coherent=self.localisation_coherent,
+                        localisation_scan_stamp=self.localisation.estimate.stamp,
+                        history_samples=len(self.residual_readiness.history),
+                        history_span_s=(self.residual_readiness.history[-1][0]-self.residual_readiness.history[0][0]
+                                        if self.residual_readiness.history else 0.),
                         map_stamp=self.health.observations['map'][0],costmap_stamp=snapshot.stamp,
                         manual_labels_sha256=fingerprint,**decision.details))
                     # A blocked execution start cannot use a plateau/labels to
@@ -527,7 +588,8 @@ class MissionNode(Node):
         fingerprint = self._validate_destinations()
         if (self.controller.outcome=='MISSION_READY_WITH_RESIDUALS' and
                 self.controller.phase in ('DRAINING_EXPLORATION','WAITING_DESTINATIONS','GRANTING')):
-            if not self.residual_readiness.localisation_stable(correction):
+            if (not self.localisation_coherent or
+                    not self.residual_readiness.localisation_stable(correction)):
                 self.controller.stop('localisation correction invalidated operational readiness')
             if self.controller.phase=='GRANTING' and (not healthy or not fingerprint or
                     fingerprint!=self.validated_hash or self.controller._stopping):

@@ -68,3 +68,23 @@ class CandidatePreflightTests(unittest.TestCase):
    result=gate.filter(view,'same',p,1100.,float(i)/100,policy_now=100.)
    if result is not None:break
   self.assertEqual(result.goals,(b,));self.assertEqual(self.planner.calls,[b])
+
+class CandidateFairnessTests(unittest.TestCase):
+ gate=CandidatePreflightTests.gate
+ drive=CandidatePreflightTests.drive
+ def test_native_preflight_services_unvisited_region_before_changed_nearby_evidence(self):
+  gate=self.gate(Check());p=ExplorationPolicy()
+  a,b=FrontierGoal(1.,1.,0.,1.,'changed'),FrontierGoal(5.,1.,0.,8.,'new')
+  p.attempts[a.key]=8
+  view=Survey(10,(a,b),True,True)
+  self.assertEqual(self.drive(gate,view,p).goals,(b,))
+  self.assertEqual(self.planner.calls,[b]);self.assertEqual(p.total_attempts,0)
+ def test_policy_and_preflight_share_order_without_coarse_region_exclusion(self):
+  p=ExplorationPolicy();a,b=FrontierGoal(1.,1.,0.,1.),FrontierGoal(5.,1.,0.,8.)
+  p.attempts[a.key]=8
+  self.assertEqual(p.choose(Survey(10,(a,b),True,True),10.,1).goal,b)
+  p.pose_attempts[b.pose_key]=p.max_attempts
+  self.assertEqual(p.choose(Survey(10,(a,b),True,True),11.,1).goal,a)
+ def test_equal_service_counts_keep_shortest_path_priority(self):
+  p=ExplorationPolicy();a,b=FrontierGoal(1.,1.,0.,1.),FrontierGoal(5.,1.,0.,8.)
+  self.assertEqual(p.choose(Survey(10,(b,a),True,True),10.,1).goal,a)

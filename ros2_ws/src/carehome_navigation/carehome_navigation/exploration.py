@@ -314,7 +314,7 @@ class ExplorationPolicy:
         self.empty_since = None
         self.empty_revision = None
         self.attempts = {}
-        # Coarse bin counts remain an audit aggregate, not a quota shared by
+        # Coarse bin counts provide service fairness, not a quota shared by
         # different stand-offs. Neither pose nor total work budgets reset when
         # SLAM, TF, obstacle evidence or candidate identities change.
         self.pose_attempts = {}
@@ -327,6 +327,14 @@ class ExplorationPolicy:
         self.deferred = {}
         self.deferred_since = None
         self.blocked_start_since = None
+
+    def ranked_goals(self, goals):
+        """Service least-attempted regions first, shortest safe path within ties.
+
+        Evidence churn must not indefinitely starve an unvisited region. Counts
+        never exclude distinct poses or renew pose/total/preflight budgets.
+        """
+        return sorted(goals,key=lambda g:(self.attempts.get(g.key,0),g.path_length,g.x,g.y))
 
     def choose(self, view, now, revision):
         if self.started is None:
@@ -361,7 +369,7 @@ class ExplorationPolicy:
         self.empty_since = None
         if self.total_attempts >= self.work_limit:
             return Choice('PARTIAL','finite exploration work budget exhausted with residual frontiers')
-        candidates = [g for g in view.goals if self.pose_attempts.get(g.pose_key, 0) < self.max_attempts]
+        candidates = [g for g in self.ranked_goals(view.goals) if self.pose_attempts.get(g.pose_key, 0) < self.max_attempts]
         for goal in candidates:
             if self.can_attempt(goal, now):
                 self.attempts[goal.key] = self.attempts.get(goal.key, 0)+1
