@@ -12,6 +12,6 @@ if ! rosdep check --from-paths src "$slam_source_dir" --ignore-src --rosdistro j
     --dependency-types build --dependency-types buildtool --dependency-types exec -y
 fi
 CMAKE_BUILD_PARALLEL_LEVEL=2 colcon build --base-paths src "$slam_source_dir" \
-  --allow-overriding slam_toolbox --executor sequential --symlink-install \
+  --executor sequential --symlink-install \
   --packages-up-to carehome_task_manager carehome_simulation carehome_navigation \
   --cmake-args -DBUILD_TESTING=ON
