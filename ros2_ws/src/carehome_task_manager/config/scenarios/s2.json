@@ -1,0 +1,12 @@
+{
+    "scenario": "s2",
+    "description": "People walking in the corridor; short blocks should not cause reordering.",
+    "world": "care_home_people",
+    "request_timeout_s": 900,
+    "pending": "care_home_people world (walking people) is not implemented yet; do not use S2 for experiments until it is.",
+    "requests": [
+        {"request_id": "s2-r1", "destination_id": "room_2", "priority":3, "send_at_s":0},
+        {"request_id": "s2-r2", "destination_id": "room_1", "priority":2, "send_at_s":0},
+        {"request_id": "s2-r3", "destination_id": "room_3", "priority":1, "send_at_s":0}
+    ]
+}
