@@ -31,7 +31,8 @@ from .nav2_bridge import Nav2Bridge
 
 def classify_nav2_failure(status, code, message):
     if (status == GoalStatus.STATUS_ABORTED
-            and code == FollowPath.Result.PATIENCE_EXCEEDED):
+            and code == FollowPath.Result.PATIENCE_EXCEEDED
+            and not message.strip()):
         return FailureReason.NAVIGATION_TIMEOUT
     return FailureReason.UNKNOWN
 
