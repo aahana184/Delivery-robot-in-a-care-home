@@ -296,3 +296,26 @@ class AdaptivePolicyTests(unittest.TestCase):
         config=self.events('run_started')[0]['details']['policy_config']
         self.assertEqual(config['max_attempts'],3)
         self.assertEqual(config['request_timeout_s'],300)
+
+class TerminalRetryBoundaryTests(unittest.TestCase):
+    def test_removed_obstacle_and_duplicate_request_cannot_restart_exhausted_request(self):
+        clock=ManualClock()
+        nav=MockNavigation()
+        costs=MockPathCosts({'room':PathCost(CostStatus.KNOWN,1)})
+        manager=TaskManager(nav,costs,clock=clock,run_id='terminal-test',
+                            policy=PolicyConfig(max_attempts=1))
+        manager.set_readiness(True,'grant')
+        request=DeliveryRequest('request','room',3,0)
+        manager.add(request);attempt=manager.dispatch()
+        manager.on_goal_response(attempt.attempt_id,True)
+        manager.on_result(attempt.attempt_id,Outcome.FAILED,failure=FailureReason.BLOCKED)
+        self.assertEqual(manager.state_of('request'),State.FAILED)
+        clock.advance(60)
+        manager.set_readiness(True,'renewed-grant')
+        self.assertFalse(manager.add(request))
+        for _ in range(4):
+            clock.advance(20)
+            self.assertIsNone(manager.dispatch())
+        self.assertEqual(manager.attempts_of('request'),1)
+        self.assertEqual(len(nav.submitted),1)
+        self.assertEqual(manager.state_of('request'),State.FAILED)

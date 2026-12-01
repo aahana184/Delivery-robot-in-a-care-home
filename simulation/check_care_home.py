@@ -36,7 +36,7 @@ def box_range(box, x, y, angle):
     return near
 
 
-def obstacles(share, blocked):
+def obstacles(share, blocked, lidar_height=0.18):
     """Read the local fixture geometry, never a navigation occupancy map."""
     result = []
     for model in ('care_home', 'doorway_trolley') if blocked else ('care_home',):
@@ -48,7 +48,7 @@ def obstacles(share, blocked):
                 if not text:
                     continue  # trolley wheels lie below the LiDAR plane
                 sx, sy, sz = map(float, text.split())
-                if z-sz/2 < 0.18 < z+sz/2:
+                if z-sz/2 < lidar_height < z+sz/2:
                     result.append((link.get('name'), (x-sx/2, x+sx/2, y-sy/2, y+sy/2)))
     return result
 
@@ -83,9 +83,10 @@ def stop_group(process):
 
 
 class LayoutCheck:
-    def __init__(self, process, geometry):
+    def __init__(self, process, geometry, robot):
         from carehome_simulation.smoke_test import SimulationProbe
         self.node = SimulationProbe()
+        self.robot = robot            # robots.json profile of the robot under test
         self.process = process
         self.geometry = geometry
         self.results = []
@@ -129,8 +130,9 @@ class LayoutCheck:
         scan = self.node.scan
         x, y = self.position()
         theta = yaw(self.node.truth.rotation)
-        # Installed Burger sensor origin is 32 mm behind base_footprint in x.
-        x, y = x-.032*math.cos(theta), y-.032*math.sin(theta)
+        # LiDAR origin relative to base_footprint (the Burger's is 32 mm behind it).
+        from carehome_simulation.robots import lidar_origin
+        x, y = lidar_origin(self.robot, x, y, theta)
         matches = count = 0
         seen = set()
         for i, actual in enumerate(scan.ranges):
@@ -154,7 +156,8 @@ class LayoutCheck:
 
     def place(self, x, y, heading=0):
         self.spin_for(.5)
-        request = (f'name: "carehome_robot", position: {{x: {x}, y: {y}, z: 0.02}}, '
+        spawn_z = self.robot['spawn_z_m']
+        request = (f'name: "carehome_robot", position: {{x: {x}, y: {y}, z: {spawn_z}}}, '
                    f'orientation: {{z: {math.sin(heading/2)}, w: {math.cos(heading/2)}}}')
         result = subprocess.run(['gz','service','-s','/world/carehome/set_pose',
                                  '--reqtype','gz.msgs.Pose','--reptype','gz.msgs.Boolean',
@@ -203,7 +206,10 @@ class LayoutCheck:
         after = self.position()
         self.node.command()
         self.spin_for(.6)
-        if not surface_x-.14 < after[0] < surface_x+.01 or math.dist(before,after) > .02:
+        # Stopped with its front face at the surface: centre one front-extent short of it.
+        from carehome_simulation.robots import contact_window
+        nearest, farthest = contact_window(self.robot, surface_x)
+        if not nearest < after[0] < farthest or math.dist(before,after) > .02:
             raise RuntimeError(label+': collision did not stop physical motion')
         result = {'check':label, 'surface_x':surface_x, 'robot_x':after[0],
                   'drift_under_command_m':math.dist(before,after)}
@@ -249,6 +255,7 @@ class LayoutCheck:
             self.contact('room_2_trolley_collision',.4,0,1.0)
         self.node.command()
         return {'passed':True,'world':'care_home_blocked' if blocked else 'care_home',
+                'robot':self.robot['name'],
                 'mode':'bounded velocity fixture tests, not autonomous navigation',
                 'checks':self.results}
 
@@ -259,11 +266,13 @@ def main():
     args = parser.parse_args()
     import rclpy
     from ament_index_python.packages import get_package_share_directory
+    from carehome_simulation.robots import robot_profile
     os.environ['ROS_DOMAIN_ID'] = os.environ.get('CAREHOME_LAYOUT_TEST_DOMAIN_ID','76')
     os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
     os.environ['GZ_PARTITION'] = 'carehome-layout-'+uuid.uuid4().hex
     logs = Path(tempfile.mkdtemp(prefix='carehome-layout.',dir='ros2_ws/log'))
     share = Path(get_package_share_directory('carehome_simulation'))
+    robot = robot_profile()   # default robot, or CAREHOME_ROBOT
     rclpy.init()
     probe = rclpy.create_node('carehome_layout_domain_check')
     try:
@@ -283,11 +292,12 @@ def main():
             world = 'care_home_blocked' if blocked else 'care_home'
             with (logs/(world+'.log')).open('w') as output:
                 launch = subprocess.Popen(['ros2','launch','carehome_simulation','simulation.launch.py',
-                                           'world:='+world, 'gui:='+str(args.gui).lower()],
+                                           'world:='+world, 'robot:='+robot['name'],
+                                           'gui:='+str(args.gui).lower()],
                                           stdout=output,stderr=subprocess.STDOUT,start_new_session=True)
                 check = None
                 try:
-                    check = LayoutCheck(launch,obstacles(share,blocked))
+                    check = LayoutCheck(launch,obstacles(share,blocked,robot['lidar_offset_m'][2]),robot)
                     screenshot = None
                     if args.gui:
                         Path('simulation/outputs').mkdir(exist_ok=True)

@@ -27,6 +27,25 @@ from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import LaserScan
 from tf2_ros import Buffer, TransformListener
 from carehome_simulation.mapping_checks import occupancy_stats, scan_clearance, alignment_score, tf_owners
+from carehome_simulation.robots import motion_interlocks, robot_profile
+
+
+_interrupt_signal = None
+
+
+def interrupted(signum, frame):
+    # Raising inside rclpy's pybind11 take_message can replace SystemExit with
+    # RuntimeError. Defer it until execution returns to Python, with ROS alive.
+    global _interrupt_signal
+    _interrupt_signal = signum
+
+
+def spin_once(node, **kwargs):
+    global _interrupt_signal
+    rclpy.spin_once(node, **kwargs)
+    if _interrupt_signal is not None:
+        signum, _interrupt_signal = _interrupt_signal, None
+        raise SystemExit(128 + signum)
 
 
 def yaw(q):
@@ -56,6 +75,8 @@ class MappingProbe(Node):
             Parameter('use_sim_time',Parameter.Type.BOOL,True)])
         self.process=process
         self.visual=visual
+        # Default robot, or CAREHOME_ROBOT: 0.55 m / 0.35 m for the TurtleBot3 Burger.
+        self.drive_clearance,self.turn_clearance=motion_interlocks(robot_profile())
         self.ownership_file=ownership_file
         self.observer=observer
         self.scan=self.odom=self.grid=None
@@ -99,7 +120,7 @@ class MappingProbe(Node):
                 self.guard(turning=command[1]!=0)
             if time.monotonic()-self.last_command>=.1:
                 self.command(*command); self.last_command=time.monotonic()
-            rclpy.spin_once(self,timeout_sec=.03)
+            spin_once(self,timeout_sec=.03)
 
     def guard(self,turning=False):
         if (self.scan is None or self.odom is None
@@ -118,7 +139,7 @@ class MappingProbe(Node):
             self.command(); raise RuntimeError('motion stopped: scan is not current simulation time')
         clearance=scan_clearance(self.scan.ranges,self.scan.angle_min,self.scan.angle_increment,
                                  self.scan.range_min,self.scan.range_max,turning=turning)
-        if clearance < (.35 if turning else .55):
+        if clearance < (self.turn_clearance if turning else self.drive_clearance):
             self.command(); raise RuntimeError('motion stopped by LiDAR clearance interlock')
 
     def settle(self,seconds=2):
@@ -235,7 +256,7 @@ class MappingProbe(Node):
 
     def stop(self):
         for _ in range(5):
-            self.command(); rclpy.spin_once(self,timeout_sec=.05)
+            self.command(); spin_once(self,timeout_sec=.05)
 
 
 def run_session(logs,move,visual=False):
@@ -244,7 +265,7 @@ def run_session(logs,move,visual=False):
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     preflight=rclpy.create_node('mapping_domain_check')
     deadline=time.monotonic()+2
-    while time.monotonic()<deadline: rclpy.spin_once(preflight,timeout_sec=.1)
+    while time.monotonic()<deadline: spin_once(preflight,timeout_sec=.1)
     others=[name for name,_ in preflight.get_node_names_and_namespaces() if name!=preflight.get_name()]
     preflight.destroy_node()
     if others:
@@ -254,7 +275,8 @@ def run_session(logs,move,visual=False):
     ownership_file=logs/(label+'-tf.jsonl')
     with (logs/(label+'.log')).open('w') as output, ownership_file.open('w') as tf_output:
         process=subprocess.Popen(['ros2','launch','carehome_simulation','mapping.launch.py',
-                                  'world:=care_home','gui:=false','rviz:='+str(visual).lower()],
+                                  'world:=care_home','robot:='+robot_profile()['name'],
+                                  'gui:=false','rviz:='+str(visual).lower()],
                                  stdout=output,stderr=subprocess.STDOUT,start_new_session=True)
         observer=subprocess.Popen(['ros2','run','carehome_simulation','tf_ownership_probe',
                                    '--ros-args','-p','use_sim_time:=true'],
@@ -295,7 +317,6 @@ def main():
     os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE']='LOCALHOST'
     Path('simulation/outputs').mkdir(exist_ok=True)
     logs=Path(tempfile.mkdtemp(prefix='mapping-check.',dir='ros2_ws/log'))
-    def interrupted(signum,frame): raise SystemExit(128+signum)
     signal.signal(signal.SIGINT,interrupted); signal.signal(signal.SIGTERM,interrupted)
     first=run_session(logs,True,args.rviz)
     fresh=run_session(logs,False)

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "source": "Real Gazebo short-original-3 clear-world guarded rotation, before trolley insertion; used only as recorded-input regression",
+  "navigation_or_ground_truth_input": false,
+  "excluded": [
+    "ground truth",
+    "map",
+    "map->odom",
+    "SLAM output poses",
+    "commands",
+    "Nav2 results"
+  ],
+  "sha256": "3ad02a5dbd3730ef576908147a069a01cec9ceb7b25ba2c246d50dcf712333aa",
+  "records": 1263,
+  "topics": {
+    "/tf_static": 1,
+    "/scan": 85,
+    "/tf": 1177
+  },
+  "uncompressed_bytes": 647893
+}

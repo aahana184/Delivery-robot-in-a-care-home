@@ -1,0 +1,19 @@
+{
+  "purpose": "Recorded sensor regression, not real navigation evidence.",
+  "source_run": "recovery-debug-2026-11-25/fresh-2",
+  "source": "raw LaserScan + scan-time odom->base TF + static laser mounting TF; filtered by the upstream ROS acceptance gate",
+  "excluded": [
+    "occupancy maps",
+    "map->odom",
+    "simulator ground truth",
+    "navigation goals/results"
+  ],
+  "stamp_range_s": [
+    0.2,
+    400.0
+  ],
+  "rows": 299,
+  "uncompressed_sha256": "ca533c63a87f9901e2a6b838b9180297e3a1a0d5fd0024602db30c355db91fdb",
+  "sdk_revision": "ec8f7635dea317b531c419f798f87d90a336f32e",
+  "known_failure": "Default wrapper coarse-loop limit3 permits covariance9m2; accepted344.6s closure changes current pose2.406m and historical poses2.404m. SDK native default0.4 permits0.16m2 and preserves a well-constrained185s closure."
+}

@@ -3,6 +3,7 @@
 # into one resident room. Run inside the sourced Dev Container from the repo root:
 #   bash simulation/verify_navigation.sh            # Room 2, headless
 #   ROOM=room_1 GUI=true bash simulation/verify_navigation.sh
+#   ROBOT=turtlebot3_burger bash simulation/verify_navigation.sh   # the earlier robot
 # CHECK selects the check script (default navigate_to_room), CHECK_ARGS adds its
 # arguments and LAUNCH the launch file; see verify_blocked_door.sh and
 # verify_delivery_blockage.sh.
@@ -17,6 +18,9 @@ export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 export GZ_PARTITION="carehome-nav-$(date +%s)-$$"
 room="${ROOM:-room_2}"
 world="${WORLD:-care_home}"
+# Sets the default robot for the launch files (robots.json otherwise). The trolley
+# checks read the robot from the running simulation, so robot:= in LAUNCH_ARGS works too.
+if [ -n "${ROBOT:-}" ]; then export CAREHOME_ROBOT="$ROBOT"; fi
 log_dir="$(mktemp -d "$repo_dir/ros2_ws/log/navigation-check.XXXXXX")"
 
 # Force-stopped runs leave Fast DDS shared-memory segments behind; after a day of

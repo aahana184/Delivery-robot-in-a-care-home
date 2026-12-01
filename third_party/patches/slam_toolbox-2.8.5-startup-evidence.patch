@@ -1,0 +1,64 @@
+--- a/include/slam_toolbox/slam_toolbox_common.hpp
++++ b/include/slam_toolbox/slam_toolbox_common.hpp
+@@ -174,6 +174,7 @@
+   double position_covariance_scale_;
+   double yaw_covariance_scale_;
+   bool first_measurement_, enable_interactive_mode_;
++  int startup_scans_remaining_ = 0;
+   bool restamp_tf_;
+   bool check_min_dist_and_heading_precisely_;
+ 
+--- a/src/slam_toolbox_common.cpp
++++ b/src/slam_toolbox_common.cpp
+@@ -417,6 +417,16 @@
+   check_min_dist_and_heading_precisely_ =
+     this->get_parameter("check_min_dist_and_heading_precisely").as_bool();
+ 
++  // A finite initial batch establishes occupancy evidence before navigation.
++  // Preserve the upstream single-scan behaviour unless explicitly configured.
++  if (!this->has_parameter("startup_scan_count")) {
++    this->declare_parameter("startup_scan_count", 1);
++  }
++  startup_scans_remaining_ = this->get_parameter("startup_scan_count").as_int();
++  if (startup_scans_remaining_ < 1 || startup_scans_remaining_ > 5) {
++    throw std::invalid_argument("startup_scan_count must be between 1 and 5");
++  }
++
+   bool debug = false;
+   if (!this->has_parameter("debug_logging")) {
+     this->declare_parameter("debug_logging", debug);
+@@ -428,6 +438,9 @@
+   }
+ 
+   smapper_->configure(shared_from_this());
++  // Wrapper owns time/motion admission, including its finite startup batch.
++  // Avoid its 3600 s default and duplicate floating-point time comparisons.
++  smapper_->getMapper()->setParamMinimumTimeInterval(0.0);
+   if (!this->has_parameter("paused_new_measurements")) {
+     this->declare_parameter("paused_new_measurements", false);
+   }
+@@ -773,6 +786,7 @@
+     last_scan_time = scan->header.stamp;
+     last_pose = pose;
+     first_measurement_ = false;
++    if (startup_scans_remaining_ > 0) {--startup_scans_remaining_;}
+     return true;
+   }
+ 
+@@ -794,6 +808,16 @@
+   // for initial stabilization
+   if (scan_ctr < 5) {
+     return false;
++  }
++
++  // Time, pause, throttle and initial-stabilisation gates still apply.
++  // No fabricated rays or relaxed occupancy threshold; later scans retain
++  // the normal distance/heading admission policy.
++  if (startup_scans_remaining_ > 0) {
++    --startup_scans_remaining_;
++    last_pose = pose;
++    last_scan_time = scan->header.stamp;
++    return true;
+   }
+ 
+   // check if the movement is enough

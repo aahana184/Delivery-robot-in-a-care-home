@@ -104,6 +104,17 @@ class Nav2ParamsTests(unittest.TestCase):
         static = self.params['global_costmap']['global_costmap']['ros__parameters']['static_layer']
         self.assertEqual(static['map_topic'], '/map')
 
+    def test_live_global_clearing_preserves_unobserved_cells_and_far_wall_endpoints(self):
+        costmap = self.params['global_costmap']['global_costmap']['ros__parameters']
+        self.assertTrue(costmap['track_unknown_space'])
+        layer = costmap['obstacle_layer']
+        self.assertEqual(layer['plugin'], 'carehome_navigation::LiveObstacleLayer')
+        self.assertEqual(layer['combination_method'], 0)
+        self.assertFalse(layer['footprint_clearing_enabled'])
+        scan = layer['scan']
+        self.assertTrue(scan['clearing'] and scan['marking'] and scan['inf_is_valid'])
+        self.assertLess(scan['raytrace_max_range'], scan['obstacle_max_range'])
+
     def test_every_node_uses_sim_time_and_matching_frames(self):
         for name, params in self.nodes():
             self.assertIs(params.get('use_sim_time'), True, name)

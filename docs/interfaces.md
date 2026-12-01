@@ -4,11 +4,11 @@ The [Python core](../task_manager/core.py) remains independent of ROS. Source fo
 explicit ROS interfaces, a delivery-only Jazzy node and a mock Nav2 action server
 is in [ros2_ws/src](../ros2_ws/src/). Interface generation, package builds, launch
 and the matching navigation-success/delivery-status path have been verified in
-our Ubuntu 24.04 arm64 Jazzy Dev Container on Apple Silicon. Fatima's mission
-controller, exploration and SLAM remain outside this adapter. Adaptive policy
-is verified with deterministic and ROS navigation mocks only.
-Real Nav2 integration remains unverified; the separate
-[Gazebo setup](../simulation/README.md) provides motion, sensors and simulation time.
+our Ubuntu 24.04 arm64 Jazzy Dev Container on Apple Silicon. The new
+`carehome_navigation` mission coordinates exploration and delivery through this
+adapter. Runtime verification and its current startup blocker are recorded below.
+Abdul's historical standalone navigation results are preserved in
+[simulation setup](../simulation/README.md).
 
 ## Python API
 
@@ -56,15 +56,15 @@ without copying or modifying the core. Build from the whole repository checkout.
 | `delivery/ownership` | [NavigationOwnership](../ros2_ws/src/carehome_interfaces/msg/NavigationOwnership.msg) | Run/time/clock origin, grant/map IDs, ready, quiescent, reason; reliable/transient-local, depth 1 |
 | `navigate_to_pose` | Standard Nav2 `NavigateToPose` | Configurable action name; mock launch uses `mock/navigate_to_pose` |
 
-Fatima grants only after exploration's goal has terminally finished and map/TF,
+The mission controller grants only after exploration's goal has terminally finished and map/TF,
 Nav2 and safety are ready. Send `ready=true`, `owner=DELIVERY`, `phase=DELIVERING`,
 a fresh ownership ID and the configured map session. To revoke, send
 `ready=false`, `owner=NONE` with the current run/grant/map IDs. The service may
 accept revocation while returning `quiescent=false`; wait for the ownership topic
 to report `ready=false, quiescent=true` before giving exploration navigation
 control. Quiescence covers this delivery client only. Invalid/stale timestamps,
-retired grants and mismatched IDs are rejected. No exploration controller is
-implemented, and this node cannot stop unrelated action clients submitting goals.
+retired grants and mismatched IDs are rejected. The frontier controller uses the same Nav2 bridge. The delivery node cannot stop
+unrelated action clients submitting goals; run only one mission launcher.
 
 ROS timestamps are seconds relative to `NavigationOwnership.clock_origin`, a ROS
 clock stamp fixed at node start; request senders must subtract that origin. Core
@@ -100,7 +100,9 @@ collision avoidance and physical stopping; scheduling must not bypass them.
 
 ## Simulation boundary
 
-`carehome_simulation` uses the packaged TurtleBot3 Burger in Gazebo Harmonic.
+`carehome_simulation` runs the custom delivery robot in Gazebo Harmonic by default
+(`robot:=turtlebot3_burger` selects the packaged TurtleBot3 Burger; both expose the
+interface below).
 `/cmd_vel` accepts `geometry_msgs/Twist`; `/scan` publishes `sensor_msgs/LaserScan`
 in `base_scan` with sensor-data QoS; `/odom` publishes `nav_msgs/Odometry` in
 `odom` with child `base_footprint`. Gazebo supplies `odom -> base_footprint`;
@@ -114,8 +116,8 @@ SLAM Toolbox as its sole owner.
 world-pose diagnostic used only by the simulation smoke check. It is never
 published into `/tf` or `/odom` and must not feed localisation, room labels or
 controller decisions. The delivery mock uses its own wall clock and action
-fixtures; it does not control this simulated robot. Mission handover, exploration
-and real Nav2 remain teammate integration work. Commands are in
+fixtures; it does not control this simulated robot. The integrated mission uses
+only SLAM/TF and sensor/navigation observations for control. Commands are in
 [simulation setup](../simulation/README.md).
 
 ## Mapping interface for Nav2
@@ -180,18 +182,18 @@ Readiness fields: `run_id`, `timestamp`, `phase` (`EXPLORING`, `DELIVERING`,
 
 These fields describe the overall mission contract; this delivery service accepts
 only DELIVERY grants and NONE revocations as specified above. Requests may queue
-before readiness. Exploration coverage criteria remain Fatima's responsibility.
+before readiness; their admission timeout continues while exploring.
 
 ## Destinations and path costs
 
-Proposed live resolver: input `destination_id`, `map_session_id`; output `RESOLVED` with a
+Destination resolver contract: input `destination_id`, `map_session_id`; output `RESOLVED` with a
 `map`-frame pose, map revision and label provenance, or `UNRESOLVED`/`INVALIDATED`
 with a reason. Positions use metres, angles radians, orientations normalized
 quaternions. There are no known room poses at startup and no pre-built-map/AMCL
 startup workflow.
 
-Proposed room association: an operator labels entrances observed in the SLAM map.
-Fatima and Nur must agree the procedure. Automatic room recognition is
+Room association: `label_destination` records operator-selected poses from RViz
+`/goal_pose` in the current SLAM map, validating footprint clearance. Automatic room recognition is
 not assumed. Map resets invalidate labels; major map corrections require
 revalidation. Simulator ground truth must not supply localisation or silent room
 coordinates; any evaluation-only ground truth stays outside controller inputs.
@@ -457,3 +459,516 @@ replacement dispatch, and verifies Room 1, Room 2, Room 3 successes by attempt I
 This tests ROS transport and policy only; no Gazebo motion or real Nav2 path is
 verified. Production `delivery.launch.py policy_mode:=adaptive` uses the development
 defaults and requires Fatima's real readiness/map grant and Aahana's detector input.
+
+## Autonomous exploration and handover
+
+`mission.launch.py` starts exactly one fresh SLAM instance, Abdul's navigation
+stack, the existing task manager, live progress detector and `carehome_mission`.
+It loads no map or saved pose graph. SLAM remains active during delivery and
+alone owns `map -> odom`; the mission additionally detects multiple observed TF
+publisher IDs through the existing read-only C++ TF observer. Jazzy Python TF
+metadata lacks publisher IDs, so `mission/tf_ownership` carries the observer's
+reliable/transient-local JSON (`parent`, `child`, transport `gid`). Observer exit
+shuts down the mission launch; cached identities cannot silently authorize an
+unmonitored mission. In this launch NavFn `GridBased.allow_unknown=false`; Abdul's
+standalone navigation defaults remain unchanged. No mission controller subscribes
+to simulator ground truth or reads world geometry.
+
+Coarse loop-closure uncertainty is limited by
+`loop_match_maximum_variance_coarse=0.4`. The pinned setter squares that value,
+giving a 0.16 m² covariance limit (Karto's native default), rather than the
+wrapper's permissive 9 m² default. A recorded sensor/odometry regression
+reproduces an accepted 2.4 m correction under the old setting; the stricter gate
+rejects that ambiguous constraint and retains a well-constrained closure. Loop
+closure remains enabled. This replay is mapper evidence, not live navigation or
+completion evidence; no saved map or simulator pose enters the mapper.
+
+Coarse loop matching also uses `loop_search_space_dimension=2.0`, searching
+approximately +/-1 m around the current sensor estimate. The generic 8 m
+window admitted confidently wrong matches between repeated room observations
+despite the covariance gate. A second recorded-input regression reproduces that
+failure with only the broad window restored and requires a useful closure to
+remain with the bundled configuration. This is not a hard bound on pose-graph
+corrections; drift beyond the search window may remain unreconciled. It changes
+neither exploration completion nor delivery readiness criteria.
+
+Both costmaps accept positive-infinite laser no-returns for clearing; NaN and
+negative infinity provide no clearing evidence. The global `LiveObstacleLayer`
+extends Nav2's obstacle layer because maximum fusion retains removed objects in
+SLAM history, while stock overwrite retains free cells indefinitely. It permits
+only current raytraced free cells to overwrite history, then drops those free
+cells and schedules static-cost restoration on the next update. Marked obstacles
+remain until observed clear. It requires a single zero-persistence `/scan` source,
+unknown tracking and disabled global footprint clearing. Global clearing ends at
+2.4 m, inside the unchanged 2.5 m marking range, protecting farther finite wall
+endpoints. Clearing clouds must be at most 0.5 s old; rejected future stamps do
+not become valid later from the latest-only buffer. Restoration happens on the
+next costmap update (global 1 Hz), not at a hard half-second wall deadline.
+Local footprint handling, collision monitoring, robot geometry and policy limits
+are unchanged. Native layer tests use synthetic scans; real scenario evidence is
+listed separately in the simulation instructions.
+
+Managed mission/delivery launches set `allow_topic_goals=false`: only
+`bt_navigator` remaps its built-in `goal_pose` subscriber to the unused
+`navigation/unmanaged_goal_pose`. RViz and the room-label tool still use
+`/goal_pose`. This prevents Nav2's self-action client from turning a manual label
+into a competing navigation goal. The standalone navigation launch retains its
+original topic-goal input by default. External action clients remain prohibited
+while a manager owns navigation; topic isolation is routing, not ROS security.
+
+Frontiers are free occupancy cells (0–20) touching unknown space, including map
+edges. Four-connected search through footprint-eroded known free cells establishes
+grid reachability in both SLAM and the current global master. Targets stay in known free space with 0.22 m clearance
+(Burger radius 0.11 m plus margin), face the frontier, and are executed through
+`Nav2Bridge` using the existing core's reservation/cancellation/result contract.
+Grid origin translation/yaw and SLAM resizing are supported. Reachability in the
+grid does not guarantee Nav2 success.
+
+Cell-centred reachability uses the same circle-to-cell rectangle geometry as
+arbitrary-pose clearance. The former half-diagonal approximation rejected a
+0.45 m known-free opening despite its valid 0.22 m disk. Unknown and occupied
+cells still block the disk; stopping-tolerance padding remains mandatory.
+
+Selection obtains a fresh complete `GetCostmap` response asynchronously for each
+survey. No new goal is submitted while waiting; missing/invalid snapshots fail
+after 5 steady seconds and existing run/cancellation budgets continue. Both grids
+use the execution guard's cost semantics and actual world-space disk geometry.
+Equal-resolution grids use exact fractional-offset erosion; other orientations
+or resolutions use direct disk checks. Each frontier cluster retains up to three
+safe stand-offs, preferring spatially distinct alternatives. This is grid
+feasibility, not validation of a returned Nav2 path.
+
+Each 5 cm world-space pose key gets at most three submissions; 0.5 m bin counts
+provide service fairness and do not exclude different stand-offs. Candidate
+selection and native preflight share the order `(region attempts, path length,
+x, y)`: changed local evidence cannot keep a repeatedly visited nearby region
+ahead of every unvisited region. This is bounded service priority, not a promise
+of information gain or reachability; negative path certificates still defer
+unchanged connections and all independent execution checks remain mandatory.
+A permanent total work cap is `max_attempts * ceil(timeout_s / retry_s)`:
+240 submissions with the current 3 / 1200 s / 15 s exploration settings. Map,
+pose and evidence changes never renew either counter. Exhaustion with residuals
+is PARTIAL, not proof of unreachable space. The 1200 s deadline is unchanged.
+In dual-grid mode the 15 s cooldown applies to the same pose; a distinct alternative may start
+after the previous raw terminal result. Local SLAM/master feasibility fingerprints
+defer unchanged attempted poses, including success without new information.
+Timestamps, remote map growth and rolling-window shifts alone do not reset them.
+Changed nearby evidence permits reconsideration within the same attempt cap.
+An explicitly correlated rejection before the first planning admission may also
+reconsider that endpoint after changed start evidence. Start fingerprints are
+cell-centre anchored so jitter within the same cell does not renew them. Crossing
+a cell boundary can change context, but never resets either attempt counter. Endpoint or
+post-admission failures do not establish a failed initial connection for other goals.
+Retry fingerprints cover the endpoint and local stand-off region, not a remote
+route: a distant route change alone may leave an attempted pose deferred. Global
+connectivity is recomputed, but this conservative limit can still yield PARTIAL.
+If all approaches are blocked/deferred, selection reassesses for at most 15 s,
+then reports PARTIAL with raw frontiers retained. Per-goal timeout is 90 simulation seconds; overall
+exploration timeout is 1200. Even success with no new map information consumes
+the budget. Candidate endpoints reserve the configured Nav2 XY stopping tolerance
+in addition to the 0.22 m clearance disk; actual-pose/path clearance stays 0.22 m.
+Mission launch reads the tolerance from the same bundled file passed to Nav2.
+Exploration supplies an explicit guarded BT in `NavigateToPose.behavior_tree`.
+Before `FollowPath`, it checks the **returned endpoint** with that stopping
+margin against both the live SLAM grid and a complete `GetCostmap` master
+snapshot requested after the plan. It does not add NavFn's 0.30 m search
+allowance to every requested goal, or disable valid shifted endpoints.
+Unknown/occupied SLAM cells and unknown/lethal master cells remain unsafe;
+master costs 1–253 are nonlethal/inscribed planning costs, not obstacle geometry.
+Only 254 is lethal and 255 unknown in the raw master; the 0.22 m disk already
+includes the robot radius. Each grid uses its own origin/resolution. Static-layer
+resampling and retained scan marks can legitimately make that disk fail in the
+master when it passes in SLAM; fresh response stamps do not renew sensor evidence.
+Exploration route selection and each newly returned plan additionally reserve
+`tracking_allowance_m` (default 0.10 m, development setting, not a guaranteed
+tracking bound). The planning check uses 0.32 m with the default; its endpoint
+uses `0.22 + max(tracking_allowance, XY tolerance)`, preserving the 0.42 m
+stopping disk. A nominally safe start below this reserve can use a certified
+start transition: both grids must certify the entire swept 0.22 m disk, and
+minimum distance to occupied/unknown geometry must not decrease. A farther
+cell may be approached only if a non-approached cell is proved continuously
+closer using exact piecewise-quadratic comparisons; this avoids treating wall
+raster cells as independent clearance minima. Full reserve
+must be established within `start_transition_max_m` (default 0.5 m);
+all subsequent path segments and endpoints retain
+normal planning requirements. Before execution, a rejected nearest-polyline join
+can be replaced by an explicit robot-to-forward-waypoint prefix. Both grids
+must certify its complete swept geometry and the untouched reserved suffix;
+if raw waypoints offer no certificate, the constructor also tests observed
+reserve-safe SLAM cell centres inside the remaining bound, with a fully reserved
+connection to the forward suffix. This is a bounded geometric search, not a
+distance-only waypoint acceptance or permission to traverse unknown cells.
+The original returned endpoint is preserved. The constructed `validated_path`
+is consumed by both the independent execution guard and `FollowPath`.
+A bounded native memo retains only exact rejected robot-to-waypoint transition
+tests on unchanged complete grids. It still tests other joins and certifies each
+suffix independently; no positive admission is reused by this memo. This avoids
+repeating a known native connector test, not all NavigateToPose planning requests
+for unseen endpoints. Changed geometry invalidates the memo without renewing work.
+
+`exploration_path_check` owns the transition odometry episode across replans,
+cancellations and replacement navigation goals. `/mission/check_exploration_path`
+(`CheckExplorationPath`) returns the authoritative remaining allowance; an empty
+path is a selection hint only. With a returned planner path, it certifies the
+complete connector and suffix on current SLAM/master grids before navigation
+submission. The authority rejects requests differing from its fixed clearance,
+reserve, stopping tolerance or distance configuration. Invalid/discontinuous
+odometry and an authority restart cannot renew an active allowance.
+Selection uses this remaining distance; only a fresh native path certificate can
+reach dispatch. Negative preflight results are retained for unchanged grid/start
+and candidate evidence, with a permanent work cap derived from the existing
+exploration work limit. They consume no navigation attempt. Policy cooldowns use
+elapsed mission time; sensor/certificate freshness uses ROS time. Execution
+admission independently rechecks current authority state and geometry.
+Native freshness failures use `EVIDENCE_UNAVAILABLE:`; ledger discontinuities or
+exhaustion use `LEDGER_INVALID:`. A transient failure invalidates cached hints
+and holds selection with no navigation submission for at most **5 steady
+seconds**. Reassessment is rate limited to 10 Hz. A pending complete path is
+rechecked against fresh native inputs without replanning or charging another
+attempt; a fresh hint alone cannot restart that bound. No ledger distance,
+episode, retry or mission budget is renewed. Epoch changes and actual episode
+odometry discontinuities remain hard failures. During execution the existing
+planning/clearance guards still halt an invalid goal; its matching terminal
+result is required before the manager can reassess and dispatch another.
+Execution preserves a same-epoch `EVIDENCE_UNAVAILABLE:` reason. After a matching
+FAILED terminal, that diagnostic does not blacklist unchanged endpoint geometry;
+the existing cooldown, pose/work budgets and fresh native preflight still apply.
+Geometry failures, cancellation and authority restarts retain their deferrals.
+
+Candidate-check timeout is separate from authority loss. The existing five-second
+client bound never permits an unfinished/expired certificate to dispatch. Native
+connector search cooperatively observes the same five-second work deadline and
+returns `CANDIDATE_TIMEOUT:` without accepting a path. Its unchanged suffix is
+checked once to prune impossible joins; every surviving complete connector and
+suffix still receives the original independent clearance/stopping validation.
+
+On a client timeout, the selector defers that candidate in its unchanged evidence
+context and retains the sole outstanding future for settlement. A late response
+is discarded, including a positive result. A late accepted planner goal is
+cancelled and its terminal result awaited; cancel acknowledgement is insufficient.
+No further work is enqueued during settlement. Failure to settle within another
+five steady seconds ends assessment with a specific reason; this does not extend
+the certificate/authorization deadline. Successful settlement requires fresh
+same-epoch authority before alternatives. Completed geometric negatives can defer
+an old candidate even when their stamp has aged; they never authorize motion.
+Native/OS scheduling is not a hard real-time guarantee, so the client fence is
+still required. State-only query timeouts likewise retain one future, not a queue
+of replacements. Geometry retries do not renew navigation or transition budgets.
+
+Every native return now records its stage, ROS clock type/use_sim_time, snapshot
+stamps, receipt ages, unchanged configured freshness limits and ledger before/
+after state on `/mission/transition_state`. `/mission/preflight_map` captures the
+SLAM grid on rejected native evidence; `/mission/preflight_costmap` captures the
+queried master even on rejection. TF receipt fields refer to a diagnostic `/tf`
+subscriber, not an internal TF-buffer insertion timestamp. Missing inputs have
+receipt age -1. Live grid/TF validity is independent of ledger integrity.
+
+SLAM publishes TF at 50 Hz but, without restamping, its timestamp is the last
+scan stamp + 0.2 s. New scan evidence is normally 5 Hz; the latest common robot
+TF also depends on odometry. The unchanged 0.2 s native limit is satisfiable at
+normal cadence but cannot be guaranteed through producer/transport delays.
+Repeating an old TF publication does not refresh its evidence. Waiting must not
+restamp evidence, extend the age limit or clear obstacles.
+
+`/mission/transition_state`, `/mission/preflight_costmap` and
+`/mission/preflight_path` record the authority decision and checked geometry.
+An already admitted constructed path stays stable during tracking in the same
+odometry episode. Its original monotone-prefix/reserved-suffix certificate is
+rechecked on current grids, and the complete actual robot-to-polyline connection
+retains the independent 0.22 m swept check plus the transition stopping protection
+described below. Deviation is capped by the existing 0.10 m planning
+allowance; deviation plus remaining path distance to reserve must fit the
+remaining 0.5 m budget. Nondecreasing clearance is a conservative admission
+assumption, not a proven collision-safety requirement for an imaginary shortest
+tracking reconnect. Full reserve ends this tracking privilege; a new episode
+requires fresh admission. Odometry may wait at most one 20 ms sample for the
+selected TF timestamp, preserving existing freshness/discontinuity checks.
+Selection seeds the reserve-eroded graph only
+through such safe straight connections; returned NavFn paths are independently
+checked. Actual odometry distance is accumulated continuously across replans and
+BT halts, with a shared episode budget until full reserve is observed. Missing,
+discontinuous or pose-unaligned distance evidence fails closed. This is
+admission filtering, not NavFn rerouting. It may reject
+nominally feasible paths/replans without the reserve. Readiness still assesses
+its existing nominal routes and does not discard blocked residual information.
+The exact swept remaining execution path and current disk retain 0.22 m clearance.
+Robot-dependent checks rerun on BT ticks; complete master snapshots refresh
+after 200 ms between completed queries, with a bounded 100 ms service wait.
+Invalid frames, stale grids/TF, snapshot failures or lost clearance abort the
+exploration goal and halt its follower. The existing owner handles bounded
+reassessment; no generic recovery motion bypasses that check. Delivery keeps
+Abdul's default recovery BT and unchanged shared planner/controller settings
+in both baseline and adaptive modes. All slots still wait for raw terminal results.
+
+A geometric start-transition certificate does not certify RPP's lookahead arc
+or braking. On its first successful admission, an exploration goal below the
+planning reserve selects the named `Transition` controller; that choice remains
+latched across its replans. Full-reserve goals and delivery retain `FollowPath`.
+If a full-reserve exploration goal later needs a low-reserve connection, its
+planning gate fails closed; the owner must await the terminal result before a
+new goal can select `Transition`. Updating a path never silently swaps an active
+controller or renews the shared distance allowance.
+`Transition` uses real RPP with 0.25 m lookahead (greater than the 0.20 m goal
+tolerance), 0.05 m/s speed and heading alignment. These settings alone grant no
+motion: after a stationary hold, fresh odometry, safety-chain output, TF, SLAM,
+master and authority state must certify each generated command. The entire
+one-second command-lease arc is checked with a disk enlarged by
+`speed_bound * 1s`, reserving direction-independent stopping displacement.
+The speed bound includes configured and observed speeds; at 0.05 m/s the initial
+disk is 0.27 m, while the independent execution requirement remains 0.22 m.
+The same stopping distance is reserved from the authoritative remaining
+transition allowance, without resetting it. Until the authority confirms actual
+full reserve, the entire command lease plus stopping displacement must fit that
+allowance; a predicted future crossing never releases it. Unknown cells remain unsafe.
+An insufficient stopping envelope rejects the controller command before motion;
+the existing bounded controller failure and terminal-result handling apply.
+This development envelope assumes the existing 1 s smoother command timeout
+and independently verified stopping within 1 s; it is not a general latency,
+mapping-error or physical safety guarantee. The original nominal-path,
+endpoint, independent execution, ownership and readiness checks remain intact.
+`/transition_controller/events` records proposals/rejections, stopping allowance,
+lease, authority episode/distance, velocities and grid/TF timestamps;
+`/transition_controller/costmap` records changed master snapshots.
+
+The shared stopping contract is implemented in `transition_admission.hpp`.
+`CheckExplorationPath.valid` describes ledger/observation validity;
+`accepted` on an empty query also gates current start eligibility, and
+`stopping_allowance` carries the authoritative extra displacement in metres.
+Its bound includes the current output and one command lease of recent odometry,
+so a stopped robot can be reconsidered after genuine motion evidence changes.
+Selection consumes that hint before planning; native preflight protects the
+complete connector with `0.22 + stopping_allowance`, retains the 0.32 m normal
+route/0.42 m endpoint requirements, and reserves stopping distance from the same
+remaining ledger. The BT and controller recheck the same contract; the controller
+never silently substitutes a different path. Negative caches include allowance.
+Rebuild both `carehome_interfaces` and `carehome_navigation`; retained legacy
+binaries require their matching historical service definition.
+
+A blocked start yields no candidates or navigation attempts. Reassessment is
+bounded by the existing 15 s retry window (5 s if the execution disk is unsafe),
+without renewal on timestamps/revisions or a cached positive hint contradicted
+by newer local grid evidence. Persistent rejection ends as `FAILED`
+with a specific `BLOCKED_START` reason and residual frontiers preserved. Changed
+accepted evidence can resume selection without resetting work/distance budgets.
+Readiness remains false while start admission is blocked; existing readiness
+criteria, terminal-result ownership and the independent 0.22 m guard are intact.
+The four recorded admission regressions are now ordinary passing tests.
+
+This fixes futile submissions, not recovery from an already inadmissible pose.
+The historical preceding goal ended below 0.27 m while still above 0.22 m;
+map/TF changes also affect that margin. No terminal-clearance invariant or
+recovery from such a pose has been demonstrated. Admissible live component
+motion and bounded live rejection are separate from a full mission/handover.
+
+`exploration_goal_pose` mission events record requested poses, request/attempt
+IDs and selection-map revision/stamp. `/mission/path_validation` is JSON
+`std_msgs/String` with guard-instance sequence, requested/returned coordinates,
+ROS simulation stamps, both grid hashes and verdict/reason.
+Planning uses `ExplorationPlanClear`; execution retains the unchanged
+`ExplorationPathClear`. Planning audits add `role: "planning"`, transition
+length/travel/limit and odometry stamp. Constructed paths are recorded on
+`/mission/validated_path`; `path_stamp` identifies the path actually passed to
+the guard/controller, while `raw_path_stamp` identifies NavFn's `/plan` input.
+Connector join/original-rejection/cache fields and tracking deviation expose
+construction and stable tracking. Record both path topics for new runs.
+`initial_admission` means before the first successful planning admission for the
+stamped goal; `negative_connector_cache_hits` counts exact native negative reuse.
+`frontier_choice` additionally reports attempted poses, total attempts and work
+limit. Initial endpoint deferral requires an explicit native rejection, matching
+goal stamp/position and initial phase; malformed or stale audits cannot defer it.
+Distinguish records by role/clearance
+(0.32 versus 0.22 by default) and stamps, not sequence numbers alone.
+`/mission/path_validation_costmap` records the complete master data when its
+geometry/cells change; `costmap_data_stamp` links a verdict to that snapshot.
+GetCostmap stamps describe snapshot-response time, not sensor acquisition time.
+`frontier_survey` events record candidate poses/fingerprints, filtering reasons,
+input stamps and processing time. `/mission/selection_costmap` records each
+complete selection input; `exploration_goal_pose.selection_costmap_stamp` links
+the dispatched pose to it. `frontier_choice` records waiting/exhaustion reasons.
+Selection never clears historical occupied cells because of observation age.
+These diagnostics complement `/map`, `/scan`, `/tf`, `/odom`, `/plan` and action
+records; `DecisionEvent` timestamps retain their existing run-relative convention.
+
+`COMPLETE` requires no remaining free/unknown boundary for at least
+5 s across fresh map messages, with a valid robot footprint. Residual unreachable
+or exhausted frontiers yield `PARTIAL`; an unsafe footprint that cannot reconcile
+within 5 s yields `FAILED`; budget expiry yields `TIMEOUT`. After terminal navigation,
+a map/TF mismatch holds stationary without a new goal. A subsequent map revision
+and the unchanged clearance check are required to resume; new unsafe maps cannot
+extend the 5 s window. Completion settling restarts after reconciliation. These outcomes never mean full environment coverage.
+`READY_FOR_DELIVERY_WITH_RESIDUALS` permits operational handover; `COMPLETE`
+remains the independent frontier-exhaustion outcome. `PARTIAL`, `TIMEOUT` and
+`FAILED` still stop after terminal reconciliation. This is the team's project
+design revision of 30 November 2026, not a claim of explicit lecturer approval.
+
+The fresh mission launcher uses autonomous live SLAM with no saved map/state.
+Readiness requires all three observed destinations manually associated in the
+current map session, current known-free routes through both SLAM and master,
+valid 0.42 m stopping disks and a currently safe robot footprint. Current sensor,
+clock, lifecycle and exact-scan localisation coherence checks remain mandatory.
+Global mapping plateau, exhaustive unknown-information bounds, a 60 s cumulative
+correction/grid-phase window and successful-stop counts are not delivery barriers.
+Useful unexplored space may remain. No unknown cell becomes traversable.
+
+Fresh SLAM uses a bounded three-scan stationary evidence batch before the normal
+0.1 m / 0.1 rad admission gates resume. `startup_scan_count` is bounded to 1–5
+(upstream-compatible default 1; project config 3). The wrapper alone enforces
+scan cadence, pause/throttle and startup stabilisation; Karto's duplicate time/
+motion admission is disabled after that filter. Matching, occupancy confidence,
+unknown cells and all navigation certificates remain unchanged. This collects
+actual observations and does not authorise motion or delivery by itself.
+
+Frontier selection retains cell-centred goals. Only when none pass the grid checks,
+it examines at most 32 reachable cells with 24 subcell offsets each. Exact
+SLAM/master endpoint disks, a swept connection to the reachable cell centre and
+normal NavFn/native preflight remain mandatory. Surveys report `slam_endpoint`
+rejections and subcell work counts. A refined goal already within XY tolerance
+needs a heading change larger than the configured yaw tolerance plus SLAM's
+minimum travel heading. Successful sensing cannot repeat under unchanged local
+map evidence; existing pose/work budgets and cooldowns remain authoritative.
+
+Committed SLAM `/pose` (`map`, `base_footprint`) is paired with exact scan-time
+`odom -> base_footprint`; the live map-to-odom transform must agree numerically.
+Motion-compensated innovations remain diagnostics, not an absolute-accuracy
+certificate or a long-window handover veto. A current inconsistency withholds
+validation. Readiness is revalidated against current routes until grant, with
+existing in-flight grant reconciliation and safe revocation retained.
+
+All committed scan-time updates remain paired, including reversals between manager ticks.
+Exact-time TF is retried for at most 5 s, with a 100-pose queue bound. Missing,
+stale, malformed or unpaired evidence cannot authorize readiness. Live SLAM TF
+must numerically agree with the committed pair; its publisher may briefly use a
+new scan timestamp with its previous matrix. This callback-order mismatch holds
+certification without inventing a pose jump. An unchanged committed correction
+can be held while stationary only with coherent live TF and the existing fresh
+scan/map/odom and lifecycle checks. `localisation_consistency` records committed
+scan stamps and innovations; assessments record coherence and current evidence age.
+
+The full certificate is rechecked against current maps/routes/localisation until
+grant submission. An invalid unsent grant is withdrawn; an in-flight grant is
+reconciled before revocation/release. Cancellation acknowledgement still cannot
+release a navigation reservation. Unknown cells remain unchanged and are reported
+in `residual_readiness_assessment` / `exploration_finished` evidence, with policy
+`observed_destinations_v1`, unknown area and frontier count. Readiness
+does not assert complete environmental coverage or validate a semantic room label.
+
+`mission/state` is a reliable/transient-local `std_msgs/String` JSON heartbeat
+with run/session IDs, phase, exploration outcome, health/configuration reason,
+mission clock origin and observed navigation quiescence. `mission/events` uses
+`DecisionEvent`, source `mission`, its own sequence and seconds relative to that
+mission origin. Delivery event sources and the delivery clock origin are unchanged.
+Exploration core events are prefixed `exploration_` so exploration arrivals never
+count as delivery completions.
+
+The controller waits for delivery revocation/quiescence before exploring, then
+waits for exploration's matching terminal result before `GRANTING`. Readiness
+requires fresh `/map`, `/scan`, `/odom`, map/robot TF, advancing ROS time, active
+SLAM and six Nav2/safety lifecycle nodes, the real action server, and all required
+room labels with clearance in this run's `map` frame/session. Labels from another
+session or test fixtures are rejected. `delivery/reload_destinations` (`Trigger`)
+works only while revoked/quiescent and reports JSON `sha256`/`map_session_id` of
+the exact loaded file. The mission compares that hash before granting ownership.
+The detector watches the same file; before labels are available it uses route
+distance only.
+
+The mission renews DELIVERY readiness every steady second; this launch sets
+`readiness_lease_s=3` (legacy launch default 0 disables leases). Lease expiry,
+health loss, invalidated labels or `mission/stop` (`Trigger`) revoke readiness
+and cancel active work. Acknowledgements/timeouts never establish quiescence.
+Lost action results, uncertain initial readiness grants and clock faults require
+external reconciliation and never authorize another navigation owner. STOPPED
+is published only after observed terminal quiescence. Prefer the stop service
+and wait for STOPPED before Ctrl-C; forced process loss cannot prove release.
+
+## Integration evidence — 24 November 2026
+
+Fetch confirmed `origin/abdulmajeed` and `origin/main` have identical content;
+`origin/main` c968a1f contains Abdul's actual navigation, safety, detector and
+check scripts. `nur` e26b5cf is its ancestor. That snapshot is applied as unstaged
+working files on `nur`; branch pointers/index are unchanged and final Git history
+integration remains the user's task. No merge commit is required by this ancestry.
+
+Before runtime fixes, host Python 3.9.6 and 3.13.18 ran 199 tests:
+196 passed, 3 existing opt-in desktop/ROS runtime tests skipped. PyYAML was
+installed only under `/tmp/carehome-testdeps` for the YAML checks. Compilation,
+package XML/shell syntax checks and both existing mock demos also passed.
+Host Python checks cover synthetic occupancy grids, exact footprint clearance,
+rotated origins, unreachable frontiers, retries, timeouts, terminal-result
+handover, lease loss, room labels and loaded-file fingerprints. Detector-to-policy
+checks use the real detector algorithm with explicitly synthetic feedback and
+controlled action futures for persistent and temporary obstruction. Existing
+baseline/adaptive demos remain mock checks. No test result here establishes
+physical navigation or actual obstacle clearance.
+
+The initial sandboxed runtime diagnosis was incorrect: the Docker executable
+exists. Starting `/Applications/Docker.app` outside the sandbox restored the
+existing engine and stopped Dev Container; no application reinstall, reset,
+Docker data deletion or volume deletion was needed. The old container lacked
+Nav2; installing the manifest rosdeps restored it and all four packages built.
+Colcon reports zero registered tests across all four packages; Python/native ROS
+checks run separately. The initial runtime-recovery Jazzy/Python 3.12.3 suite ran 205 tests
+with `RUN_DESKTOP_INTEGRATION=1 RUN_MAPPING_INTEGRATION=1`: all passed, none
+skipped. Earlier default runs skipped the two desktop tests and one mapping
+interruption test; these were subsequently enabled and run. Both existing ROS
+mock smoke checks passed and remain labelled transport/policy evidence.
+
+Real checks now include Room 1 navigation (SUCCEEDED/error 0, inside room,
+48.2 s), standalone clear deliveries to all three rooms (256.7 s, no BLOCKED
+observations), and an eight-second physical trolley obstruction (126.21 s to
+Room 2 success, no postponement, minimum evaluation clearance 0.246 m).
+The persistent physical trolley check also passed (300.7 s): terminal
+cancellation preceded both postponements, Room 1 succeeded, and Room 2 ended in
+request-timeout failure with a staff alert after three submissions. Minimum
+evaluation clearance was 0.212 m. These delivery checks use explicitly marked
+fixture poses and do not establish mission handover. A late-removal case failed despite successful physical trolley
+removal: three attempts, postponement and a terminal staff alert. Its logs remain
+part of the evidence, not a passing temporary-recovery result.
+
+Before the pinned mapper fix, three real fresh launches entered EXPLORING and immediately reported FAILED.
+The first recorded map showed:
+15 unknown cells intersecting the required 0.22 m startup disk (zero occupied
+cells there). Every run submitted zero exploration goals, granted delivery zero times,
+and remained quiescent. Final teardown completed cleanly and all test-domain
+graphs were empty. No clearance threshold or unknown-space policy was
+relaxed. Those runs established no positive handover or labelling evidence.
+Geometry/ground truth did not supply the analysis or controller pose.
+
+The startup follow-up fixes REP-117 positive-infinite no-return clearing in a
+checksum-pinned SLAM Toolbox 2.8.5 overlay. Only those valid rays clear occupancy;
+NaN/too-close sectors remain unknown and no-return points never become matching
+features. Raw sensor and Nav2 safety contracts are unchanged. Surveying now waits
+until the existing goal is terminal, so repeated unused floods cannot starve
+clock/sensor callbacks; health checks and cancellation deadlines still run.
+Freshness faults report stamp/reception ages with unchanged limits. The follow-up
+suite passed 216 checks with all opt-ins enabled and none skipped. Actual mission outcomes, manual-label evidence and exact commands are maintained in
+[simulation/README.md](../simulation/README.md#runtime-verification--24-november-2026).
+
+Conservative residual-frontier handling may stop with PARTIAL around inaccessible
+unknown pockets; no percentage coverage or automatic room recognition is claimed.
+Labels need operator revalidation after major SLAM corrections. Path costs remain
+UNKNOWN; live planner cost ranking and Jinda's experiment/evaluation work are
+unchanged. Strict freshness thresholds and frontier budgets need runtime tuning.
+
+The current mapping candidate keeps the 2 m loop-search window and strengthens
+the distance prior (`distance_variance_penalty=0.1`); scan matching remains enabled.
+Recorded-input error oracles use same-run alignment and simulator truth only
+offline. They do not supply localisation or establish mission readiness. New
+live delivery/recovery outcomes and remaining bias are recorded in
+[simulation/README.md](../simulation/README.md#local-tracking-and-retry-eligible-follow-up--26-november-2026).
+The earlier 45-goal run FAILED with valid manual labels and zero delivery grants.
+Its terminal mapped footprint was unsafe; missing late raw evidence leaves the
+cause unconfirmed. The returned-endpoint guard described above now checks the
+actual path and stopping clearance before controller execution. The subsequent
+fresh run ended PARTIAL after 24 successful goals, with 182 residual frontier
+cells and zero delivery grants. All 72 guard rejections involved unshifted
+endpoints: SLAM certified their stopping disks but the global master did not.
+That earlier run manually labelled only Room 1. The subsequent dual-grid trial
+ended TIMEOUT after 74 successful goals, with 92 raw frontier cells, zero labels
+and zero delivery grants. Candidate filtering does not predict later grid changes:
+the execution guard remains authoritative. COMPLETE/PARTIAL/FAILED/TIMEOUT,
+terminal-only ownership and readiness checks remain unchanged; see outcomes in
+[simulation/README.md](../simulation/README.md#returned-endpoint-clearance--26-november-2026).
+
+The blockage detector handles SIGINT/SIGTERM by ending its callback loop before
+logging counts, destroying subscriptions and shutting down the ROS context. This
+changes teardown ordering only; observation timing and policy are unchanged.
