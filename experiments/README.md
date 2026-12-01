@@ -1,8 +1,232 @@
 # Experiments
 
 Proposed protocol: Jinda owns the logger, fixed-order baseline and runner; Aahana
-supplies repeatable scenarios, with Nur helping batch integration. No experiments
-or results are available.
+supplies repeatable scenarios, with Nur helping batch integration. The custom-robot
+operational demonstration below is available; matched policy experiments remain
+pending integration of PRs #6 and #8.
+
+## Shared custom-robot execution (1 December 2026)
+
+Run inside the Jazzy/Harmonic Dev Container from the repository root. Keep the
+TurtleBot fallback (`robot:=turtlebot3_burger`); explicitly select the custom robot
+for these trials. Do not load a map or saved SLAM graph. The three-scan bootstrap
+and subcell refinement retain the existing safety/controller settings.
+
+```bash
+bash .devcontainer/setup.sh
+source /opt/ros/jazzy/setup.bash
+source ros2_ws/install/setup.bash
+export ROS_DOMAIN_ID=87
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+export GZ_PARTITION=carehome-team-evaluation
+mkdir -p experiments/outputs
+export RUN="$(mktemp -d "$PWD/experiments/outputs/custom-XXXXXX")"
+printf '%s\n' "$RUN"  # copy this SAME path and environment into other terminals
+```
+
+For simulation alone (stop it before starting the full mission):
+
+```bash
+ros2 launch carehome_simulation simulation.launch.py \
+  world:=care_home robot:=carehome_delivery_robot gui:=true
+```
+
+For an integrated mission, start the recorder in a second sourced terminal,
+before launching the mission. Ground truth below is recorder-only evaluation
+input; never feed it to SLAM, Nav2 or the task manager.
+
+```bash
+ros2 bag record --use-sim-time --include-hidden-topics --storage mcap \
+  -o "$RUN/bag" /clock /scan /odom /tf /tf_static /pose /map \
+  /global_costmap/costmap_raw /global_costmap/costmap_raw_updates \
+  /local_costmap/costmap_raw /local_costmap/costmap_raw_updates \
+  /mission/events /mission/state /mission/tf_ownership \
+  /mission/selection_costmap /mission/preflight_map /mission/preflight_costmap \
+  /mission/preflight_path /mission/path_validation /mission/path_validation_costmap \
+  /mission/validated_path /transition_controller/events /transition_controller/costmap \
+  /mission/transition_state /plan /received_global_plan \
+  /navigate_to_pose/_action/status /navigate_to_pose/_action/feedback \
+  /cmd_vel_nav /cmd_vel_smoothed /cmd_vel /collision_monitor_state \
+  /delivery/requests /delivery/events /delivery/status /delivery/ownership \
+  /delivery/blockage /goal_pose /simulation/ground_truth
+```
+
+Then launch once in the first terminal:
+
+```bash
+ros2 launch carehome_navigation mission.launch.py \
+  robot:=carehome_delivery_robot world:=care_home gui:=true rviz:=true \
+  policy_mode:=adaptive destinations_file:="$RUN/manual-destinations.json"
+```
+
+While exploration continues, observe each actual room interior in RViz, then run
+this in another sourced terminal and select **2D Goal Pose** inside that room.
+Repeat for `room_2` and `room_3`; do not label the common-area/corridor opening as
+a resident room. Choose a known-free interior stopping disk of at least 0.62 m.
+These are manual semantic inputs, not autonomous room recognition or teleoperation.
+
+```bash
+ros2 run carehome_navigation label_destination --robot carehome_delivery_robot \
+  --room room_1 --file "$RUN/manual-destinations.json"
+ros2 topic echo /mission/state  # wait for DELIVERING; never grant readiness manually
+```
+
+The existing verified one-request method waits for ownership and a real receiver.
+Run only after valid handover. The 0.2 s creation-time margin is transport clock
+slack, not a navigation tolerance or a matched experimental request schedule.
+
+```bash
+python3 - <<'PY_REQUEST'
+import uuid, time, rclpy
+from rclpy.parameter import Parameter
+from carehome_interfaces.msg import DeliveryRequest, DeliveryStatus, NavigationOwnership
+from carehome_task_manager.node import durable_qos
+rclpy.init()
+n = rclpy.create_node('manual_room_request', parameter_overrides=[Parameter('use_sim_time', value=True)])
+owners, replies = [], []
+n.create_subscription(NavigationOwnership, '/delivery/ownership', owners.append, durable_qos())
+n.create_subscription(DeliveryStatus, '/delivery/status', replies.append, durable_qos(100))
+pub = n.create_publisher(DeliveryRequest, '/delivery/requests', durable_qos())
+try:
+    deadline = time.monotonic() + 60
+    while not (owners and owners[-1].ready and owners[-1].quiescent
+               and pub.get_subscription_count() and n.get_clock().now().nanoseconds):
+        if time.monotonic() > deadline: raise RuntimeError('valid handover/receiver unavailable')
+        rclpy.spin_once(n, timeout_sec=0.1)
+    owner = owners[-1]
+    origin = owner.clock_origin.sec + owner.clock_origin.nanosec / 1e9
+    request = DeliveryRequest(run_id=owner.run_id, request_id='manual-' + uuid.uuid4().hex,
+        destination_id='room_1', priority=1,
+        created_at=max(0., n.get_clock().now().nanoseconds / 1e9 - origin - 0.2))
+    pub.publish(request)
+    deadline = time.monotonic() + 5
+    while not any(s.request_id == request.request_id for s in replies):
+        if time.monotonic() > deadline: raise RuntimeError('request receipt not confirmed')
+        rclpy.spin_once(n, timeout_sec=0.1)
+    print(request.request_id, [s.state for s in replies if s.request_id == request.request_id])
+finally:
+    n.destroy_node(); rclpy.try_shutdown()
+PY_REQUEST
+ros2 topic echo /delivery/status
+```
+
+Require matching request/attempt Nav2 success, `DELIVERED` and independent physical
+arrival. Preserve failures. Save a map for **offline** evaluation while SLAM is
+still active (never reload it for a fresh trial), then request safe stop. Wait for
+STOPPED/quiescent before stopping launch and recorder with Ctrl+C; analyse only
+after the recorder exits. Keep manual label files and the Git revision with each bag.
+
+```bash
+ros2 run nav2_map_server map_saver_cli -f "$RUN/slam" --ros-args -p use_sim_time:=true
+ros2 service call /mission/stop std_srvs/srv/Trigger '{}'
+ros2 bag info "$RUN/bag"  # after recording stops: inspect topics and time ranges
+```
+
+## Mapping and exploration evaluation
+
+Fatima's merged PR #5 tools accept absolute map/output paths. Use a documented
+**same-run** map-to-world alignment; do not silently use the preliminary defaults.
+These tools support translation-only alignment. A materially rotated map needs
+Fatima's alignment support before these metrics are valid. Unknown is retained;
+occupancy agreement excludes unknown and must be reported alongside coverage.
+
+For the supplied recording, its portable evidence bundle contains
+`fresh-mission-1/offline-alignment.json` (frozen startup registration at 8 s,
+without later trajectory fitting). For new runs, obtain and document that
+registration from recorded initial TF/ground truth **offline** first. Then:
+
+```bash
+export ALIGN_X="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["world_from_map"][0])' "$RUN/offline-alignment.json")"
+export ALIGN_Y="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["world_from_map"][1])' "$RUN/offline-alignment.json")"
+for tool in compare_maps mapping_accuracy mapping_completeness occupancy_agreement dimension_accuracy; do
+  python3 "experiments/mapping_evaluation/$tool.py" --map "$RUN/slam.yaml" \
+    --output "$RUN/mapping-metrics" --offset-x "$ALIGN_X" --offset-y "$ALIGN_Y"
+done
+```
+
+Inspect `/mission/events` for goal results, attempts, typed rejections and the
+actual exploration outcome. Readiness inventories frontier count and unknown
+area; these are not ground-truth coverage percentages. Report final map extent
+and its unknown area separately from the readiness snapshot. Preserve aborts,
+cancellations, failed conditions and manual-label corrections. PR #7 adds
+robot-specific localisation/trajectory evaluation; it is not merged yet.
+Its current evaluator still uses fixed `OFFSET_X/Y` and fixture `room_goals.json`
+coordinates. Fatima must supply each run's alignment and actual manual destination
+poses before applying its point-arrival metrics to these mission recordings.
+Seven numerical compatibility tests passed; that does not validate these inputs.
+Its raw trials are not automatically accessible through GitHub.
+
+## Paired experiments and obstacle scenarios: current availability
+
+Main supports `baseline` and `adaptive`, but legacy `baseline` has different
+blocked-request limits. **Do not publish this as the matched fixed-order comparison.**
+Jinda owns PR #8's logger, `fixed_order`, runner and delivery metrics; Aahana owns
+PR #6's readiness-relative scenarios/sender. Once both reviewed PRs are integrated,
+their existing commands are:
+
+```bash
+# Delivery-only Gazebo component pairs, NOT exploration/handover validation:
+CAREHOME_ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair --scenario s1
+CAREHOME_ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair --scenario s4
+# Synthetic clock/navigation policy control, NOT Gazebo evidence:
+python3 -m experiments.run_pair --scenario s1
+```
+
+These commands are unavailable on current main until those PRs merge. The runner
+currently grants delivery readiness itself, uses fixture destinations and does
+not run autonomous exploration/manual labelling. Jinda must connect it to the
+real mission and expose `fixed_order` in `mission.launch.py` before claiming
+matched **end-to-end** experiments. Match both legs' request epoch, deadlines,
+attempt limits, navigation profile, labels and physical obstacle timing. Aahana's
+late-subscriber fallback can still anchor to an ownership heartbeat after the
+original grant event is unavailable; start the sender before the grant and retain
+the original epoch, or fix that contract before accepting late-start pairs.
+
+Existing real-detector component checks on current main:
+
+```bash
+ROBOT=carehome_delivery_robot SCENARIO=clear bash simulation/verify_delivery_blockage.sh
+ROBOT=carehome_delivery_robot SCENARIO=blocked bash simulation/verify_delivery_blockage.sh
+ROBOT=carehome_delivery_robot bash simulation/verify_blocked_door.sh
+```
+
+The blocked-delivery oracle assumes a **permanent** Room 2 obstruction and rejects
+Room 2 delivery. Do not reuse it unchanged for removal/recovery trials. Temporary
+physical obstruction needs insertion after valid handover, a specified `/clock`
+interval and an oracle accepting eventual Room 2 success while retry-eligible.
+Aahana's S3 removal trigger/oracle and S2 people-world remain pending. For a
+manual removal component probe, in the simulator's SAME `GZ_PARTITION`:
+
+```bash
+gz service -s /world/carehome/remove --reqtype gz.msgs.Entity \
+  --reptype gz.msgs.Boolean --timeout 3000 --req 'name: "doorway_trolley", type: MODEL'
+```
+
+Record actual removal, scans, costmaps, detector output, results and retry/deadline
+state. This manual primitive supplies neither an automated eight-second protocol
+nor a passing recovery oracle. Terminally failed requests must not restart.
+Do not use simulator poses/geometry as navigation input. No new blocked-route
+scenario was run during publication of the startup integration.
+
+## Recorded custom-robot result and limits
+
+One fixed-config fresh mission on 1 December 2026 reached
+`READY_FOR_DELIVERY_WITH_RESIDUALS` with **356 frontiers / 17.3625 m² unknown**.
+It had **8 exploration successes, 17 aborts and one 90 s deadline cancellation**.
+The matching last terminal result at ROS 364.574 s preceded readiness at
+365.542 s and delivery ownership at 366.158 s. Room 1 returned matching Nav2
+success and `DELIVERED` at 398.476 s. Physical room arrival succeeded, but final
+point error **0.20209 m failed the unchanged 0.20 m check**. All labels were manual;
+a corridor association was corrected before handover and its original retained.
+This was operational readiness with residuals, not COMPLETE or exhaustive mapping.
+
+Three independent startup initialisations acquired new mapping information,
+executed controller motion and stopped safely; two first goals succeeded and one
+aborted after endpoint invalidation during a safe rotation. Live execution of a
+refined subcell goal remains unverified. General reliability, the candidate 2 m
+loop-search window and historical obstacle persistence require further evaluation.
+The portable 68.6 MiB evidence bundle remains outside Git and must be shared via
+the team's Drive; source publication does not upload local recordings.
 
 ## Baseline comparison
 
