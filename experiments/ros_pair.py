@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from xml.etree import ElementTree
 from uuid import uuid4
 
 from experiments.scenario_input import PACKAGE, load
@@ -27,11 +28,12 @@ def read_run_start(path, run_id, mode):
 
 def run_single():
     import rclpy
-    from ament_index_python.packages import get_package_prefix
+    from ament_index_python.packages import get_package_prefix, get_package_share_directory
     from carehome_interfaces.msg import DeliveryStatus, NavigationOwnership
     from carehome_interfaces.srv import SetDeliveryReadiness
     from carehome_navigation.navigate_to_room import RoomNavigator
     from carehome_task_manager.request_sender import durable_qos
+    from rclpy.parameter_client import AsyncParameterClient
     from rclpy.time import Time
 
     name = os.environ["PAIR_SCENARIO"]
@@ -79,6 +81,16 @@ def run_single():
         def now():
             return (node.get_clock().now().nanoseconds - origin.nanoseconds) / 1e9
 
+        detector = AsyncParameterClient(node, "blockage_detector")
+        node.spin_until(detector.services_are_ready, 15, "blockage detector parameters")
+        names = ["period_s", "validity_s", "no_progress_s", "progress_epsilon_m",
+                 "stale_feedback_s", "detour_ratio", "detour_margin_m", "near_m",
+                 "retreat_m", "clock_margin_s"]
+        params = detector.get_parameters(names)
+        node.spin_until(params.done, 10, "detector configuration")
+        detector_config = {name: value.double_value for name, value in zip(names, params.result().values)}
+        versions = {pkg: ElementTree.parse(Path(get_package_share_directory(pkg)) / "package.xml")
+                    .findtext("version") for pkg in ("rclpy", "nav2_bt_navigator", "slam_toolbox", "gz_sim_vendor")}
         grant = SetDeliveryReadiness.Request()
         g = grant.readiness
         g.run_id = owner.run_id
@@ -100,7 +112,8 @@ def run_single():
                         started_at=first["timestamp"], ready_at=start,
                         limit_seconds=start + limit - first["timestamp"], requests=data["requests"],
                         stop_reason="running")
-        manifest.update(seed=int(os.environ["CAREHOME_GZ_SEED"]),
+        manifest.update(seed=int(os.environ["CAREHOME_GZ_SEED"]), detector=detector_config,
+                        tool_versions=versions, ros_distro=os.environ.get("ROS_DISTRO"),
                         git_revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                         git_dirty=bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)),
                         rendering=os.environ.get("CAREHOME_GZ_RENDERING", "egl"))
