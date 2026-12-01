@@ -304,7 +304,9 @@ then `python3 -m experiments.metrics`. Each invocation creates a pair under
 `experiments/outputs/pair-<id>/`. Metrics summarises logs with a pair ID.
 Run a Gazebo pair in the built Jazzy workspace with
 `python3 -m experiments.ros_pair --scenario s1`. Supported scenarios are S1,
-S4, S5 and S6. Each leg starts its own Gazebo and Nav2 stack.
+S4, S5 and S6. Each leg starts its own Gazebo and Nav2 stack with the same `--seed` (default 1).
+On a VM whose headless EGL renderer fails to initialise LiDAR, use
+`CAREHOME_GZ_RENDERING=display LIBGL_ALWAYS_SOFTWARE=1` with an active X display.
 
 The fixed-order controller uses a provisional 180 s limit per submission. A
 clear Room 3 trip has taken about 145 s. Set `--attempt-timeout-s` for a mock

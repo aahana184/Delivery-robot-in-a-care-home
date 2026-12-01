@@ -13,8 +13,21 @@ ROOT = Path(__file__).resolve().parents[1]
 TERMINAL = {"DELIVERED", "FAILED", "CANCELLED", "REJECTED"}
 
 
+def read_run_start(path, run_id, mode):
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            event = json.loads(line)
+            if (event["run_id"] == run_id and event["source"] == "task_manager"
+                    and event["event_type"] == "run_started"):
+                if event["details"]["policy_config"]["mode"] != mode:
+                    raise RuntimeError(f"Unexpected scheduling policy in {path}")
+                return event
+    raise RuntimeError(f"Missing run_started for {run_id} in {path}")
+
+
 def run_single():
     import rclpy
+    from ament_index_python.packages import get_package_prefix
     from carehome_interfaces.msg import DeliveryStatus, NavigationOwnership
     from carehome_interfaces.srv import SetDeliveryReadiness
     from carehome_navigation.navigate_to_room import RoomNavigator
@@ -31,12 +44,14 @@ def run_single():
     node = RoomNavigator("navigate_to_pose")
     owners = []
     states = {}
+    first_status_at = {}
     def on_owner(message):
         owners[:] = [message]
 
     def on_status(message):
         if owners and message.run_id == owners[0].run_id and message.request_id in ids:
             states[message.request_id] = message.state
+            first_status_at.setdefault(message.request_id, message.timestamp)
 
     node.create_subscription(NavigationOwnership, "delivery/ownership", on_owner, durable_qos(1))
     node.create_subscription(DeliveryStatus, "delivery/status", on_status, durable_qos(100))
@@ -52,12 +67,10 @@ def run_single():
         files = list(logs.glob("run-*/events.jsonl"))
         if len(files) != 1:
             raise RuntimeError("Expected one persistent task-manager log in " + str(logs))
-        with files[0].open(encoding="utf-8") as stream:
-            first = json.loads(stream.readline())
-        if first["run_id"] != owner.run_id or first["details"]["policy_config"]["mode"] != mode:
-            raise RuntimeError("Unexpected run ID or scheduling policy in event log")
+        first = read_run_start(files[0], owner.run_id, mode)
         scenario_file = ROOT / PACKAGE / "config/scenarios" / (name + ".json")
-        sender = subprocess.Popen(["ros2", "run", "carehome_task_manager", "request_sender",
+        sender_executable = Path(get_package_prefix("carehome_task_manager")) / "lib/carehome_task_manager/request_sender"
+        sender = subprocess.Popen([str(sender_executable),
                                    "--ros-args", "-p", "use_sim_time:=true",
                                    "-p", f"scenario_file:={scenario_file}"])
         node.spin_until(lambda: node.count_publishers("delivery/requests") > 0,
@@ -84,9 +97,15 @@ def run_single():
         manifest_path = files[0].with_name("manifest.json")
         manifest = dict(pair_id=pair_id, run_id=owner.run_id, scenario=name, world=data["world"],
                         backend="gazebo_nav2", policy=first["details"]["policy_config"],
-                        started_at=start, limit_seconds=limit, requests=data["requests"],
+                        started_at=first["timestamp"], ready_at=start,
+                        limit_seconds=start + limit - first["timestamp"], requests=data["requests"],
                         stop_reason="running")
+        manifest.update(seed=int(os.environ["CAREHOME_GZ_SEED"]),
+                        git_revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                        git_dirty=bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)),
+                        rendering=os.environ.get("CAREHOME_GZ_RENDERING", "egl"))
         def save(reason):
+            manifest["first_status_after_ready_s"] = {key: t - start for key, t in first_status_at.items()}
             manifest.update(stop_reason=reason, stopped_at=now(), final_states=states)
             manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         save("running")
@@ -120,7 +139,8 @@ def run_single():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scenario", choices=("s1", "s4", "s5"), default="s1")
+    parser.add_argument("--scenario", choices=("s1", "s4", "s5", "s6"), default="s1")
+    parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--single", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.single:
@@ -133,15 +153,11 @@ def main():
     for mode in ("fixed_order", "adaptive"):
         logs = root / mode
         logs.mkdir()
-        env = dict(os.environ, PAIR_ID=pair_id, PAIR_MODE=mode, PAIR_SCENARIO=args.scenario,
+        env = dict(os.environ, CAREHOME_GZ_SEED=str(args.seed), PAIR_ID=pair_id, PAIR_MODE=mode, PAIR_SCENARIO=args.scenario,
                    CAREHOME_LOG_DIR=str(logs), WORLD=data["world"], CHECK="paired_delivery_experiment",
                    LAUNCH="delivery_navigation.launch.py",
                    LAUNCH_ARGS=f"policy_mode:={mode} request_timeout_s:={float(data['request_timeout_s'])}")
         subprocess.run(["bash", "simulation/verify_navigation.sh"], env=env, cwd=ROOT, check=True)
-    # Metrics reads run-* immediately below its input. Collect both legs after success.
-    for mode in ("fixed_order", "adaptive"):
-        for folder in (root / mode).glob("run-*"):
-            folder.rename(root / folder.name)
     subprocess.run([sys.executable, "-m", "experiments.metrics", "--input", str(root),
                     "--output", str(root)], cwd=ROOT, check=True)
 
