@@ -53,7 +53,7 @@ def generate_launch_description():
                        name='mission_tf_ownership', output='screen',
                        parameters=[{'use_sim_time': True, 'publish_records': True}])
     return LaunchDescription([
-        DeclareLaunchArgument('world', default_value='care_home', choices=['care_home', 'care_home_blocked']),
+        DeclareLaunchArgument('world', default_value='care_home', choices=['care_home', 'care_home_blocked', "care_home_all_blocked"]),
         # Exploration's clearance model is sized for the TurtleBot3 (0.22 m disc); with the
         # larger robot it finds no admissible frontier goal, so the mission keeps the
         # TurtleBot (robots.json: mission_default_robot) until that is solved.
