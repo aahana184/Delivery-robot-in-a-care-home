@@ -20,11 +20,15 @@ public:
  void configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &parent,std::string name,
   std::shared_ptr<tf2_ros::Buffer> tf,std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap) override {
   RPP::configure(parent,name,tf,costmap);auto node=parent.lock();
-  for(const auto &item:std::vector<std::pair<std::string,double>>{{"command_horizon_s",2.},{"stationary_hold_s",.2},{"tracking_allowance_m",.1},{"stop_tolerance_m",.2},{"start_transition_max_m",.5}}){
+  for(const auto &item:std::vector<std::pair<std::string,double>>{{"command_horizon_s",2.},{"stationary_hold_s",.2},{"tracking_allowance_m",.1},{"stop_tolerance_m",.2},{"start_transition_max_m",.5},{"clearance_m",.22}}){
    if(!node->has_parameter(name+"."+item.first))node->declare_parameter(name+"."+item.first,item.second);
   }
   node->get_parameter(name+".command_horizon_s",horizon_);node->get_parameter(name+".stationary_hold_s",hold_);node->get_parameter(name+".tracking_allowance_m",margin_);
   node->get_parameter(name+".stop_tolerance_m",stopping_);node->get_parameter(name+".start_transition_max_m",limit_);
+  // Execution disc radius about base_footprint: at least the robot's turning circle.
+  // Must equal the authority's and the mission's clearance_m (the launch files pass one value).
+  node->get_parameter(name+".clearance_m",clearance_);
+  if(!std::isfinite(clearance_)||clearance_<=0)throw std::runtime_error("invalid transition clearance");
   if(!std::isfinite(horizon_)||horizon_!=2.||!std::isfinite(hold_)||hold_<.2||!std::isfinite(margin_)||margin_<0)
    throw std::runtime_error("invalid transition stopping/settling bounds");
   if(!std::isfinite(stopping_)||stopping_<0||!std::isfinite(limit_)||limit_<=0||params_->lookahead_dist<=stopping_)
@@ -62,7 +66,7 @@ public:
   if(future.wait_for(80ms)!=std::future_status::ready){master_->remove_pending_request(future);throw nav2_core::NoValidControl("transition master timeout");}
   const auto response=future.get();const auto &cost=response->map;
   if(!authority_->service_is_ready())throw nav2_core::NoValidControl("transition authority unavailable");
-  auto request=std::make_shared<carehome_interfaces::srv::CheckExplorationPath::Request>();request->clearance=.22;request->tracking_allowance=margin_;request->stop_tolerance=stopping_;request->transition_limit=limit_;
+  auto request=std::make_shared<carehome_interfaces::srv::CheckExplorationPath::Request>();request->clearance=clearance_;request->tracking_allowance=margin_;request->stop_tolerance=stopping_;request->transition_limit=limit_;
   auto state_future=authority_->async_send_request(request);
   if(state_future.wait_for(80ms)!=std::future_status::ready){authority_->remove_pending_request(state_future);throw nav2_core::NoValidControl("transition authority timeout");}
   const auto state=state_future.get();if(epoch_.empty())epoch_=state->epoch;
@@ -90,7 +94,7 @@ public:
   try{tr=tf_->lookupTransform("map","base_footprint",tf2::TimePointZero);}catch(const tf2::TransformException&){throw nav2_core::NoValidControl("transition TF unavailable");}
   if(!fresh(stamp(tr.header.stamp),.2))throw nav2_core::NoValidControl("stale transition TF");
   const Point robot{tr.transform.translation.x,tr.transform.translation.y};const auto &q=tr.transform.rotation;
-  const double yaw=2.*std::atan2(q.z,q.w);const bool band=!(slam.clear(robot,.22+margin_)&&global.clear(robot,.22+margin_));
+  const double yaw=2.*std::atan2(q.z,q.w);const bool band=!(slam.clear(robot,clearance_+margin_)&&global.clear(robot,clearance_+margin_));
   geometry_msgs::msg::TwistStamped command;command.header=pose.header;std::string reason=state->accepted?"":state->reason;
   // The existing smoother can retain a command for1s. Validate that lease's
   // entire arc, expanded by a direction-independent1s stopping displacement.
@@ -100,8 +104,8 @@ public:
   const double stop_budget=transition_stop_s,lease=transition_lease_s;
   const double stop_allowance=std::max(state->stopping_allowance,stopping_allowance(motions)),speed_bound=stop_allowance/stop_budget;
   const double command_remaining=std::max(0.,state->remaining-stop_allowance);
-  if(reason.empty())reason=stopping_start_reason(slam,global,robot,yaw,.22,margin_,stop_allowance,state->remaining,state->full_reserve,motions);
-  if(reason.empty())reason=stopping_path_reason(slam,global,certified_path_,robot,.22,stopping_,stop_allowance,margin_,state->remaining,limit_);
+  if(reason.empty())reason=stopping_start_reason(slam,global,robot,yaw,clearance_,margin_,stop_allowance,state->remaining,state->full_reserve,motions);
+  if(reason.empty())reason=stopping_path_reason(slam,global,certified_path_,robot,clearance_,stopping_,stop_allowance,margin_,state->remaining,limit_);
   // The previous command, raw odometry and the controller's filtered velocity
   // each require a complete protective stopping sweep, not a point clearance.
   if(now-output_stamp>1.&&(std::abs(output.linear.x)>.002||std::abs(output.angular.z)>.002))reason="stale nonzero safety output";
@@ -122,7 +126,7 @@ public:
    // The nominal prefix retains its independent nondecreasing-clearance
    // certificate. Tracking may use available clearance only when the WHOLE
    // generated command/stopping sweep remains above the execution requirement.
-   else {const auto check=command_sweep(slam,global,robot,yaw,command.twist.linear.x,command.twist.angular.z,lease,.22+stop_allowance,std::max(0.,margin_-stop_allowance),false,command_remaining,!state->full_reserve);if(!check.safe)reason=check.reason;}
+   else {const auto check=command_sweep(slam,global,robot,yaw,command.twist.linear.x,command.twist.angular.z,lease,clearance_+stop_allowance,std::max(0.,margin_-stop_allowance),false,command_remaining,!state->full_reserve);if(!check.safe)reason=check.reason;}
   }
   uint64_t hash=1469598103934665603ULL;for(auto v:cost.data){hash^=v;hash*=1099511628211ULL;}
   for(double v:{cost.metadata.origin.position.x,cost.metadata.origin.position.y}){hash^=std::hash<double>{}(v);hash*=1099511628211ULL;}
@@ -133,7 +137,7 @@ public:
   return command;
  }
 private:
- std::mutex mutex_;nav_msgs::msg::OccupancyGrid map_;nav_msgs::msg::Odometry odometry_;geometry_msgs::msg::Twist output_command_;double output_stamp_=0.,horizon_=2.,hold_=.2,margin_=.1;bool settled_=false,target_seen_=false;Point target_{};
+ std::mutex mutex_;nav_msgs::msg::OccupancyGrid map_;nav_msgs::msg::Odometry odometry_;geometry_msgs::msg::Twist output_command_;double output_stamp_=0.,horizon_=2.,hold_=.2,margin_=.1,clearance_=.22;bool settled_=false,target_seen_=false;Point target_{};
  std::vector<Point> certified_path_;
  uint64_t sequence_=0,cost_hash_=0;std::chrono::steady_clock::time_point map_received_,odom_received_,stationary_since_;
  rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr maps_;rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_;rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr output_;

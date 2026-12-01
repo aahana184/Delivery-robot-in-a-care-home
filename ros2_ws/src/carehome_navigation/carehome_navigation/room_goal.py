@@ -62,3 +62,57 @@ def clearance_to_box(box, x, y, robot_radius):
         inside = min(x - box['x_min'], box['x_max'] - x, y - box['y_min'], box['y_max'] - y)
         return -inside - robot_radius
     return math.hypot(dx, dy) - robot_radius
+
+
+def _point_to_segment(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy
+    t = 0.0 if length2 == 0.0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length2))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def _overlap_depth(a, b):
+    """Separating-axis test for two convex polygons: 0 if apart, else how deep they overlap."""
+    depth = math.inf
+    for polygon in (a, b):
+        for (x1, y1), (x2, y2) in zip(polygon, polygon[1:] + polygon[:1]):
+            nx, ny = y1 - y2, x2 - x1
+            norm = math.hypot(nx, ny)
+            if norm == 0.0:
+                continue
+            nx, ny = nx / norm, ny / norm
+            on_a = [x * nx + y * ny for x, y in a]
+            on_b = [x * nx + y * ny for x, y in b]
+            overlap = min(max(on_a), max(on_b)) - max(min(on_a), min(on_b))
+            if overlap <= 0.0:
+                return 0.0
+            depth = min(depth, overlap)
+    return depth
+
+
+def footprint_clearance_to_box(box, x, y, yaw, footprint):
+    """Gap in metres between a polygon-shaped robot and an axis-aligned box.
+
+    `footprint` lists the body's corners in the robot frame (x forward, y left);
+    the robot stands at (x, y) facing `yaw`. Negative means the body overlaps the box.
+    """
+    cos_yaw, sin_yaw = math.cos(yaw), math.sin(yaw)
+    body = [(x + fx * cos_yaw - fy * sin_yaw, y + fx * sin_yaw + fy * cos_yaw) for fx, fy in footprint]
+    obstacle = [(box['x_min'], box['y_min']), (box['x_max'], box['y_min']),
+                (box['x_max'], box['y_max']), (box['x_min'], box['y_max'])]
+    depth = _overlap_depth(body, obstacle)
+    if depth > 0.0:
+        return -depth
+    gap = math.inf
+    for points, polygon in ((body, obstacle), (obstacle, body)):
+        for px, py in points:
+            for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
+                gap = min(gap, _point_to_segment(px, py, ax, ay, bx, by))
+    return gap
+
+
+def body_clearance_to_box(box, x, y, yaw, robot):
+    """Gap between the robot described by a robots.json profile and a box."""
+    if 'footprint_m' in robot:
+        return footprint_clearance_to_box(box, x, y, yaw, robot['footprint_m'])
+    return clearance_to_box(box, x, y, robot['radius_m'])

@@ -27,6 +27,7 @@ from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import LaserScan
 from tf2_ros import Buffer, TransformListener
 from carehome_simulation.mapping_checks import occupancy_stats, scan_clearance, alignment_score, tf_owners
+from carehome_simulation.robots import motion_interlocks, robot_profile
 
 
 _interrupt_signal = None
@@ -74,6 +75,8 @@ class MappingProbe(Node):
             Parameter('use_sim_time',Parameter.Type.BOOL,True)])
         self.process=process
         self.visual=visual
+        # Default robot, or CAREHOME_ROBOT: 0.55 m / 0.35 m for the TurtleBot3 Burger.
+        self.drive_clearance,self.turn_clearance=motion_interlocks(robot_profile())
         self.ownership_file=ownership_file
         self.observer=observer
         self.scan=self.odom=self.grid=None
@@ -136,7 +139,7 @@ class MappingProbe(Node):
             self.command(); raise RuntimeError('motion stopped: scan is not current simulation time')
         clearance=scan_clearance(self.scan.ranges,self.scan.angle_min,self.scan.angle_increment,
                                  self.scan.range_min,self.scan.range_max,turning=turning)
-        if clearance < (.35 if turning else .55):
+        if clearance < (self.turn_clearance if turning else self.drive_clearance):
             self.command(); raise RuntimeError('motion stopped by LiDAR clearance interlock')
 
     def settle(self,seconds=2):
@@ -272,7 +275,8 @@ def run_session(logs,move,visual=False):
     ownership_file=logs/(label+'-tf.jsonl')
     with (logs/(label+'.log')).open('w') as output, ownership_file.open('w') as tf_output:
         process=subprocess.Popen(['ros2','launch','carehome_simulation','mapping.launch.py',
-                                  'world:=care_home','gui:=false','rviz:='+str(visual).lower()],
+                                  'world:=care_home','robot:='+robot_profile()['name'],
+                                  'gui:=false','rviz:='+str(visual).lower()],
                                  stdout=output,stderr=subprocess.STDOUT,start_new_session=True)
         observer=subprocess.Popen(['ros2','run','carehome_simulation','tf_ownership_probe',
                                    '--ros-args','-p','use_sim_time:=true'],

@@ -112,7 +112,7 @@ def record(event,data):
     stream.write(json.dumps(r)+'\n');stream.flush();publisher.publish(String(data=json.dumps(r)));return r
 launch_env=dict(os.environ)
 launch_env['AMENT_PREFIX_PATH']=str(fixture)+os.pathsep+os.environ['AMENT_PREFIX_PATH']
-command=['ros2','launch','carehome_navigation','navigation.launch.py','world:=care_home','rviz:=false','gui:=false',
+command=['ros2','launch','carehome_navigation','navigation.launch.py','world:=care_home','robot:=turtlebot3_burger','rviz:=false','gui:=false',
          'allow_unknown:=false','allow_topic_goals:=false','params_file:='+str(config)]
 launchlog=(out/'launch.log').open('w');launch=None
 topics=['/clock','/map','/scan','/odom','/tf','/tf_static','/plan','/cmd_vel','/cmd_vel_nav','/cmd_vel_smoothed',

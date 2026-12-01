@@ -86,7 +86,8 @@ compartment control and real clinical deployment are outside the scope.
 - Python
 
 Gazebo Harmonic is our confirmed simulator for ROS 2 Jazzy. Nur owns the
-care-home world, robot and simulation setup. A TurtleBot3 Burger runs in a
+care-home world and simulation setup. The custom delivery robot from the
+proposal (0.60 × 0.50 m, 1.10 m tall; a TurtleBot3 Burger remains selectable) runs in a
 simple care-home layout with three resident rooms, a nurse station and kitchen.
 The minimal room is retained for regression checks.
 

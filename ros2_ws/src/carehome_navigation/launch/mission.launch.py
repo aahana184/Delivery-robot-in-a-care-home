@@ -6,13 +6,16 @@ import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, EmitEvent, GroupAction, IncludeLaunchDescription,
-                            RegisterEventHandler)
+                            OpaqueFunction, RegisterEventHandler)
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+
+from carehome_navigation.robot_params import nav2_params_text
+from carehome_simulation.robots import mission_default_robot, robot_names, robot_profile
 
 
 def stop_with_tf_observer(_event, context):
@@ -23,24 +26,46 @@ def stop_with_tf_observer(_event, context):
 
 def generate_launch_description():
     share = Path(get_package_share_directory('carehome_navigation'))
-    nav2_params = share/'config/nav2_params.yaml'
-    controller = yaml.safe_load(nav2_params.read_text())['controller_server']['ros__parameters']
-    goal_tolerance = float(controller['general_goal_checker']['xy_goal_tolerance'])
     arg = LaunchConfiguration
     run_id, map_session = uuid.uuid4().hex, uuid.uuid4().hex
     def value(name, kind=float):
         return ParameterValue(arg(name), value_type=kind)
+    def mission_node(context):
+        # Same disc radius as the authority and Transition controller in navigation.launch.py.
+        robot = robot_profile(arg('robot').perform(context))
+        clearance = arg('clearance_m').perform(context)
+        clearance = float(clearance) if clearance else float(robot['exploration_clearance_m'])
+        # Same Nav2 settings navigation.launch.py loads for this robot: the authority
+        # rejects requests whose stop tolerance differs from its own.
+        controller = yaml.safe_load(nav2_params_text(share/'config', robot['name']))[
+            'controller_server']['ros__parameters']
+        goal_tolerance = float(controller['general_goal_checker']['xy_goal_tolerance'])
+        return [Node(package='carehome_navigation', executable='carehome_mission', output='screen',
+                     parameters=[{'use_sim_time': True, 'run_id': run_id, 'map_session_id': map_session,
+                                  'goal_position_tolerance_m': goal_tolerance,
+                                  'clearance_m': clearance,
+                                  'destinations_file': value('destinations_file', str),
+                                  'exploration_timeout_s': value('exploration_timeout_s'),
+                                  'frontier_timeout_s': value('frontier_timeout_s'),
+                                  'tracking_allowance_m': value('tracking_allowance_m'),
+                                  'start_transition_max_m': value('start_transition_max_m')}])]
     tf_observer = Node(package='carehome_simulation', executable='tf_ownership_probe',
                        name='mission_tf_ownership', output='screen',
                        parameters=[{'use_sim_time': True, 'publish_records': True}])
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='care_home', choices=['care_home', 'care_home_blocked']),
+        # Exploration's clearance model is sized for the TurtleBot3 (0.22 m disc); with the
+        # larger robot it finds no admissible frontier goal, so the mission keeps the
+        # TurtleBot (robots.json: mission_default_robot) until that is solved.
+        DeclareLaunchArgument('robot', default_value=mission_default_robot(), choices=robot_names()),
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('destinations_file', default_value='/tmp/carehome_live_destinations.json'),
         DeclareLaunchArgument('policy_mode', default_value='adaptive', choices=['adaptive', 'baseline']),
         DeclareLaunchArgument('exploration_timeout_s', default_value='1200.0'),
         DeclareLaunchArgument('frontier_timeout_s', default_value='90.0'),
+        DeclareLaunchArgument('clearance_m', default_value='',
+                              description="Exploration safety disc radius; empty uses the robot's"),
         DeclareLaunchArgument('tracking_allowance_m', default_value='0.1'),
         DeclareLaunchArgument('start_transition_max_m', default_value='0.5'),
         DeclareLaunchArgument('request_timeout_s', default_value='900.0'),
@@ -49,8 +74,9 @@ def generate_launch_description():
         DeclareLaunchArgument('max_attempts', default_value='3'),
         GroupAction(scoped=True, actions=[IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(share/'launch/navigation.launch.py')),
-            launch_arguments={'world': arg('world'), 'gui': arg('gui'), 'rviz': arg('rviz'),
-                              'params_file': str(nav2_params), 'allow_unknown': 'false',
+            launch_arguments={'world': arg('world'), 'robot': arg('robot'),
+                              'gui': arg('gui'), 'rviz': arg('rviz'), 'allow_unknown': 'false',
+                              'clearance_m': arg('clearance_m'),
                               'tracking_allowance_m':arg('tracking_allowance_m'),
                               'start_transition_max_m':arg('start_transition_max_m'),
                               'allow_topic_goals': 'false'}.items())]),
@@ -69,12 +95,5 @@ def generate_launch_description():
         Node(package='carehome_navigation', executable='blockage_detector', output='screen',
              parameters=[{'use_sim_time': True, 'destinations_file': value('destinations_file', str),
                           'watch_destinations': True}]),
-        Node(package='carehome_navigation', executable='carehome_mission', output='screen',
-             parameters=[{'use_sim_time': True, 'run_id': run_id, 'map_session_id': map_session,
-                          'goal_position_tolerance_m': goal_tolerance,
-                          'destinations_file': value('destinations_file', str),
-                          'exploration_timeout_s': value('exploration_timeout_s'),
-                          'frontier_timeout_s': value('frontier_timeout_s'),
-                          'tracking_allowance_m': value('tracking_allowance_m'),
-                          'start_transition_max_m': value('start_transition_max_m')}]),
+        OpaqueFunction(function=mission_node),
     ])

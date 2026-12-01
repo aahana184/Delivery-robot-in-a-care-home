@@ -109,7 +109,7 @@ def record(event,data):
     entry={'ros_s':n.get_clock().now().nanoseconds/1e9,'wall_elapsed':time.monotonic()-began,'event':event,'details':data}
     stream.write(json.dumps(entry)+'\n');stream.flush();pub.publish(String(data=json.dumps(entry)))
 launch_env=dict(os.environ,AMENT_PREFIX_PATH=str(fixture)+os.pathsep+os.environ['AMENT_PREFIX_PATH'])
-command=['ros2','launch','carehome_navigation','navigation.launch.py','world:=care_home','rviz:=false','gui:=false',
+command=['ros2','launch','carehome_navigation','navigation.launch.py','world:=care_home','robot:=turtlebot3_burger','rviz:=false','gui:=false',
          'allow_unknown:=false','allow_topic_goals:=false','params_file:='+str(out/'nav2_params.yaml')]
 topics=['/clock','/scan','/map','/odom','/tf','/tf_static','/plan','/cmd_vel','/cmd_vel_nav','/cmd_vel_smoothed',
  '/mission/path_validation','/mission/validated_path','/received_global_plan','/mission/path_validation_costmap','/global_costmap/costmap_raw','/global_costmap/costmap_raw_updates',

@@ -16,16 +16,20 @@ come from the simulator and are used for evaluation only, never as controller in
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 import rclpy
 from ament_index_python.packages import get_package_share_directory
 from nav2_msgs.msg import CollisionMonitorState
+from rclpy.qos import DurabilityPolicy, QoSProfile
+from std_msgs.msg import String
 
 from carehome_navigation.navigate_to_room import RoomNavigator
-from carehome_navigation.room_goal import (clearance_to_box, goal_for, inside_room, load_fixture,
-                                           obstacle_box)
+from carehome_navigation.room_goal import (body_clearance_to_box, goal_for, inside_room,
+                                           load_fixture, obstacle_box)
+from carehome_simulation.robots import default_robot, robot_names, robot_profile
 
 MONITOR_ACTIONS = {CollisionMonitorState.DO_NOTHING: 'none', CollisionMonitorState.STOP: 'stop',
                    CollisionMonitorState.SLOWDOWN: 'slowdown',
@@ -33,24 +37,55 @@ MONITOR_ACTIONS = {CollisionMonitorState.DO_NOTHING: 'none', CollisionMonitorSta
 
 
 class BlockedDoorProbe(RoomNavigator):
-    def __init__(self, action_name, fixture, blocked_room, obstacle, robot_radius):
+    def __init__(self, action_name, fixture, blocked_room, obstacle, robot=None):
+        """`robot` is a robot name given on the command line, or None to use the simulated one."""
         super().__init__(action_name)
         self.fixture = fixture
         self.blocked_room = blocked_room
         self.obstacle = obstacle
-        self.robot_radius = robot_radius
+        self.requested_robot = robot
+        self.robot = robot_profile(robot or default_robot())   # body shape to measure with
+        self.simulated_robot = None       # name in the running robot_state_publisher's URDF
         self.min_clearance = None
         self.entered_blocked_room = False
         self.truth_samples = 0
         self.monitor_events = {}
         self.create_subscription(CollisionMonitorState, 'collision_monitor_state', self._monitor, 10)
+        self.create_subscription(String, 'robot_description', self._description,
+                                 QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+
+    def _description(self, message):
+        name = re.search(r'<robot\b[^>]*\bname="([^"]+)"', message.data)
+        self.simulated_robot = name.group(1) if name else ''
+
+    def confirm_robot(self, wait=5.0):
+        """Measure with the body of the robot that is really in the simulation.
+
+        The launch argument robot:= does not reach this process, so the robot is read
+        from the running robot description. Call before sending the first goal.
+        """
+        try:
+            self.spin_until(lambda: self.simulated_robot is not None, wait, 'robot description')
+        except TimeoutError:
+            return 'robot description not received; assuming ' + self.robot['name']
+        if self.simulated_robot == self.robot['name']:
+            return 'robot description'
+        if self.simulated_robot not in robot_names():
+            raise RuntimeError('simulation runs an unlisted robot %r' % self.simulated_robot)
+        if self.requested_robot:
+            raise RuntimeError('check was told --robot %s but the simulation runs %s'
+                               % (self.requested_robot, self.simulated_robot))
+        self.robot = robot_profile(self.simulated_robot)
+        self.min_clearance, self.truth_samples = None, 0     # measured with the wrong body so far
+        return 'robot description'
 
     def _truth(self, message):
         super()._truth(message)
         if self.truth is None:
             return
         self.truth_samples += 1
-        gap = clearance_to_box(self.obstacle, self.truth.x, self.truth.y, self.robot_radius)
+        gap = body_clearance_to_box(self.obstacle, self.truth.x, self.truth.y, self.truth_yaw,
+                                    self.robot)
         if self.min_clearance is None or gap < self.min_clearance:
             self.min_clearance = gap
         if inside_room(self.fixture, self.blocked_room, self.truth.x, self.truth.y):
@@ -77,8 +112,9 @@ def main(argv=None):
     parser.add_argument('--fixture', default=str(
         Path(get_package_share_directory('carehome_navigation')) / 'config/room_goals.json'))
     parser.add_argument('--action', default='navigate_to_pose')
-    parser.add_argument('--robot-radius', type=float, default=0.11,
-                        help='same footprint radius as the costmaps')
+    parser.add_argument('--robot', default=None, choices=robot_names(),
+                        help='robot being simulated; its real body shape measures the trolley gap '
+                             '(default: read from the running simulation)')
     parser.add_argument('--startup-timeout', type=float, default=120.0)
     parser.add_argument('--blocked-timeout', type=float, default=180.0,
                         help='wall seconds before cancelling the blocked room, as the task manager would')
@@ -91,12 +127,14 @@ def main(argv=None):
     open_goal = goal_for(fixture, args.then_room)
     box = obstacle_box(fixture, args.obstacle)
     rclpy.init()
-    node = BlockedDoorProbe(args.action, fixture, args.room, box, args.robot_radius)
+    node = BlockedDoorProbe(args.action, fixture, args.room, box, args.robot)
     report = {'check': 'blocked_door', 'blocked_room': args.room, 'then_room': args.then_room,
-              'obstacle': args.obstacle, 'robot_radius_m': args.robot_radius}
+              'obstacle': args.obstacle}
     problems = []
     try:
         node.wait_ready(args.action, args.startup_timeout)
+        report['robot_source'] = node.confirm_robot()
+        report['robot'] = node.robot['name']
 
         try:
             blocked = node.navigate(*blocked_goal, args.blocked_timeout, args.room)

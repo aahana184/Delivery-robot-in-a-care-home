@@ -1,4 +1,6 @@
-# Nav2 (ROS 2 Jazzy) for the TurtleBot3 Burger in the care-home world.
+# Nav2 (ROS 2 Jazzy) in the care-home world: settings shared by every robot.
+# Body-dependent values here are the TurtleBot3 Burger's; robots/<robot>.yaml
+# overrides them for another robot and the launch files merge the two.
 #
 # Localisation comes from SLAM Toolbox (map -> odom), so there is deliberately
 # no AMCL and no map_server here. The global costmap reads SLAM's live /map.
@@ -114,7 +116,9 @@ controller_server:
       max_robot_pose_search_dist: 10.0
       # Existing 1s command timeout + 1s handling/braking budget. Check the
       # lease's entire arc expanded by speed_bound * 1s in both current grids.
-      # At 0.05m/s this requires 0.27m before motion; execution remains 0.22m.
+      # The execution disc is clearance_m, set per robot by the launch files from
+      # robots.json (0.22m TurtleBot3, 0.42m delivery robot). At 0.05m/s motion
+      # needs clearance_m + 0.05m; execution remains clearance_m.
       # Trials must verify physical stopping within 1s; no general guarantee.
       command_horizon_s: 2.0
       stationary_hold_s: 0.2

@@ -1,8 +1,9 @@
 # Gazebo simulation
 
 ROS 2 Jazzy uses [Gazebo Harmonic](https://gazebosim.org/docs/harmonic/ros_installation/).
-The existing Ubuntu 24.04 arm64 Dev Container supplies the packaged TurtleBot3
-Burger, its differential drive, LiDAR and odometry. All new geometry is local.
+The simulated robot is the custom delivery robot from the project proposal
+(see [Robot](#robot)). The packaged TurtleBot3 Burger that stood in for it
+earlier is still selectable. All geometry is local.
 
 ## Build and launch
 
@@ -31,6 +32,133 @@ ros2 launch carehome_simulation simulation.launch.py world:=minimal_room gui:=tr
 
 Use `gui:=false` for headless runs. Both care-home variants share the same layout;
 the normal variant has all routes open. No navigation map is generated or loaded.
+
+## Robot
+
+| | Custom delivery robot (default) | TurtleBot3 Burger (option) |
+| --- | --- | --- |
+| Name | `carehome_delivery_robot` | `turtlebot3_burger` |
+| Body | 0.60 × 0.50 m, 1.10 m tall | about 0.14 × 0.18 m, 0.19 m tall |
+| Drive | differential, wheels on the centre line (0.44 m apart, 0.08 m radius), four casters | differential, rear caster |
+| Turning circle | 0.39 m radius about its centre | 0.11 m |
+| Sensors | 360° LiDAR at 0.25 m (same scan characteristics as the Burger's), wheel odometry, IMU | 360° LiDAR at 0.18 m, wheel odometry, IMU |
+| Nav2 shape | rectangle footprint, 0.70 m inflation | 0.11 m circle, 0.55 m inflation |
+
+The custom robot carries one compartment per resident room and a locked
+medication compartment. They are visual only: compartment control is outside the
+project scope. It publishes and subscribes on the same topics and frames as the
+Burger (`/cmd_vel`, `/scan`, `/odom`, `/tf`, `/joint_states`; `odom`,
+`base_footprint`, `base_link`, `base_scan`), so SLAM, the bridge and the task
+manager are unchanged.
+
+Every launch file takes `robot:=`; the default comes from
+`carehome_simulation/config/robots.json`, which is the one list of robots and
+their dimensions. The environment variable `CAREHOME_ROBOT` changes the default
+for launch files and check scripts together:
+
+```bash
+ros2 launch carehome_navigation navigation.launch.py world:=care_home                          # custom robot
+ros2 launch carehome_navigation navigation.launch.py world:=care_home robot:=turtlebot3_burger # earlier robot
+ROBOT=turtlebot3_burger bash simulation/verify_navigation.sh                                    # check scripts
+```
+
+How the choice is applied:
+
+- **Gazebo.** The world files name one robot. The launch runs a copy of the
+  world with the selected robot in the `carehome_robot` include
+  (`carehome_simulation/robots.py`); the instance name, spawn position and the
+  ground-truth pose plugin are unchanged.
+- **Model.** `models/carehome_delivery_robot/model.sdf` is the Gazebo model and
+  `urdf/carehome_delivery_robot.urdf` the description for robot_state_publisher
+  and RViz. `tests/test_robot_model.py` checks that the two agree with each
+  other and with `robots.json`.
+- **LiDAR.** It sits in a slot between the drive base and the cabinet, on the
+  turning centre. The robot's own visuals carry a visibility flag the LiDAR
+  ignores, so the four slim posts of the slot do not appear in the scan. This
+  is a simulation simplification: a real robot would lose a few degrees behind
+  each post.
+- **Nav2.** `carehome_navigation/config/nav2_params.yaml` holds the shared
+  settings. `config/robots/carehome_delivery_robot.yaml` holds only what
+  differs (rectangle footprint, 0.70 m inflation, gentler accelerations); the
+  launch merges the two (`carehome_navigation/robot_params.py`). Cruise speed
+  (0.15 m/s) and turn rate (0.4 rad/s) are the same for both robots.
+- **Evaluation.** The blocked-door and delivery checks measure the gap to the
+  trolley with the robot's real body shape and heading, not a circle.
+
+- **Evaluation.** The blocked-door and delivery checks read which robot is
+  simulated from the running robot description, so they follow `robot:=` too;
+  `--robot` on a check only asserts what it should find.
+- **Own parameter files.** A command that passes `params_file:=` should also pass
+  `robot:=`: the file decides Nav2's footprint, the robot argument decides what
+  is simulated, and nothing reconciles the two.
+
+### Exploration still uses the TurtleBot
+
+`mission.launch.py` and `label_destination` default to `turtlebot3_burger`
+(`mission_default_robot` in `robots.json`) and do not follow `CAREHOME_ROBOT`.
+Exploration protects the robot with a disc about its centre: 0.22 m for the
+Burger. The custom robot needs 0.42 m to cover its corners when it turns. The
+disc radius is now one value per robot (`exploration_clearance_m`) that reaches
+the authority node, the Transition controller and the mission node from
+`robots.json`; for the TurtleBot nothing changes.
+
+With `robot:=carehome_delivery_robot` exploration does not work yet. Two trials
+on 1 December 2026 both ended `PARTIAL` about 17 s after `EXPLORING` began,
+before any Nav2 goal was sent and without the robot moving: no frontier had an
+admissible stand-off goal. Widening the stand-off distance from 0.8 m to 1.1 m
+made no difference, so that change was not kept. The cause was not diagnosed
+further. Even with goals, the arithmetic is tight: a 0.42 m disc plus the 0.1 m
+tracking allowance leaves a 0.16 m lane in a 1.2 m room door, against 0.56 m
+for the Burger. Making exploration work with the larger body is open work.
+
+### Checks run with the custom robot
+
+One run each on 1 December 2026, in the Dev Container (software rendering),
+after the last code change. These show the robot works; they are not a
+reliability measurement.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Simulation smoke | `bash simulation/verify.sh` | passed |
+| Layout, both worlds | `python3 simulation/check_care_home.py` | passed: LiDAR matched the geometry on at least 99% of rays at every pose; drove through each open doorway and turned 90° inside each room; stopped with its front face on the wall, bed and trolley with no creep |
+| Mapping | `python3 simulation/verify_mapping.py` | passed: drove the nurse-station exit, corridor and Room 2 entry while SLAM built the map; known map grew from 3.9 m² to 57.4 m²; a fresh restart started from an empty map |
+| Room 1 | `ROOM=room_1 bash simulation/verify_navigation.sh` | reached in 38.5 s, 0 recoveries |
+| Room 2 | `bash simulation/verify_navigation.sh` | reached in 60.5 s, 2 recoveries |
+| Room 3 | `ROOM=room_3 bash simulation/verify_navigation.sh` | reached in 102.0 s, 2 recoveries |
+| Blocked door | `bash simulation/verify_blocked_door.sh` | passed: never entered Room 2, body never closer than 0.43 m to the trolley, then reached Room 1 in 64.6 s |
+| Delivery, blocked | `bash simulation/verify_delivery_blockage.sh` | passed in 313 s: Room 2 postponed twice for persistent blockage, Room 1 delivered, staff alert at the request timeout; never closer than 0.54 m to the trolley |
+| Delivery, clear | `SCENARIO=clear bash simulation/verify_delivery_blockage.sh` | passed in 230 s: Rooms 3, 2, 1 delivered, no BLOCKED observation |
+
+Earlier runs the same day, before the review fixes, gave Room 1 38 s, Room 2
+60 s, Room 3 103 s and 123 s (2 and 6 recoveries), blocked door 0.37 m, and the
+clear delivery 233 s.
+
+What these runs also show:
+
+- **Room 3 ends off target.** Nav2 reported success each time, with the robot
+  inside the room, but by simulator ground truth it stopped 0.30 to 0.40 m from
+  the Room 3 goal (0.17 m and 0.19 m in Rooms 1 and 2). That is SLAM drift along
+  the corridor, the same effect the localisation evaluation measured with the
+  Burger, and it is not specific to this robot.
+- **The safety layer was not seen stepping in.** The collision monitor reported
+  no action in any run, as with the Burger.
+- **Known detector gap unchanged.** A third attempt at a blocked room that
+  follows a long detour can still look like progress for a while.
+
+The TurtleBot was re-checked after the change: Room 2 reached, layout check
+passed, blocked-door check passed when selected with `robot:=turtlebot3_burger`
+(the check read the robot from the simulation), and four minutes of
+`mission.launch.py` explored as before (11.9 m travelled, corridor and Room 1
+entered, 9 Nav2 goals succeeded and 15 failed, no clearance mismatch).
+
+One practical limit of the software-rendered container: starting the full
+delivery stack with `gui:=true` left Nav2 unable to come up in one attempt
+(the lifecycle bringup timed out under the extra rendering load). Starting
+headless and opening the window afterwards with `gz sim -g` on the same
+`GZ_PARTITION` worked each time.
+
+Unit tests: 414, all passing in the container (9 opt-in skips), including
+`RUN_NAV2_OWNERSHIP_INTEGRATION=1 python3 -m unittest tests.test_managed_goal_routing`.
 
 ## Sensor-based mapping
 
@@ -339,9 +467,12 @@ Fixes found while building this, now in the launch and test scripts:
 | Nurse station | Southwest; 3.6 × 5.925 m, 1.6 m entrance; blue counter/zone |
 | Kitchen/loading | Northwest; 3.6 × 5.925 m, 1.6 m entrance; tan counter/zone |
 
-The installed robot's collision envelope is approximately 0.14 × 0.178 m. A
-centred doorway passage leaves about 0.51 m on each side; layout checks use a
-more conservative 0.4 m swept diameter. Beds leave at least 2.35 m between their
+The custom robot's body is 0.60 × 0.50 m: a centred passage through a 1.2 m
+resident doorway leaves 0.35 m on each side, and its 0.39 m turning circle
+clears the jambs by 0.21 m. The Burger's collision envelope is approximately
+0.14 × 0.178 m (about 0.51 m each side); the original layout checks use a
+0.4 m swept diameter, and `tests/test_robot_model.py` repeats them with the
+custom robot's turning circle. Beds leave at least 2.35 m between their
 front face and the resident corridor wall. Walls are 0.15 m thick and 1 m high;
 solid beds (0.5 m high) and counters (0.7 m high) intersect the LiDAR plane.
 Visible solids have matching collision shapes. A continuous floor at z=0 has

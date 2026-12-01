@@ -100,7 +100,9 @@ collision avoidance and physical stopping; scheduling must not bypass them.
 
 ## Simulation boundary
 
-`carehome_simulation` uses the packaged TurtleBot3 Burger in Gazebo Harmonic.
+`carehome_simulation` runs the custom delivery robot in Gazebo Harmonic by default
+(`robot:=turtlebot3_burger` selects the packaged TurtleBot3 Burger; both expose the
+interface below).
 `/cmd_vel` accepts `geometry_msgs/Twist`; `/scan` publishes `sensor_msgs/LaserScan`
 in `base_scan` with sensor-data QoS; `/odom` publishes `nav_msgs/Odometry` in
 `odom` with child `base_footprint`. Gazebo supplies `odom -> base_footprint`;

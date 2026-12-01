@@ -10,6 +10,7 @@ from nav_msgs.msg import OccupancyGrid
 from rclpy.node import Node
 from std_msgs.msg import String
 from carehome_task_manager.node import durable_qos
+from carehome_simulation.robots import mission_default_robot, robot_names, robot_profile
 from .labels import save_label
 from .mission_node import grid_from_message
 
@@ -51,7 +52,7 @@ class LabelNode(Node):
                 raise ValueError('orientation must be planar and normalized')
             pose = (message.pose.position.x, message.pose.position.y, 2*math.atan2(q.z, q.w))
             save_label(self.options.file, self.state['map_session_id'], self.grid,
-                       self.options.room, pose)
+                       self.options.room, pose, self.options.clearance)
             self.get_logger().info('saved %s in %s' % (self.options.room, self.options.file))
             self.done = True
         except (OSError, ValueError, TypeError, KeyError) as exc:
@@ -62,7 +63,14 @@ def main(args=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--file', required=True)
     parser.add_argument('--room', required=True)
+    parser.add_argument('--robot', default=mission_default_robot(), choices=robot_names(),
+                        help='robot the mission runs with (same default as mission.launch.py); '
+                             'sets the clear floor a label needs')
+    parser.add_argument('--clearance', type=float, default=None,
+                        help="clear radius a label needs in metres; default is the robot's")
     options, ros_args = parser.parse_known_args(args)
+    if options.clearance is None:
+        options.clearance = robot_profile(options.robot)['exploration_clearance_m']
     rclpy.init(args=ros_args)
     node = LabelNode(options)
     try:
