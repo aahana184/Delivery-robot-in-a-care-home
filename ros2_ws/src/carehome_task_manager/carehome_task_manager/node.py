@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 
 from action_msgs.msg import GoalStatus
-from nav2_msgs.action import FollowPath, NavigateToPose
+from nav2_msgs.action import ComputePathToPose, FollowPath, NavigateToPose
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.clock import Clock, ClockType
@@ -30,10 +30,12 @@ from .nav2_bridge import Nav2Bridge
 
 
 def classify_nav2_failure(status, code, message):
-    if (status == GoalStatus.STATUS_ABORTED
-            and code == FollowPath.Result.PATIENCE_EXCEEDED
-            and not message.strip()):
+    if status != GoalStatus.STATUS_ABORTED:
+        return FailureReason.UNKNOWN
+    if code == FollowPath.Result.PATIENCE_EXCEEDED:
         return FailureReason.NAVIGATION_TIMEOUT
+    if code == ComputePathToPose.Result.NO_VALID_PATH:
+        return FailureReason.NO_PATH
     return FailureReason.UNKNOWN
 
 

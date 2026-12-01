@@ -29,6 +29,8 @@ class RosPairTests(unittest.TestCase):
         from task_manager.policy import FailureReason
 
         self.assertEqual(classify_nav2_failure(6, 104, ""), FailureReason.NAVIGATION_TIMEOUT)
-        self.assertEqual(classify_nav2_failure(6, 104, "FollowPath PATIENCE_EXCEEDED"), FailureReason.UNKNOWN)
+        self.assertEqual(classify_nav2_failure(6, 104, "controller timeout"), FailureReason.NAVIGATION_TIMEOUT)
+        self.assertEqual(classify_nav2_failure(6, 208, ""), FailureReason.NO_PATH)
+        self.assertEqual(classify_nav2_failure(5, 208, ""), FailureReason.UNKNOWN)
         self.assertEqual(classify_nav2_failure(4, 104, ""), FailureReason.UNKNOWN)
         self.assertEqual(classify_nav2_failure(6, 101, "patience exceeded"), FailureReason.UNKNOWN)

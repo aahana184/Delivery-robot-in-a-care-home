@@ -310,7 +310,8 @@ explicit `FailureReason.BLOCKED`, `NO_PATH` or `NAVIGATION_TIMEOUT` terminal
 failures. `INVALID_GOAL`, `CONFIGURATION`, `UNKNOWN` and action rejection remain
 terminal. `Nav2Bridge.classify_failure(status, code, message)` is an injectable
 boundary; its default is `UNKNOWN`. The Jazzy node maps an aborted goal carrying
-`FollowPath.Result.PATIENCE_EXCEEDED` (104) to `NAVIGATION_TIMEOUT`. The
+`FollowPath.Result.PATIENCE_EXCEEDED` (104) to `NAVIGATION_TIMEOUT` and an aborted
+`ComputePathToPose.Result.NO_VALID_PATH` (208) to `NO_PATH`. The
 bridge retains the raw status, code and text. Other unclassified errors remain
 `UNKNOWN`.
 
