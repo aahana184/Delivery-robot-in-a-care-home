@@ -35,12 +35,15 @@ def durable_qos(depth):
 
 def resolve_scenario_path(scenario,scenario_file):
     if scenario_file:
-        return Path(scenario_file)
-    if not scenario:
+        path = Path(scenario_file)
+    elif scenario:
+        share = Path(get_package_share_directory('carehome_task_manager'))
+        path = share / 'config' / 'scenarios' / f'{scenario}.json'
+    else:
         raise ValueError('set the "scenario" or "scenario_file" parameter')
-    share = Path(get_package_share_directory('carehome_task_manager'))
-    return share / 'config' / 'scenarios' / f'{scenario}.json'
-
+    if not path.is_file():
+        raise ValueError(f'scenario file not found: {path}')
+    return path
 
 def known_destinations(destinations_file):
     if not destinations_file:
@@ -91,10 +94,10 @@ class RequestSender(Node):
         self.create_timer(0.1, self._tick)
         self.get_logger().info(
             f'scenario {self.scenario.name}: {len(self.scenario.requests)} requests from {path}; '
-            'waiting for delivery readiness')
-        pending = self.scenario.metadata.get('pending')
-        if pending:
-            self.get_logger().warning(f'running PENDING scenario {self.scenario.name}: {pending}')
+            f'world {self.scenario.metadata.get("world", "unspecified")}, '
+            f'request_timeout_s {self.scenario.metadata.get("request_timeout_s", "unspecified")} '
+            '(check these match the launched world and task manager); waiting for delivery readiness')
+       
 
     @staticmethod
     def run_identity(message):
@@ -243,11 +246,12 @@ def main(args=None):
             rclpy.spin_once(node, timeout_sec=0.1)
         if node.exit_when_done:
             code = node.outcome()
-    except (ValueError, RuntimeError) as error:
+    except (ValueError, RuntimeError, OSError) as error:
         print(f'request_sender: {error}', file=sys.stderr)
         code = 2
     except (KeyboardInterrupt, ExternalShutdownException):
-        pass
+        if node is not None and node.exit_when_done and not node.finished:
+            code = 3
     finally:
         if node is not None:
             node.destroy_node()

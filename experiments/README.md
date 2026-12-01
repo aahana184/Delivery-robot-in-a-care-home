@@ -84,19 +84,21 @@ Scenarios:
 - S3, world care_home_blocked: trolley removed after 180 s (PENDING: removal not built yet).
 - S4, world care_home_blocked: urgent Room 2 blocked for the whole run.
 - S5, world care_home: urgent request arrives 30 s in (a control, because both controllers pick the same order).
-- S6, world care_home_all_blocked: all three doorways blocked; nothing can be delivered.
+- S6, world care_home_all_blocked: all three doorways blocked for the whole run, so nothing can be delivered. Adaptive postpones and retries each request, then fails it with a staff alert at request_timeout_s. Baseline keeps trying the first request and never gives up, because it has no time limit yet.
 
-Run scenarios through the experiment runner (experiments/ros_pair.py). It starts the world, grant readiness, applies the scenario's request_timeout_s to the task manager for both controllers, and starts the sender with simulation time. The delivery launch files default to 300 s, so starting a scenario by hand would use a different timeout. 
+Scenarios are meant to be run through the experiment runner (experiments/ros_pair.py), which starts the world, grants readiness, applies the scenario's request_timeout_s to the task manager for both controllers, and starts the sender with simulation time. The runner arrives with PR #8; until then scenarios cannot be run end to end. The delivery launch files default to 300 s, so starting a scenario by hand uses a different timeout.
 
-To run the sender by hand (for debugging):
+The sender only waits for delivery readiness; something else (the runner, or the mission controller) has to grant it. To run the sender by hand (for debugging):
 
     ro2 run carehome_task_manager request_sender --ros-args -p scenario:=s4 -p use_sim_time:=true
 
 The sender:
 
-- waits for delivery readiness and does not grant it itself;
+- logs the scenario's world and request_timeout_s at start-up, so a mismatched launch shows in the log;
 - refuses to start without simulation time (use -p require_sim_time:=false only with the wall-clock mock);
 - refuses pending scenarios unless -p allow_pending:=true is set;
 - warns if it starts more than 2 s after the grant;
 - logs any request the task manager rejects;
-- with -p exit_when_done:=true, waits up tp 5 s for the task manager to reply to every request, and exits with code 1 if any request was rejected or got no reply.
+- with -p exit_when_done:=true, waits up tp 5 s for the task manager to reply to every request. 
+
+Exit codes: 0 all requests sent and accepted; 1 a request was rejected or got no reply; 2 configuration error (unknown scenario, wrong clock, pending scenario, invalid file); 3 stopped before all requests were sent.
