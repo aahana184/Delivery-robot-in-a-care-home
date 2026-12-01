@@ -109,7 +109,47 @@ admissible stand-off goal. Widening the stand-off distance from 0.8 m to 1.1 m
 made no difference, so that change was not kept. The cause was not diagnosed
 further. Even with goals, the arithmetic is tight: a 0.42 m disc plus the 0.1 m
 tracking allowance leaves a 0.16 m lane in a 1.2 m room door, against 0.56 m
-for the Burger. Making exploration work with the larger body is open work.
+for the Burger. At that checkpoint, exploration with the larger body was open work.
+
+The bounded subcell fallback addresses a subsequently recorded startup sampling
+case: no 0.62 m cell-centred endpoint survived, while an off-cell endpoint passed
+the same exact grid and native checks. It keeps all cell-centred choices when
+available, samples at most 32 cells × 24 offsets otherwise, and preserves the
+0.42/0.52/0.62 m execution/planning/stopping requirements. Nearby sensing goals
+must request a meaningful new heading; unchanged successful sensing is deferred.
+The bounded live check on 1 December remained safely stationary and ended
+`PARTIAL` with 695 frontier cells and zero navigation attempts. Its different
+initial scan/map left no continuous 0.62 m endpoint: the maximum cell-centre
+SLAM clearance was 0.5668 m, and even the half-cell diagonal upper bound was
+0.6022 m. This is retained as a negative regression; the earlier snapshot is
+only an offline positive. Controller execution, stopping and mapping gain from
+refinement remain unverified, so no full mission followed. Evidence is under
+`simulation/outputs/subcell-refinement-2026-12-01/` (local, not included by Git).
+
+Follow-up (1 December, `outputs/subcell-refinement-2026-12-01/observability/`):
+the pinned SLAM startup-evidence patch admits a finite `startup_scan_count: 3`
+batch while stationary, then retains the existing 0.1 m / 0.1 rad motion gates.
+The wrapper owns the unchanged 0.2 s cadence; the redundant native 3600 s gate
+and floating-point duplicate time comparison no longer discard the batch.
+Occupancy confidence, unknown handling, robot geometry and Nav2 settings remain
+unchanged. `.devcontainer/setup.sh` builds both pinned patches in a separate,
+patch-keyed source cache, preserving earlier caches. No sensing manoeuvre is needed.
+
+Three fresh Gazebo initialisations gained 20.055, 15.265 and 18.850 m² known free
+area and stopped safely. First-goal results were success, endpoint-invalidation
+abort after rotation, success. One subsequent fixed-config mission reached
+`READY_FOR_DELIVERY_WITH_RESIDUALS` at ROS 365.542 s with 356 frontiers and
+17.3625 m² unknown; this is **not COMPLETE**. All room labels were manual; one
+initial corridor label was corrected before handover, with the original retained.
+The matching exploration cancellation result (364.574 s) preceded delivery grant
+(366.158 s). Room 1 returned Nav2 success and `DELIVERED` at 398.476 s; offline
+truth confirms physical room entry. Final target error was **0.20209 m**, outside
+the unchanged 0.20 m point tolerance. This is an operational room-delivery demo,
+not a passing strict physical point-arrival check or a reliability guarantee.
+Final regressions: 428 run, 419 passed, nine existing opt-in skips. Local MCAPs,
+source/config identities, manual-input records and audits are retained; they are
+not automatically available through GitHub. Historical SLAM obstacle persistence
+remains a separate unresolved reliability issue.
 
 ### Checks run with the custom robot
 
