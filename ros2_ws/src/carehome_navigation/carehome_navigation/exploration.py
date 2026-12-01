@@ -136,6 +136,8 @@ class FrontierGoal:
     evidence: str = ''
     frontier: tuple = ()
     start_evidence: str = ''
+    refined: bool = False
+    sensing_evidence: str = ''
 
     @property
     def pose_key(self):
@@ -157,9 +159,78 @@ class Survey:
     blocked_start: str = ''
 
 
+def _subcell_goals(grid, master, position, associations, distances, *,
+                   goal_clearance, route_clearance, reach, robot_yaw,
+                   goal_tolerance, yaw_tolerance, sensing_turn, approach_m,
+                   start_evidence, max_goals, rejected):
+    """Bounded endpoint sampling fallback; never a path certificate.
+
+    At most32 cells x24 samples. The support erosion is a necessary bound:
+    moving a centre by d cannot improve its obstacle clearance by more than d.
+    Every positive still uses exact disks and the usual native planner/check.
+    """
+    radius=grid.resolution
+    support=max(0.,goal_clearance-.4*radius*math.sqrt(2))
+    cells=grid.cells_clear_in(master,support,grid.eroded_cells(support))
+    cells=sorted(cells & associations.keys(),key=lambda c:(distances[c],c))[:32]
+    rejected['subcell_cells']=len(cells)
+    offsets=[(x/5,y/5) for x in range(-2,3) for y in range(-2,3) if x or y]
+    c,s=math.cos(grid.origin[2]),math.sin(grid.origin[2])
+    samples=[]
+    for cell in cells:
+        cx,cy=grid.world(*cell)
+        for dx,dy in offsets:
+            rejected['subcell_samples']+=1
+            distance=math.hypot(dx,dy)*radius
+            x,y=cx+(c*dx-s*dy)*radius,cy+(s*dx+c*dy)*radius
+            if not grid.clear(x,y,goal_clearance):
+                rejected['slam_endpoint']+=1;continue
+            if not master.clear(x,y,goal_clearance):
+                rejected['master_endpoint']+=1;continue
+            # This enclosing disk contains the COMPLETE centre-to-sample sweep,
+            # rather than inferring a connection from two safe endpoints.
+            if not (grid.clear(cx,cy,route_clearance+distance) and
+                    master.clear(cx,cy,route_clearance+distance)):
+                rejected['route_or_robot_clearance']+=1;continue
+            near=math.dist(position,(x,y))<=goal_tolerance
+            associated=None
+            for depth,boundary,cluster in associations[cell]:
+                if depth*radius+distance>reach*radius:continue
+                fx,fy=grid.world(*boundary);yaw=math.atan2(fy-y,fx-x)
+                if near and (robot_yaw is None or
+                        abs(math.remainder(yaw-robot_yaw,2*math.pi))<=yaw_tolerance+sensing_turn):
+                    continue
+                associated=(yaw,cluster);break
+            if associated is None:
+                rejected['subcell_heading']+=1;continue
+            samples.append((x,y,associated[0],distances[cell]*radius+distance,
+                            associated[1],near))
+    # Prefer the interior of the sampled admissible region over its first
+    # barely-clear edge. Do not fill the result with tiny equivalent offsets.
+    goals=[]
+    while samples and len(goals)<max_goals:
+        mx=sum(p[0] for p in samples)/len(samples);my=sum(p[1] for p in samples)/len(samples)
+        point=min(samples,key=lambda p:((p[0]-mx)**2+(p[1]-my)**2,p[3],p[0],p[1],p[2]))
+        x,y,yaw,length,cluster,near=point
+        key=(round(x/.05),round(y/.05));anchor=(key[0]*.05,key[1]*.05)
+        evidence=(grid.fingerprint(*anchor,approach_m+goal_clearance+.05*math.sqrt(2))+
+                  master.fingerprint(*anchor,approach_m+goal_clearance+.05*math.sqrt(2)))
+        sensing=''
+        if near:
+            start_key=(round(position[0]/.05),round(position[1]/.05))
+            start_anchor=(start_key[0]*.05,start_key[1]*.05)
+            sensing=(repr(start_key)+grid.fingerprint(*start_anchor,approach_m+goal_clearance+goal_tolerance)+
+                     master.fingerprint(*start_anchor,approach_m+goal_clearance+goal_tolerance))
+        goals.append(FrontierGoal(x,y,yaw,length,evidence,cluster,start_evidence,True,sensing))
+        samples=[p for p in samples if math.dist(p[:2],(x,y))>=.25 and
+                 (round(p[0]/.05),round(p[1]/.05))!=key]
+    return goals
+
+
 def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0,
            master=None, max_approaches=3, tracking_allowance=0.0, start_transition_m=0.5,
-           remaining_transition_m=None, start_admission=None):
+           remaining_transition_m=None, start_admission=None, robot_yaw=None,
+           yaw_tolerance=.4, sensing_turn=.1):
     """Four-connected, footprint-eroded free-space reachability; unknown is blocked.
 
     A frontier is a free cell adjacent to unknown. Goals stand back in known free
@@ -171,6 +242,9 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
             or not math.isfinite(goal_tolerance) or goal_tolerance < 0
             or not math.isfinite(tracking_allowance) or tracking_allowance < 0
             or not math.isfinite(start_transition_m) or start_transition_m <= 0
+            or not math.isfinite(yaw_tolerance) or yaw_tolerance<0
+            or not math.isfinite(sensing_turn) or sensing_turn<0
+            or (robot_yaw is not None and not math.isfinite(robot_yaw))
             or type(max_approaches) is not int or not 1<=max_approaches<=3):
         raise ValueError('invalid clearance or frontier approach distance')
     remaining = start_transition_m if remaining_transition_m is None else remaining_transition_m
@@ -239,7 +313,9 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
                 distances[other]=distance+1
                 heapq.heappush(queue,(distance+1,other))
     remaining, goals = set(frontier), []
-    rejected={'master_endpoint':0,'route_or_robot_clearance':0}
+    rejected={'slam_endpoint':0,'master_endpoint':0,'route_or_robot_clearance':0,
+              'subcell_cells':0,'subcell_samples':0,'subcell_heading':0}
+    associations={}
     reach = math.ceil(approach_m/grid.resolution)
     while remaining:
         first = min(remaining)
@@ -251,6 +327,10 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
                     remaining.remove(other)
                     cluster.append(other)
                     queue.append(other)
+        cx = sum(c[0] for c in cluster)/len(cluster)
+        cy = sum(c[1] for c in cluster)/len(cluster)
+        centroid=grid.world(cx,cy)
+        cluster_key=(round(centroid[0]/.05),round(centroid[1]/.05),len(cluster))
         # Associate a stand-off goal with a frontier using only a short free-space
         # flood. A Euclidean-only association could look through an intervening wall.
         candidates = {}
@@ -260,16 +340,19 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
             here, depth, boundary = queue.popleft()
             if here in distances and here in goal_safe:
                 candidates[here] = (depth, boundary)
-            elif here in slam_goal_safe:
+            elif here not in slam_goal_safe:
+                rejected['slam_endpoint']+=1
+            else:
                 rejected['master_endpoint' if here not in goal_safe else 'route_or_robot_clearance']+=1
+            if master is not None and here in distances and here in safe:
+                prior=associations.get(here,[])
+                associations[here]=sorted(set(prior+[(depth,boundary,cluster_key)]))[:3]
             if depth < reach:
                 for other in grid.neighbours(here):
                     if other in free and other not in seen:
                         seen.add(other)
                         queue.append((other, depth+1, boundary))
         if candidates:
-            cx = sum(c[0] for c in cluster)/len(cluster)
-            cy = sum(c[1] for c in cluster)/len(cluster)
             ranked=sorted(candidates,key=lambda c:(candidates[c][0],distances[c],
                           (c[0]-cx)**2+(c[1]-cy)**2,c))
             targets=[ranked[0]]
@@ -282,8 +365,6 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
                 for target in ranked:
                     if len(targets)>=max_approaches:break
                     if target not in targets:targets.append(target)
-            centroid=grid.world(cx,cy)
-            cluster_key=(round(centroid[0]/.05),round(centroid[1]/.05),len(cluster))
             for target in targets:
                 x,y=grid.world(*target);fx,fy=grid.world(*candidates[target][1])
                 evidence=('' if master is None else
@@ -292,6 +373,12 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
                 goals.append(FrontierGoal(x,y,math.atan2(fy-y,fx-x),
                              distances[target]*grid.resolution,evidence,cluster_key,
                              start_evidence))
+    if not goals and master is not None:
+        goals=_subcell_goals(grid,master,position,associations,distances,
+            goal_clearance=goal_clearance,route_clearance=route_clearance,
+            reach=reach,robot_yaw=robot_yaw,goal_tolerance=goal_tolerance,
+            yaw_tolerance=yaw_tolerance,sensing_turn=sensing_turn,approach_m=approach_m,
+            start_evidence=start_evidence,max_goals=max_approaches,rejected=rejected)
     return Survey(len(frontier),tuple(sorted(goals,key=lambda g:(g.path_length,g.x,g.y))),
                   True,master is not None,tuple(rejected.items()))
 
@@ -327,6 +414,7 @@ class ExplorationPolicy:
         self.deferred = {}
         self.deferred_since = None
         self.blocked_start_since = None
+        self.sensed = set()
 
     def ranked_goals(self, goals):
         """Service least-attempted regions first, shortest safe path within ties.
@@ -369,7 +457,9 @@ class ExplorationPolicy:
         self.empty_since = None
         if self.total_attempts >= self.work_limit:
             return Choice('PARTIAL','finite exploration work budget exhausted with residual frontiers')
-        candidates = [g for g in self.ranked_goals(view.goals) if self.pose_attempts.get(g.pose_key, 0) < self.max_attempts]
+        candidates = [g for g in self.ranked_goals(view.goals)
+                      if self.pose_attempts.get(g.pose_key, 0) < self.max_attempts and
+                      not (g.sensing_evidence and g.sensing_evidence in self.sensed)]
         for goal in candidates:
             if self.can_attempt(goal, now):
                 self.attempts[goal.key] = self.attempts.get(goal.key, 0)+1
@@ -392,6 +482,7 @@ class ExplorationPolicy:
         return Choice('PARTIAL', 'residual frontiers unreachable or attempt budgets exhausted')
 
     def can_attempt(self, goal, now):
+        if goal.sensing_evidence and goal.sensing_evidence in self.sensed:return False
         if self.total_attempts>=self.work_limit or self.pose_attempts.get(goal.pose_key,0)>=self.max_attempts:
             return False
         unchanged=bool(goal.evidence) and self.deferred.get(goal.pose_key)==goal.evidence
@@ -402,6 +493,7 @@ class ExplorationPolicy:
         return not unchanged and now>=self.eligible.get(eligibility,0)
 
     def finished(self, goal, succeeded, now, *, defer_unchanged=True):
+        if succeeded and goal.sensing_evidence:self.sensed.add(goal.sensing_evidence)
         # Success without new map information must also be bounded.
         self.eligible[goal.pose_key if goal.evidence else goal.key] = now+self.retry_s
         # Missing execution evidence is not a negative endpoint observation.

@@ -810,6 +810,23 @@ Global mapping plateau, exhaustive unknown-information bounds, a 60 s cumulative
 correction/grid-phase window and successful-stop counts are not delivery barriers.
 Useful unexplored space may remain. No unknown cell becomes traversable.
 
+Fresh SLAM uses a bounded three-scan stationary evidence batch before the normal
+0.1 m / 0.1 rad admission gates resume. `startup_scan_count` is bounded to 1–5
+(upstream-compatible default 1; project config 3). The wrapper alone enforces
+scan cadence, pause/throttle and startup stabilisation; Karto's duplicate time/
+motion admission is disabled after that filter. Matching, occupancy confidence,
+unknown cells and all navigation certificates remain unchanged. This collects
+actual observations and does not authorise motion or delivery by itself.
+
+Frontier selection retains cell-centred goals. Only when none pass the grid checks,
+it examines at most 32 reachable cells with 24 subcell offsets each. Exact
+SLAM/master endpoint disks, a swept connection to the reachable cell centre and
+normal NavFn/native preflight remain mandatory. Surveys report `slam_endpoint`
+rejections and subcell work counts. A refined goal already within XY tolerance
+needs a heading change larger than the configured yaw tolerance plus SLAM's
+minimum travel heading. Successful sensing cannot repeat under unchanged local
+map evidence; existing pose/work budgets and cooldowns remain authoritative.
+
 Committed SLAM `/pose` (`map`, `base_footprint`) is paired with exact scan-time
 `odom -> base_footprint`; the live map-to-odom transform must agree numerically.
 Motion-compensated innovations remain diagnostics, not an absolute-accuracy
