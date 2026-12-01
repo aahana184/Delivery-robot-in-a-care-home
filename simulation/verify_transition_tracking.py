@@ -107,7 +107,7 @@ def grids():
 def position():
  t=tf.lookup_transform('map','base_footprint',Time()).transform;return (t.translation.x,t.translation.y,2*math.atan2(t.rotation.z,t.rotation.w))
 topics=['/clock','/scan','/map','/odom','/tf','/tf_static','/simulation/ground_truth','/cmd_vel_nav','/cmd_vel_smoothed','/cmd_vel','/mission/path_validation','/mission/path_validation_costmap','/mission/validated_path','/mission/preflight_path','/mission/preflight_costmap','/mission/transition_state','/global_costmap/costmap_raw','/global_costmap/costmap_raw_updates','/local_costmap/costmap_raw','/local_costmap/published_footprint','/lookahead_point','/received_global_plan','/is_rotating_to_heading','/follow_path/_action/status','/follow_path/_action/feedback','/navigate_to_pose/_action/status','/transition_tracking/events','/transition_controller/events','/transition_controller/costmap']
-command=['ros2','launch','carehome_navigation','navigation.launch.py','world:=care_home','gui:=false','rviz:=false','allow_unknown:=false','allow_topic_goals:=false','params_file:='+str(out/'params.yaml')]
+command=['ros2','launch','carehome_navigation','navigation.launch.py','world:=care_home','robot:=turtlebot3_burger','gui:=false','rviz:=false','allow_unknown:=false','allow_topic_goals:=false','params_file:='+str(out/'params.yaml')]
 (out/'invocation.json').write_text(json.dumps({'argv':command,'mode':a.mode,'heading':a.heading,'rotate_case':a.rotate_case,'negative':a.negative,'cancel_after':a.cancel_after,'topics':topics,'ground_truth':'recorder only; offline evaluation','input':'recorded estimated path, rigidly expressed in live SLAM frame; independent native preflight/guards','not_full_mission':True},indent=2)+'\n')
 code=1
 try:

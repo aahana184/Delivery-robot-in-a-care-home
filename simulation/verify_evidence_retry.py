@@ -124,7 +124,7 @@ assert text.count(needle)==1
 derived=text.replace(needle,needle+"\n                   remappings=[('/odom','/verification/authority_odom')],")
 launchfile=OUT/'component.launch.py';launchfile.write_text(derived)
 (OUT/'launch-difference.json').write_text(json.dumps({'original':str(base),'original_sha256':hashlib.sha256(base.read_bytes()).hexdigest(),'only_change':"authority-only /odom remap to unchanged-message test relay; production files and all other inputs unchanged"},indent=2))
-command=['ros2','launch',str(launchfile),'world:=care_home','gui:=false','rviz:=false','allow_unknown:=false','allow_topic_goals:=false']
+command=['ros2','launch',str(launchfile),'world:=care_home','gui:=false','rviz:=false','allow_unknown:=false','allow_topic_goals:=false','robot:=turtlebot3_burger']
 topics=['/clock','/map','/pose','/scan','/odom','/verification/authority_odom','/tf','/tf_static','/cmd_vel_nav','/cmd_vel_smoothed','/cmd_vel','/collision_monitor_state','/plan','/received_global_plan','/mission/path_validation','/mission/transition_state','/mission/preflight_map','/mission/preflight_costmap','/mission/preflight_path','/mission/validated_path','/mission/path_validation_costmap','/verification/classification','/navigate_to_pose/_action/status','/navigate_to_pose/_action/feedback','/follow_path/_action/status','/follow_path/_action/feedback']
 (OUT/'invocation.json').write_text(json.dumps({'launch':command,'topics':topics,'domain':186,'mission_launched':False,'ground_truth_used':False,'injected_fault':'withhold real odometry ONLY from native authority test relay','robot_and_configuration_unchanged':True,'wall_bound_s':155},indent=2))
 ll=(OUT/'launch.log').open('w');bl=(OUT/'bag.log').open('w');report={};code=1

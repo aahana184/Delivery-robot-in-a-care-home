@@ -1,0 +1,60 @@
+{
+  "default_robot": "carehome_delivery_robot",
+  "mission_default_robot": "turtlebot3_burger",
+  "robots": {
+    "carehome_delivery_robot": {
+      "description": "Custom differential-drive delivery robot from the project proposal: 0.60 x 0.50 m body, 1.10 m tall, one compartment per resident plus a locked medication compartment, 360 degree LiDAR, wheel encoders and IMU.",
+      "gazebo_model": "carehome_delivery_robot",
+      "model_package": "carehome_simulation",
+      "urdf_package": "carehome_simulation",
+      "urdf": "urdf/carehome_delivery_robot.urdf",
+      "spawn_z_m": 0.01,
+      "footprint_m": [
+        [
+          0.3,
+          0.25
+        ],
+        [
+          0.3,
+          -0.25
+        ],
+        [
+          -0.3,
+          -0.25
+        ],
+        [
+          -0.3,
+          0.25
+        ]
+      ],
+      "height_m": 1.1,
+      "wheel_separation_m": 0.44,
+      "wheel_radius_m": 0.08,
+      "lidar_offset_m": [
+        0.0,
+        0.0,
+        0.25
+      ],
+      "exploration_clearance_m": 0.42
+    },
+    "turtlebot3_burger": {
+      "description": "TurtleBot3 Burger, the stand-in used before the custom robot existed. Kept as an option.",
+      "gazebo_model": "turtlebot3_burger",
+      "model_package": "turtlebot3_gazebo",
+      "urdf_package": "turtlebot3_gazebo",
+      "urdf": "urdf/turtlebot3_burger.urdf",
+      "spawn_z_m": 0.02,
+      "radius_m": 0.11,
+      "height_m": 0.19,
+      "wheel_separation_m": 0.16,
+      "wheel_radius_m": 0.033,
+      "lidar_offset_m": [
+        -0.032,
+        0.0,
+        0.18
+      ],
+      "exploration_clearance_m": 0.22,
+      "front_extent_m": 0.038
+    }
+  }
+}

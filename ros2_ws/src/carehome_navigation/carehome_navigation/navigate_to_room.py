@@ -40,6 +40,7 @@ class RoomNavigator(Node):
         self.tf = Buffer()
         self.listener = TransformListener(self.tf, self)
         self.truth = None
+        self.truth_yaw = 0.0
         self.feedback = None
         self.create_subscription(TFMessage, '/simulation/ground_truth', self._truth, 10)
 
@@ -47,6 +48,9 @@ class RoomNavigator(Node):
         for transform in message.transforms:
             if transform.child_frame_id == 'carehome_robot':
                 self.truth = transform.transform.translation
+                q = transform.transform.rotation
+                self.truth_yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
+                                            1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
     def _feedback(self, message):
         self.feedback = message.feedback

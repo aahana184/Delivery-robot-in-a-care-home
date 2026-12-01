@@ -15,6 +15,9 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from carehome_navigation.robot_params import nav2_params_for
+from carehome_simulation.robots import default_robot, robot_names, robot_profile
+
 NAV2_NODES = [
     # (package, executable, remappings)
     ('nav2_controller', 'controller_server', [('cmd_vel', 'cmd_vel_nav')]),
@@ -36,13 +39,22 @@ def delayed_nav2(context):
     exist").
     """
     params = LaunchConfiguration('params_file').perform(context)
+    robot = LaunchConfiguration('robot', default=default_robot()).perform(context)
+    if not params:
+        # Shared settings plus the selected robot's own (config/robots/<robot>.yaml).
+        share = Path(get_package_share_directory('carehome_navigation'))
+        params = str(nav2_params_for(share / 'config', robot))
     nav2_delay = float(LaunchConfiguration('nav2_delay_s').perform(context))
     lifecycle_delay = float(LaunchConfiguration('lifecycle_delay_s').perform(context))
     allow_unknown = LaunchConfiguration('allow_unknown').perform(context).lower() == 'true'
     allow_topic_goals = LaunchConfiguration('allow_topic_goals').perform(context).lower() == 'true'
     controller=yaml.safe_load(Path(params).read_text())['controller_server']['ros__parameters']
+    # One exploration clearance for the authority, the Transition controller and the mission:
+    # they refuse to work together unless the three values are identical.
+    clearance = LaunchConfiguration('clearance_m', default='').perform(context)
+    clearance = float(clearance) if clearance else float(robot_profile(robot)['exploration_clearance_m'])
     authority=Node(package='carehome_navigation', executable='exploration_path_check', output='screen',
-                   parameters=[{'use_sim_time':True,
+                   parameters=[{'use_sim_time':True, 'clearance_m': clearance,
                      'tracking_allowance_m':float(LaunchConfiguration('tracking_allowance_m',default='0.1').perform(context)),
                      'start_transition_max_m':float(LaunchConfiguration('start_transition_max_m',default='0.5').perform(context)),
                      'goal_position_tolerance_m':float(controller['general_goal_checker']['xy_goal_tolerance'])}])
@@ -50,7 +62,8 @@ def delayed_nav2(context):
         Node(package=package, executable=executable, name=executable, output='screen',
              parameters=[params, {'use_sim_time': True},
                          {'GridBased.allow_unknown': allow_unknown} if executable == 'planner_server' else {},
-                         {'Transition.tracking_allowance_m':float(LaunchConfiguration('tracking_allowance_m',default='0.1').perform(context)),
+                         {'Transition.clearance_m': clearance,
+                          'Transition.tracking_allowance_m':float(LaunchConfiguration('tracking_allowance_m',default='0.1').perform(context)),
                           'Transition.start_transition_max_m':float(LaunchConfiguration('start_transition_max_m',default='0.5').perform(context)),
                           'Transition.stop_tolerance_m':float(controller['general_goal_checker']['xy_goal_tolerance'])}
                          if executable=='controller_server' else {}],
@@ -81,13 +94,18 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='care_home',
                               choices=['care_home', 'care_home_blocked']),
+        DeclareLaunchArgument('robot', default_value=default_robot(), choices=robot_names(),
+                              description='Robot to simulate and to load Nav2 settings for'),
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('allow_unknown', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('allow_topic_goals', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('clearance_m', default_value='',
+                              description="Exploration safety disc radius; empty uses the robot's"),
         DeclareLaunchArgument('tracking_allowance_m', default_value='0.1'),
         DeclareLaunchArgument('start_transition_max_m', default_value='0.5'),
-        DeclareLaunchArgument('params_file', default_value=str(nav_share / 'config/nav2_params.yaml')),
+        DeclareLaunchArgument('params_file', default_value='',
+                              description="Full Nav2 parameter file; empty uses the selected robot's"),
         DeclareLaunchArgument('nav2_delay_s', default_value='8.0',
                               description='Wall seconds before Nav2 starts, so SLAM has a first map'),
         DeclareLaunchArgument('lifecycle_delay_s', default_value='6.0',
@@ -96,6 +114,7 @@ def generate_launch_description():
         GroupAction(scoped=True, actions=[IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(sim_share / 'launch/mapping.launch.py')),
             launch_arguments={'world': LaunchConfiguration('world'),
+                              'robot': LaunchConfiguration('robot'),
                               'gui': LaunchConfiguration('gui'),
                               'rviz': 'false'}.items())]),
         Node(package='rviz2', executable='rviz2', name='rviz2', output='screen',
