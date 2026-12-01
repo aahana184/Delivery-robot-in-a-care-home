@@ -45,4 +45,6 @@ Desktop.ini
 
 # Generated localisation evaluation outputs
 /experiments/localisation_evaluation/data/
-/experiments/localisation_evaluation/results/
+# Large sample-level evaluation outputs
+/experiments/localisation_evaluation/results/**/trajectory_metrics.csv
+/experiments/localisation_evaluation/results/**/*.tmp

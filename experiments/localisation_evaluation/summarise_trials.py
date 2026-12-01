@@ -18,14 +18,18 @@ METRICS = [
     ("localisation_error_m", "max", "Maximum localisation error (cm)", 100),
     ("orientation_error_deg", "mean", "Mean orientation error (deg)", 1),
     ("orientation_error_deg", "rmse", "Orientation RMSE (deg)", 1),
-    ("latest_path_deviation_m", "mean", "Mean latest path deviation (cm)", 100),
-    ("latest_path_deviation_m", "rmse", "Latest path deviation RMSE (cm)", 100),
-    ("latest_path_deviation_m", "max", "Maximum latest path deviation (cm)", 100),
-    ("original_path_deviation_m", "mean", "Mean original path deviation (cm)", 100),
-    ("original_path_deviation_m", "rmse", "Original path deviation RMSE (cm)", 100),
-    ("original_path_deviation_m", "max", "Maximum original path deviation (cm)", 100),
+    ("ground_truth_path_deviation_m", "mean", "Mean ground-truth path deviation (cm)", 100),
+    ("ground_truth_path_deviation_m", "rmse", "Ground-truth path deviation RMSE (cm)", 100),
+    ("ground_truth_path_deviation_m", "max", "Maximum ground-truth path deviation (cm)", 100),
+    ("estimated_path_deviation_m", "mean", "Mean estimated path deviation (cm)", 100),
+    ("estimated_path_deviation_m", "rmse", "Estimated path deviation RMSE (cm)", 100),
+    ("estimated_path_deviation_m", "max", "Maximum estimated path deviation (cm)", 100),
     ("obstacle_clearance_m", "mean", "Mean obstacle clearance (cm)", 100),
     ("obstacle_clearance_m", "min", "Minimum obstacle clearance (cm)", 100),
+    ("estimated_final_goal_error_m", "value", "Estimated final goal error (cm)", 100),
+    ("ground_truth_final_goal_error_m", "value", "Ground-truth final goal error (cm)", 100),
+    ("within_goal_tolerance", "value", "Physical goal attainment (%)", 100),
+    ("inside_room", "value", "Room entry (%)", 100),
     ("duration_s", "value", "Simulation duration (s)", 1),
     ("matched_pose_percentage", "value", "Pose matching (%)", 1),
     ("zero_clearance_samples", "value", "Zero-clearance samples", 1)
@@ -39,20 +43,37 @@ def load_trial(trial):
         print(f"Warning: Results unavailable for {trial}")
         return {}
 
+    data = {}
+
     with file_path.open() as file:
-        return {
-            (row["metric"], row["statistic"]): (
-                float(row["value"])
-                if row["value"].strip().lower()
-                not in ("", "n/a", "none", "null")
-                else None
-            )
-            for row in csv.DictReader(file)
-        }
+        for row in csv.DictReader(file):
+            key = (row["metric"], row["statistic"])
+            value = row["value"].strip()
+
+            if key == ("navigation_status", "value"):
+                data[key] = value
+            elif value.lower() in ("", "n/a", "none", "null"):
+                data[key] = None
+            else:
+                data[key] = float(value)
+
+    return data
 
 
 def main():
     trial_data = [load_trial(trial) for trial in TRIALS]
+
+    statuses = [
+        trial.get(("navigation_status", "value"), "UNKNOWN")
+        for trial in trial_data
+    ]
+
+    success_count = statuses.count("SUCCEEDED")
+
+    print(f"Successful navigation trials: {success_count}/{len(TRIALS)}")
+
+    for name, status in zip(TRIALS, statuses):
+        print(f"{name}: {status}")
 
     output_dir = RESULTS_DIR / "combined"
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -65,15 +86,21 @@ def main():
 
         writer.writerow([
             "metric",
-            "trial_1",
-            "trial_2",
-            "trial_3",
+            *TRIALS,
             "mean",
             "sample_std",
             "minimum",
             "maximum",
             "valid_trials",
             "total_trials"
+        ])
+
+        writer.writerow([
+            "Navigation status",
+            *statuses,
+            "N/A", "N/A", "N/A", "N/A",
+            success_count,
+            len(TRIALS)
         ])
 
         for metric, statistic, label, factor in METRICS:
@@ -86,8 +113,8 @@ def main():
                 )
 
             valid_values = [
-                value for value in values
-                if value is not None
+                value for value, status in zip(values, statuses)
+                if value is not None and status == "SUCCEEDED"
             ]
 
             mean = (

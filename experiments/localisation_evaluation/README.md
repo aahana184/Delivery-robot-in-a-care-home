@@ -3,7 +3,7 @@
 
 ## 1. Overview
 
-This experiment evaluates the localisation accuracy, path-tracking
+This experiment evaluates the localisation accuracy, path deviation
 performance, obstacle clearance and repeatability of the autonomous
 care-home delivery robot.
 
@@ -18,7 +18,7 @@ The objectives are to:
 - Quantify positional and orientation localisation errors.
 - Evaluate deviation from planned navigation paths.
 - Measure the robot's clearance from environmental obstacles.
-- Assess navigation success and recovery behaviour.
+- Assess navigation status, room entry and physical goal attainment.
 - Evaluate repeatability across three independent trials.
 
 ## 3. Experimental setup
@@ -94,11 +94,12 @@ Calculates:
 
 - Positional localisation error.
 - Orientation error.
-- Path-tracking error.
+- Ground-truth and estimated path deviation.
 - Obstacle clearance.
 - Mean, RMSE, standard deviation and extreme values.
 - Pose matching percentage.
 - Number of zero-clearance samples.
+- Navigation status and final goal attainment.
 
 ### plot_trajectory.py
 
@@ -106,13 +107,14 @@ Generates two figures per trial:
 
 1. Trajectory comparison showing ground truth, estimated trajectory,
    initial planned path and environmental obstacles.
-2. Navigation performance showing path-tracking error and obstacle
+2. Navigation performance showing both path deviations and obstacle
    clearance over time.
 
 ### summarise_trials.py
 
-Aggregates the three formal trials and calculates the mean and
-sample standard deviation between trials.
+Aggregates a configurable number of trials and calculates the mean
+and sample standard deviation across successful Nav2 trials.
+Individual failed and unknown outcomes remain visible.
 
 ## 6. Data collection and synchronisation
 
@@ -193,52 +195,32 @@ Results are expressed in degrees.
 ### 8.3 Path deviation
 
 Path deviation is calculated as the shortest Euclidean
-distance between the ground-truth robot position and a
-recorded global navigation path.
-
-Each planned path is represented geometrically as a sequence
-of connected line segments.
+distance between a robot position and the most recently
+received global navigation path within the evaluation period.
 
 Two complementary measurements are calculated:
 
-#### Latest path deviation
+- Ground-truth path deviation: distance between the actual
+  Gazebo robot position and the latest navigation path.
+- Estimated path deviation: distance between the SLAM-estimated
+  robot position and the same navigation path.
 
-The ground-truth robot position is compared against the
-most recently received global navigation path at each
-sample timestamp.
+Estimated positions and navigation paths are transformed
+into Gazebo world coordinates using the fixed initial alignment.
 
-Because Nav2 repeatedly updates its global path, this
-measurement uses a dynamically changing reference path.
+Samples without an available navigation path are excluded.
+Estimated path deviation additionally requires a matched TF pose.
 
-#### Original path deviation
+Both measurements use a continuously updated reference path.
+Ground-truth deviation incorporates the effects of localisation
+inaccuracy, while estimated deviation describes proximity to
+the path within the robot's estimated coordinate system.
 
-The ground-truth robot position is compared against the
-first valid global navigation path received within the
-evaluation time window.
+Neither measurement independently isolates controller accuracy,
+because Nav2 repeatedly replans using its estimated position.
 
-This reference path remains fixed throughout the trial,
-allowing deviations from the initial planned route to
-be quantified independently of subsequent path updates.
-
-#### Interpretation and limitations
-
-Samples without an available reference path are excluded
-from the corresponding path deviation calculations.
-Unavailable measurements are reported as N/A in the
-combined results.
-
-Latest path deviation may underestimate the extent to
-which the robot departs from its initial route because
-the reference path is continuously updated.
-
-Original path deviation captures departures from the
-initial route but does not distinguish necessary route
-adaptation from undesirable navigation errors.
-
-Both measurements may be influenced by localisation
-error because Nav2 generates paths using the estimated
-robot position. Neither measurement independently
-isolates the controller's internal tracking accuracy.
+The initial planned path is retained for visual interpretation
+only and is not used as a quantitative performance metric.
 
 ### 8.4 Obstacle clearance
 
@@ -269,7 +251,7 @@ proximity rather than direct collision detection.
 ### 8.5 Navigation evaluation period
 
 For formal trials, the evaluation period begins at the navigation
-goal timestamp and ends when the successful terminal action status
+goal timestamp and ends when the terminal action status
 is received.
 
 This excludes stationary recording periods before and after
@@ -298,27 +280,12 @@ variability rather than variability between individual samples.
 
 ## 9. Preliminary experiment
 
-The preliminary experiment was conducted to validate the data
+A preliminary navigation trial was used to validate the
 recording, evaluation and visualisation pipeline.
 
-| Metric | Result |
-|---|---:|
-| Mean localisation error | 4.89 cm |
-| Localisation RMSE | 6.51 cm |
-| Maximum localisation error | 13.25 cm |
-| Mean orientation error | 0.59 degrees |
-| Orientation RMSE | 1.10 degrees |
-| Mean path-tracking error | 3.58 cm |
-| Path-tracking RMSE | 4.93 cm |
-| Minimum obstacle clearance | 10.45 cm |
-| Mean obstacle clearance | 63.50 cm |
-| Evaluated samples | 724 |
-| Pose matching | 100% |
-| Navigation outcome | Success |
-
-The preliminary experiment demonstrated that ground-truth
-poses, estimated poses and navigation paths could be recorded
-and evaluated successfully.
+This trial was excluded from the formal combined analysis
+because its evaluation period was defined differently.
+Only the three formal trials are reported quantitatively below.
 
 ## 10. Formal experimental results
 
@@ -331,28 +298,30 @@ and evaluated successfully.
 | Maximum localisation error (cm) | 19.30 | 14.45 | 18.20 |
 | Mean orientation error (deg) | 0.83 | 0.36 | 0.50 |
 | Orientation RMSE (deg) | 1.23 | 0.76 | 0.84 |
-| Mean latest path deviation (cm) | 5.10 | 4.00 | 5.11 |
-| Latest path deviation RMSE (cm) | 7.33 | 6.14 | 7.53 |
-| Maximum latest path deviation (cm) | 20.79 | 17.30 | 20.95 |
-| Mean original path deviation (cm) | 67.45 | 64.01 | 63.18 |
-| Original path deviation RMSE (cm) | 89.91 | 82.88 | 81.42 |
-| Maximum original path deviation (cm) | 192.56 | 172.48 | 167.57 |
+| Mean ground-truth path deviation (cm) | 5.10 | 4.00 | 5.11 |
+| Ground-truth path deviation RMSE (cm) | 7.33 | 6.14 | 7.53 |
+| Maximum ground-truth path deviation (cm) | 20.79 | 17.30 | 20.95 |
+| Mean estimated path deviation (cm) | 2.35 | 2.22 | 2.40 |
+| Estimated path deviation RMSE (cm) | 2.97 | 2.80 | 3.04 |
+| Maximum estimated path deviation (cm) | 9.76 | 8.80 | 9.38 |
 | Mean obstacle clearance (cm) | 70.25 | 65.60 | 64.97 |
 | Minimum obstacle clearance (cm) | 28.16 | 9.62 | 13.83 |
 | Zero-clearance samples | 0 | 0 | 0 |
 | Simulation duration (s) | 78.32 | 76.92 | 79.68 |
-| Wall-clock duration (s) | 98.1 | 79.6 | 80.8 |
-| Recovery attempts | 0 | 2 | 3 |
-| Estimated final goal error (cm) | 19.3 | 19.8 | 19.3 |
+| Estimated final goal error (cm) | 19.59 | 19.98 | 19.46 |
 | Ground-truth final goal error (cm) | 26.36 | 21.46 | 22.99 |
 | Evaluated pose samples | 768 | 754 | 781 |
 | Pose matching (%) | 100 | 100 | 100 |
-| Navigation success | Yes | Yes | Yes |
+| Nav2 reported success | Yes | Yes | Yes |
+| Ground-truth room entry | Yes | Yes | Yes |
+| Within physical goal tolerance | No | No | No |
 
 ### 10.2 Combined results
 
-Values are reported as mean plus or minus sample standard
-deviation across three formal trials.
+Values are reported as mean and sample standard deviation
+across successful Nav2 trials, with equal weighting per trial.
+Individual failed or unknown-status trials are retained in
+the output but excluded from these performance averages.
 
 | Metric | Mean | SD |
 |---|---:|---:|
@@ -361,22 +330,28 @@ deviation across three formal trials.
 | Maximum localisation error (cm) | 17.31 | 2.54 |
 | Mean orientation error (deg) | 0.56 | 0.24 |
 | Orientation RMSE (deg) | 0.95 | 0.25 |
-| Mean latest path deviation (cm) | 4.74 | 0.64 |
-| Latest path deviation RMSE (cm) | 7.00 | 0.75 |
-| Maximum latest path deviation (cm) | 19.68 | 2.06 |
-| Mean original path deviation (cm) | 64.88 | 2.27 |
-| Original path deviation RMSE (cm) | 84.74 | 4.54 |
-| Maximum original path deviation (cm) | 177.54 | 13.24 |
+| Mean ground-truth path deviation (cm) | 4.74 | 0.64 |
+| Ground-truth path deviation RMSE (cm) | 7.00 | 0.75 |
+| Maximum ground-truth path deviation (cm) | 19.68 | 2.06 |
+| Mean estimated path deviation (cm) | 2.33 | 0.09 |
+| Estimated path deviation RMSE (cm) | 2.94 | 0.12 |
+| Maximum estimated path deviation (cm) | 9.31 | 0.48 |
 | Mean obstacle clearance (cm) | 66.94 | 2.89 |
 | Minimum obstacle clearance (cm) | 17.20 | 9.72 |
+| Estimated final goal error (cm) | 19.68 | 0.27 |
+| Ground-truth final goal error (cm) | 23.61 | 2.51 |
 | Simulation duration (s) | 78.31 | 1.38 |
 | Pose matching (%) | 100.00 | 0.00 |
 | Zero-clearance samples | 0.00 | 0.00 |
 
-Observed navigation success rate: 3/3 (100%).
+- Nav2 reported success: 3/3 (100%).
+- Ground-truth room entry: 3/3 (100%).
+- Physical goal attainment within 20 cm: 0/3 (0%).
 
-The lowest obstacle clearance observed across all three trials
-was 9.62 cm.
+The lowest observed obstacle clearance was 9.62 cm.
+
+Supporting results:
+[Combined trial metrics](results/combined/combined_trial_metrics.csv).
 
 ### 10.3 Data quality
 
@@ -398,41 +373,21 @@ periods.
 
 Trial 1 contained one evaluation sample before the first
 available navigation plan. Consequently, 2302 samples were
-available for path-tracking evaluation across the three trials.
+available for both path deviation measurements across the three trials.
 
 ## 11. Visualisations
 
-### Preliminary trajectory comparison
+Each formal trial contains two figures:
 
-![Preliminary trajectory](results/preliminary_room_2/trajectory_comparison.png)
+1. Trajectory comparison: actual trajectory, estimated
+   trajectory, initial planned path and environmental obstacles.
+2. Navigation performance: ground-truth and estimated path
+   deviations from the latest navigation plan, alongside
+   obstacle clearance over time.
 
-The figure compares the actual robot trajectory against the
-estimated trajectory and initial planned global path.
-
-The initial plan is included for visual reference only.
-The trajectory comparison displays the initial planned
-path alongside the actual and estimated robot trajectories.
-The original path remains fixed, while the latest path
-deviation calculations account for subsequent path updates.
-
-### Preliminary navigation performance
-
-![Preliminary performance](results/preliminary_room_2/navigation_performance.png)
-
-The navigation performance figure contains two panels:
-
-- Panel A compares original and latest path deviations
-  over elapsed simulation time.
-
-- Panel B displays the minimum distance between the
-  robot footprint and the nearest modelled obstacle.
-
-Together, these measurements illustrate route adaptation
-and obstacle clearance throughout navigation.
+The initial planned path is included for visual reference only.
 
 ### Formal trial visualisations
-
-Each formal trial contains the same two visualisations.
 
 - [Trial 1 trajectory](results/room_2_trial_1/trajectory_comparison.png)
 - [Trial 1 performance](results/room_2_trial_1/navigation_performance.png)
@@ -445,45 +400,51 @@ Each formal trial contains the same two visualisations.
 
 ### Localisation accuracy
 
-The mean positional localisation error across the three formal
-trials was 5.91 cm, with a sample standard deviation of 1.20 cm.
+Mean positional localisation error was 5.91 cm, with a
+between-trial standard deviation of 1.20 cm. Mean localisation
+RMSE was 8.86 cm.
 
-The mean localisation RMSE was 8.86 cm, indicating that larger
-positional deviations occurred during some navigation periods.
+However, these aggregate measurements conceal substantial
+deterioration during the later stages of navigation.
 
-Orientation errors were comparatively small, with a mean
-orientation error of 0.56 degrees.
+| Localisation measurement | Trial 1 | Trial 2 | Trial 3 |
+|---|---:|---:|---:|
+| Mean error during first 40 s (cm) | 1.37 | 0.71 | 0.85 |
+| First error reaching 10 cm (s) | 52.64 | 56.99 | 55.37 |
+| Final localisation error (cm) | 18.23 | 13.02 | 17.92 |
 
-These findings demonstrate relatively consistent localisation
-performance under the tested conditions.
+Localisation errors increased during corridor traversal and
+persisted until the end of navigation in all three trials.
+
+Limited distinctive environmental features within the corridor
+may have contributed to localisation drift, although the
+underlying cause was not independently isolated.
+
+Orientation errors remained comparatively small, with a
+mean error of 0.56 degrees.
 
 ### Path deviation performance
 
-Across the three formal navigation trials, mean latest
-path deviation was 4.74 cm, with a sample standard
-deviation of 0.64 cm.
+Mean ground-truth path deviation was 4.74 cm, compared
+with an estimated path deviation of 2.33 cm.
 
-In comparison, mean original path deviation was
-64.88 cm, with a sample standard deviation of 2.27 cm.
+The larger ground-truth deviation is consistent with
+localisation inaccuracies contributing to physical
+navigation deviation.
 
-The substantial difference between these measurements
-indicates that the robot departed from its initial
-planned route while remaining relatively close to its
-continuously updated navigation paths.
+Geometric intersection checks confirmed that the initial
+planned path intersected two walls in all three trials:
+resident_corridor_wall_1 and service_corridor_wall_1.
 
-Visual inspection of Trial 1 revealed that the initial
-planned path intersected an internal wall, whereas the
-actual robot trajectory navigated around it.
+This is consistent with planning through an incompletely
+mapped environment, although the precise cause was not
+independently verified.
 
-This may reflect necessary replanning as additional
-environmental information became available through SLAM.
-However, the precise cause of replanning was not verified.
+Deviation from the initial path may therefore represent
+necessary route adaptation rather than navigation failure.
 
-Latest path deviation may partly reflect localisation
-drift because navigation paths are generated using the
-estimated robot position. Therefore, neither measurement
-should be interpreted as an independent measure of
-controller accuracy.
+Continuous replanning also prevents either revised path
+deviation metric from independently measuring controller accuracy.
 
 ### Obstacle clearance
 
@@ -501,22 +462,24 @@ independently establish that no physical collisions occurred.
 
 ### Navigation reliability and repeatability
 
-All three formal trials successfully reached Room 2.
+Nav2 reported success in all three formal trials, and
+ground-truth positions confirmed that the robot entered Room 2.
 
-Simulation duration remained consistent at 78.31 seconds,
-with a standard deviation of 1.38 seconds.
+However, estimated final goal error averaged 19.68 cm,
+whereas ground-truth final goal error averaged 23.61 cm.
 
-Recovery attempts varied between zero and three, demonstrating
-differences in navigation behaviour despite successful task
-completion.
+All three ground-truth final goal errors exceeded the
+configured positional tolerance of 20 cm.
 
-Wall-clock durations showed greater variability than simulation
-durations. Differences in simulation execution speed and
-computational load may contribute to this variability, although
-these factors were not directly measured.
+Consequently, successful room entry was achieved in all
+three trials, but precise physical goal attainment was
+not achieved in any trial.
 
-The observed success rate is encouraging but cannot establish
-general navigation reliability from three trials alone.
+Simulation duration averaged 78.31 seconds, with a
+between-trial standard deviation of 1.38 seconds.
+
+The small sample size prevents general conclusions about
+navigation reliability.
 
 ## 13. Limitations
 
@@ -530,13 +493,12 @@ general navigation reliability from three trials alone.
 - Clearance is sampled at approximately 10 Hz, so brief contacts
   between samples may not be detected.
 - Dynamic obstacles were not included in this evaluation.
-- Latest path deviation is measured against a continuously
-  updated reference path and may conceal substantial
-  departures from the original planned route.
-
-- Original path deviation does not distinguish necessary
-  replanning and obstacle avoidance from undesirable
-  navigation errors.
+- Clearance calculations apply only to the standard care_home
+  geometry, not the blocked-door scenario or its trolley.
+- The recorder is intended for standalone navigation trials,
+  not mission launches containing unrelated navigation plans.
+- Both path deviation metrics use a continuously updated
+  reference path and may conceal departures from earlier plans.
 
 - Both path deviation measurements are influenced by
   localisation accuracy and cannot independently isolate
@@ -609,7 +571,8 @@ cat experiments/localisation_evaluation/data/room_2_repeat_1/navigation_events.j
 Identify the goal timestamp and terminal status receipt timestamp
 for the same goal ID.
 
-Status 2 indicates execution and status 4 indicates success.
+Status 2 indicates execution, status 4 indicates success,
+status 5 indicates cancellation and status 6 indicates abortion.
 
 ### Evaluate the recorded trial
 
@@ -618,6 +581,7 @@ Replace START and END with the recorded numerical timestamps.
 ```bash
 python3 experiments/localisation_evaluation/evaluate_trajectory.py \
     --trial room_2_repeat_1 \
+    --room room_2 \
     --start-time START \
     --end-time END
 ```
@@ -644,40 +608,47 @@ if analysing newly recorded experiments.
 
 ## 15. Output files
 
-Each trial contains raw recordings:
+Raw recordings are stored locally under data/<trial>/:
 
 - trajectory.csv
 - planned_paths.jsonl
-- navigation_events.jsonl (formal trials)
+- navigation_events.jsonl
 
-Each evaluated trial contains:
+Evaluation outputs are stored under results/<trial>/:
 
 - trajectory_metrics.csv
 - summary_metrics.csv
 - trajectory_comparison.png
 - navigation_performance.png
 
-Combined results are stored in:
+Per-trial summaries:
 
-results/combined/combined_trial_metrics.csv
+- [Trial 1 summary](results/room_2_trial_1/summary_metrics.csv)
+- [Trial 2 summary](results/room_2_trial_2/summary_metrics.csv)
+- [Trial 3 summary](results/room_2_trial_3/summary_metrics.csv)
 
-Navigation outcomes are stored in:
+Combined results:
 
-results/combined/navigation_outcomes.csv
+- [Combined trial metrics](results/combined/combined_trial_metrics.csv)
 
-The navigation outcomes CSV was manually transcribed from the
-original navigate_to_room terminal outputs.
-Ground-truth final goal errors ranged from 21.46 cm
-to 26.36 cm, with a mean of 23.60 cm across three trials.
+Navigation status is extracted automatically from recorded
+action events associated with the evaluation goal.
 
-These errors were calculated using the last recorded
-Gazebo ground-truth position before navigation success.
-The SLAM-estimated final goal errors were consistently
-lower than the ground-truth measurements, highlighting
-the influence of localisation drift on destination accuracy.
-Estimated final goal error is distinct from localisation error:
-it measures the distance between the estimated final position
-and the requested navigation goal.
+Final goal errors and room entry are calculated using the
+last available trajectory sample before the terminal event.
+
+The physical goal tolerance is 0.20 m. Estimated final
+goal error is distinct from localisation error because it
+measures distance to the requested navigation goal.
+
+Recovery counts and wall-clock durations are not available
+from the recorded action events and are excluded from the
+automatically generated results.
+
+Large raw recordings and sample-level evaluation CSVs are
+retained locally rather than included in the current Git tree.
+Compact summary CSVs and formal trial figures are retained
+to support inspection of the reported findings.
 
 ## 16. Future work
 
@@ -692,35 +663,36 @@ Future evaluation should include:
 - Evaluation during autonomous exploration.
 - Physical robot validation.
 
-The existing evaluation pipeline can be reused to assess
-navigation performance under these additional conditions.
+The evaluation pipeline can be adapted for these conditions,
+provided the obstacle geometry, robot footprint, alignment
+and goal configuration are updated appropriately.
 
 ## 17. Conclusion
 
-The evaluation pipeline successfully quantified localisation,
-orientation accuracy, global path deviation, obstacle clearance
-and navigation repeatability.
+The evaluation quantified localisation accuracy, path
+deviation, obstacle clearance and navigation repeatability.
 
-Across three formal navigation trials, the robot achieved
-a mean localisation error of 5.91 cm, a mean latest path
-deviation of 4.74 cm and a mean original path deviation
-of 64.88 cm.
+Mean localisation error was 5.91 cm, but final localisation
+errors ranged from 13.02 to 18.23 cm, demonstrating
+substantial deterioration during corridor traversal.
 
-The substantial difference between the two path deviation
-measurements highlights the importance of accounting for
-dynamic replanning when evaluating navigation performance.
+Mean ground-truth path deviation was 4.74 cm, compared
+with an estimated path deviation of 2.33 cm.
 
-All three navigation trials successfully reached Room 2,
-with no detected footprint overlap with modelled obstacles.
-However, localisation drift and continuously updated
-reference paths limit the extent to which these results
-can independently demonstrate controller accuracy.
+Nav2 reported success in all three trials, and the robot entered Room 2 in all three trials. However, none stopped within the
+20 cm physical goal tolerance.
 
-All three trials successfully reached the intended destination.
+No zero-clearance samples were observed, although this
+does not independently establish collision-free operation.
 
-Although the results demonstrate consistent performance under
-the tested conditions, additional experiments are required
-to establish robustness across more complex care-home scenarios.
+These findings demonstrate the importance of independent
+ground-truth evaluation rather than relying exclusively
+on estimated poses or navigation success messages.
+
+The results characterise the earlier experimental
+configuration and do not validate subsequent SLAM and
+Nav2 improvements.
+
 ## 18. Software validation
 
 All four implementation scripts passed Python syntax validation.
@@ -731,7 +703,7 @@ Seven numerical unit tests were implemented and successfully passed:
 - Positional localisation error.
 - Orientation angle wrapping.
 - Obstacle clearance.
-- Path-tracking error.
+- Ground-truth and estimated path deviation.
 - Selection of updated navigation paths.
 - Handling of missing navigation plans.
 
@@ -747,3 +719,32 @@ python3 experiments/localisation_evaluation/test_evaluate_trajectory.py
 These tests validate the evaluation functions against known
 numerical examples but do not establish the reliability of
 the entire navigation system.
+
+### Additional validation following review
+
+- Single-trial and four-trial aggregation tests passed.
+- Failed and missing results were handled correctly.
+- Synthetic navigation status tests passed.
+- All seven numerical tests passed through the main tests directory.
+- Empty recording warnings were added and syntax-checked.
+
+The additional synthetic checks were executed manually.
+The required evaluation dependencies were added to the
+Dockerfile. A fresh container build and full repository-wide
+verification have not been performed.
+
+## Experimental configuration and version limitations
+
+The three Room 2 navigation trials were conducted on 27 November 2026,
+before PR #9 was merged. The source revision underlying the experiments
+was 29daf1d, based on the simulation and navigation implementation
+in c968a1f.
+
+Subsequent updates to the SLAM and Nav2 configurations include changes
+to scan matching, loop closure, rotation handling, obstacle processing
+and exploration control.
+
+The reported results therefore characterise the earlier implementation
+and should not be interpreted as validation of the current main branch.
+Further experiments would be required to quantify the effects of the
+updated configuration on localisation and navigation performance.

@@ -157,15 +157,15 @@ def main():
 
     time = [float(r["elapsed_time_s"]) for r in rows]
 
-    latest_deviation = [
-        float(r["latest_path_deviation_m"]) * 100
-        if r["latest_path_deviation_m"] else np.nan
+    ground_truth_deviation = [
+        float(r["ground_truth_path_deviation_m"]) * 100
+        if r["ground_truth_path_deviation_m"] else np.nan
         for r in rows
     ]
 
-    original_deviation = [
-        float(r["original_path_deviation_m"]) * 100
-        if r["original_path_deviation_m"] else np.nan
+    estimated_deviation = [
+        float(r["estimated_path_deviation_m"]) * 100
+        if r["estimated_path_deviation_m"] else np.nan
         for r in rows
     ]
 
@@ -178,24 +178,24 @@ def main():
         2, 1, figsize=(10, 7), sharex=True
     )
 
-    has_latest = np.any(np.isfinite(latest_deviation))
-    has_original = np.any(np.isfinite(original_deviation))
+    has_ground_truth = np.any(np.isfinite(ground_truth_deviation))
+    has_estimated = np.any(np.isfinite(estimated_deviation))
 
-    if has_latest or has_original:
+    if has_ground_truth or has_estimated:
 
-        if has_latest:
+        if has_ground_truth:
             axes[0].plot(
-                time, latest_deviation,
+                time, ground_truth_deviation,
                 color="blue",
-                label="Latest path deviation"
+                label="Ground-truth path deviation"
             )
 
-        if has_original:
+        if has_estimated:
             axes[0].plot(
-                time, original_deviation,
+                time, estimated_deviation,
                 color="orange",
                 linestyle="--",
-                label="Original path deviation"
+                label="Estimated path deviation"
             )
 
         axes[0].set_ylabel("Path deviation (cm)")
@@ -211,7 +211,7 @@ def main():
         )
         axes[0].set_axis_off()
 
-    axes[0].set_title("(A) Path deviation")
+    axes[0].set_title("(A) Deviation from latest navigation plan")
 
     axes[1].plot(time, clearance, color="green")
     axes[1].set_ylabel("Obstacle clearance (cm)")

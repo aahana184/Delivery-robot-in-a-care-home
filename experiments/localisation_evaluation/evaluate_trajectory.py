@@ -145,19 +145,6 @@ def path_tracking_error(x, y, sim_time, plans):
     )
 
     return error, active_plan["plan_id"]
-def original_path_deviation(x, y, sim_time, original_plan):
-
-    if original_plan is None:
-        return None
-
-    if sim_time < original_plan["time"]:
-        return None
-
-    robot_position = Point(x, y)
-
-    return robot_position.distance(
-        original_plan["geometry"]
-    )
 def load_trajectory(trajectory_file):
     with trajectory_file.open() as file:
         return list(csv.DictReader(file))
@@ -168,14 +155,10 @@ def evaluate_samples(rows, plans, obstacles,
 
     results = []
 
-    original_plan = next(
-        (
-            plan for plan in plans
-            if plan["geometry"] is not None
-            and start_time <= plan["time"] <= end_time
-        ),
-        None
-    )
+    plans = [
+        plan for plan in plans
+        if start_time <= plan["time"] <= end_time
+    ]
 
     for row in rows:
         sim_time = float(row["sim_time"])
@@ -212,12 +195,15 @@ def evaluate_samples(rows, plans, obstacles,
             plans
         )
 
-        original_deviation = original_path_deviation(
-            actual_x,
-            actual_y,
-            sim_time,
-            original_plan
-        )
+        estimated_deviation = None
+
+        if row["tf_matched"] == "1":
+            estimated_deviation, _ = path_tracking_error(
+                float(row["estimated_x"]) + OFFSET_X,
+                float(row["estimated_y"]) + OFFSET_Y,
+                sim_time,
+                plans
+            )
 
         nearest_obstacle, clearance = obstacle_clearance(
             actual_x,
@@ -231,8 +217,8 @@ def evaluate_samples(rows, plans, obstacles,
             "elapsed_time_s": sim_time - start_time,
             "localisation_error_m": position_error,
             "orientation_error_deg": heading_error,
-            "latest_path_deviation_m": tracking_error,
-            "original_path_deviation_m": original_deviation,
+            "ground_truth_path_deviation_m": tracking_error,
+            "estimated_path_deviation_m": estimated_deviation,
             "active_plan_id": plan_id,
             "obstacle_clearance_m": clearance,
             "nearest_obstacle": nearest_obstacle
@@ -276,8 +262,8 @@ def summarise_results(results):
     metrics = [
         "localisation_error_m",
         "orientation_error_deg",
-        "latest_path_deviation_m",
-        "original_path_deviation_m",
+        "ground_truth_path_deviation_m",
+        "estimated_path_deviation_m",
         "obstacle_clearance_m"
     ]
 
@@ -302,12 +288,124 @@ def summarise_results(results):
 
     return summary
 
+
+def evaluate_navigation_outcome(data_dir, results,
+                                start_time, end_time, room):
+
+    outcome = {
+        "navigation_status": "UNKNOWN",
+        "estimated_final_goal_error_m": None,
+        "ground_truth_final_goal_error_m": None,
+        "within_goal_tolerance": None,
+        "inside_room": None
+    }
+
+    events_file = data_dir / "navigation_events.jsonl"
+
+    if not events_file.exists():
+        return outcome
+
+    with events_file.open() as file:
+        events = [json.loads(line) for line in file if line.strip()]
+
+    goal_ids = {
+        event["goal_id"]
+        for event in events
+        if math.isclose(
+            event["goal_stamp"], start_time,
+            rel_tol=0, abs_tol=0.001
+        )
+    }
+
+    if len(goal_ids) != 1:
+        return outcome
+
+    goal_id = next(iter(goal_ids))
+
+    terminal_events = [
+        event for event in events
+        if event["goal_id"] == goal_id
+        and event["status"] in (4, 5, 6)
+        and start_time <= event["received_sim_time"] <= end_time + 0.001
+    ]
+
+    if not terminal_events:
+        return outcome
+
+    terminal = max(
+        terminal_events,
+        key=lambda event: event["received_sim_time"]
+    )
+
+    outcome["navigation_status"] = {
+        4: "SUCCEEDED",
+        5: "CANCELED",
+        6: "ABORTED"
+    }[terminal["status"]]
+
+    if room is None:
+        return outcome
+
+    config_file = (
+        BASE_DIR.parent.parent
+        / "ros2_ws/src/carehome_navigation/config/room_goals.json"
+    )
+
+    with config_file.open() as file:
+        config = json.load(file)
+
+    goal = config["rooms"][room]
+    bounds = config["evaluation_only_world_bounds"][room]
+
+    goal_x = float(goal["x"])
+    goal_y = float(goal["y"])
+
+    eligible = [
+        row for row in results
+        if float(row["sim_time"]) <= terminal["received_sim_time"]
+    ]
+
+    if not eligible:
+        return outcome
+
+    final = max(eligible, key=lambda row: float(row["sim_time"]))
+
+    actual_x = float(final["actual_x"])
+    actual_y = float(final["actual_y"])
+
+    actual_error = math.hypot(
+        actual_x - (goal_x + OFFSET_X),
+        actual_y - (goal_y + OFFSET_Y)
+    )
+
+    outcome["ground_truth_final_goal_error_m"] = actual_error
+    outcome["within_goal_tolerance"] = int(actual_error <= 0.20)
+
+    outcome["inside_room"] = int(
+        bounds["x_min"] <= actual_x <= bounds["x_max"]
+        and bounds["y_min"] <= actual_y <= bounds["y_max"]
+    )
+
+    if final["tf_matched"] == "1":
+        outcome["estimated_final_goal_error_m"] = math.hypot(
+            float(final["estimated_x"]) - goal_x,
+            float(final["estimated_y"]) - goal_y
+        )
+
+    return outcome
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Evaluate robot navigation performance"
     )
 
     parser.add_argument("--trial", required=True)
+    parser.add_argument(
+        "--room",
+        choices=["room_1", "room_2", "room_3"],
+        default=None
+    )
     parser.add_argument("--start-time", type=float, required=True)
     parser.add_argument("--end-time", type=float, required=True)
 
@@ -338,6 +436,14 @@ def main():
     )
 
     summary = summarise_results(results)
+
+    summary.update(evaluate_navigation_outcome(
+        data_dir,
+        results,
+        args.start_time,
+        args.end_time,
+        args.room
+    ))
 
     summary["start_time_s"] = args.start_time
     summary["end_time_s"] = args.end_time

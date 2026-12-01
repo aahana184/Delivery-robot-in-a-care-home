@@ -273,6 +273,9 @@ class TrajectoryRecorder(Node):
         if self.time_reset_detected:
             print("\nRecording aborted: simulation time moved backwards.")
             print("Partial data preserved. Do not use as a completed trial.")
+        elif self.sample_count == 0:
+            print("\nRecording unsuccessful: no ground-truth samples collected.")
+            print("Do not use this recording as a completed trial.")
         else:
             print("\nRecording complete")
         print(f"Ground-truth samples: {self.sample_count}")
