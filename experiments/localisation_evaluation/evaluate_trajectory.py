@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from shapely.geometry import box, Point, LineString
 from shapely.affinity import rotate, translate
-
+from robot_footprint import get_default_robot, get_robot_footprint
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -67,13 +67,14 @@ def orientation_error(actual_yaw, estimated_yaw):
     ))
 
 
-def obstacle_clearance(x, y, yaw, obstacles):
-    footprint = box(
-        ROBOT_X_MIN,
-        ROBOT_Y_MIN,
-        ROBOT_X_MAX,
-        ROBOT_Y_MAX
-    )
+def obstacle_clearance(x, y, yaw, obstacles, footprint=None):
+    if footprint is None:
+        footprint = box(
+            ROBOT_X_MIN,
+            ROBOT_Y_MIN,
+            ROBOT_X_MAX,
+            ROBOT_Y_MAX
+        )
 
     footprint = rotate(
         footprint,
@@ -151,7 +152,7 @@ def load_trajectory(trajectory_file):
 
 
 def evaluate_samples(rows, plans, obstacles,
-                     start_time, end_time):
+                     start_time, end_time, footprint=None):
 
     results = []
 
@@ -209,7 +210,8 @@ def evaluate_samples(rows, plans, obstacles,
             actual_x,
             actual_y,
             actual_yaw,
-            obstacles
+            obstacles,
+            footprint
         )
 
         results.append({
@@ -401,6 +403,15 @@ def main():
     )
 
     parser.add_argument("--trial", required=True)
+
+    parser.add_argument(
+        "--robot",
+        choices=[
+            "carehome_delivery_robot",
+            "turtlebot3_burger"
+        ],
+        default=get_default_robot()
+    )
     parser.add_argument(
         "--room",
         choices=["room_1", "room_2", "room_3"],
@@ -415,6 +426,23 @@ def main():
         raise ValueError("End time must be after start time")
 
     data_dir = BASE_DIR / "data" / args.trial
+    metadata_file = data_dir / "metadata.json"
+
+    if not metadata_file.exists():
+        raise ValueError(
+            "Recording metadata is missing. "
+            "Robot identity cannot be verified."
+        )
+
+    with metadata_file.open() as file:
+        metadata = json.load(file)
+
+    if metadata.get("robot") != args.robot:
+        raise ValueError(
+            f"Robot mismatch: recording uses "
+            f"{metadata.get('robot')}, "
+            f"but evaluation requested {args.robot}."
+        )
     results_dir = BASE_DIR / "results" / args.trial
 
     rows = load_trajectory(
@@ -426,16 +454,19 @@ def main():
     )
 
     obstacles = load_obstacles()
+    footprint = get_robot_footprint(args.robot)
 
     results = evaluate_samples(
         rows,
         plans,
         obstacles,
         args.start_time,
-        args.end_time
+        args.end_time,
+        footprint
     )
 
     summary = summarise_results(results)
+    summary["robot"] = args.robot
 
     summary.update(evaluate_navigation_outcome(
         data_dir,

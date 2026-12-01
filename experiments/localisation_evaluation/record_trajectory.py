@@ -18,7 +18,7 @@ from tf2_ros import Buffer, TransformListener, TransformException
 
 from action_msgs.msg import GoalStatusArray, GoalStatus
 from rclpy.qos import DurabilityPolicy
-
+from robot_footprint import get_default_robot
 BASE_DIR = Path(__file__).resolve().parent
 
 
@@ -288,10 +288,25 @@ def main():
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--trial", required=True)
+    parser.add_argument(
+        "--robot",
+        choices=[
+            "carehome_delivery_robot",
+            "turtlebot3_burger"
+        ],
+        default=get_default_robot()
+    )
     args = parser.parse_args()
 
     output_dir = BASE_DIR / "data" / args.trial
     output_dir.mkdir(parents=True, exist_ok=False)
+    metadata = {
+        "trial": args.trial,
+        "robot": args.robot
+    }
+
+    with (output_dir / "metadata.json").open("w") as file:
+        json.dump(metadata, file, indent=4)
 
     rclpy.init()
     recorder = TrajectoryRecorder(output_dir)
