@@ -318,7 +318,7 @@ class MissionNode(Node):
             if self.grid is None or any(not self.grid.clear(p.x, p.y, self.clearance)
                                         for p in registry.poses.values()):
                 raise ValueError('destination footprint not in clear known free space')
-            if (self.controller.outcome == 'READY_FOR_DELIVERY_WITH_RESIDUALS' and
+            if (self.controller.outcome in ('COMPLETE','READY_FOR_DELIVERY_WITH_RESIDUALS') and
                     self.controller.phase != 'DELIVERING'):
                 if not self.localisation_coherent:
                     raise ValueError('current scan-time localisation certificate unavailable or incoherent')
@@ -479,7 +479,7 @@ class MissionNode(Node):
             self.residual_readiness.observe(self._elapsed(),self.grid,position,correction,
                 healthy=healthy and self.localisation_coherent,
                 scan_fresh=not bool(health_reason))
-        if (self.controller.outcome=='READY_FOR_DELIVERY_WITH_RESIDUALS' and
+        if (self.controller.outcome in ('COMPLETE','READY_FOR_DELIVERY_WITH_RESIDUALS') and
                 self.controller.phase in ('DRAINING_EXPLORATION','WAITING_DESTINATIONS','GRANTING')):
             try:
                 current=self.selection_feed.poll(now,steady)
@@ -580,7 +580,7 @@ class MissionNode(Node):
                             'readiness_evidence':(self.last_residual_decision.details
                                                   if self.last_residual_decision else None)})
         fingerprint = self._validate_destinations()
-        if (self.controller.outcome=='READY_FOR_DELIVERY_WITH_RESIDUALS' and
+        if (self.controller.outcome in ('COMPLETE','READY_FOR_DELIVERY_WITH_RESIDUALS') and
                 self.controller.phase in ('DRAINING_EXPLORATION','WAITING_DESTINATIONS','GRANTING')):
             # Incoherent current evidence withholds validation/grant. It is
             # not a permanent failure merely because SLAM is committing a scan.
