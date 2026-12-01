@@ -1,0 +1,5 @@
+<library path="transition_controller">
+  <class type="carehome_navigation::TransitionController" base_class_type="nav2_core::Controller">
+    <description>Transition-only RPP with dual-grid generated-command and stopping-sweep admission.</description>
+  </class>
+</library>

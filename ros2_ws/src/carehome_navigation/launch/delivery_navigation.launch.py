@@ -16,6 +16,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
+from carehome_simulation.robots import default_robot, robot_names
+
 
 def generate_launch_description():
     nav_share = Path(get_package_share_directory('carehome_navigation'))
@@ -24,6 +26,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='care_home_blocked',
                               choices=['care_home', 'care_home_blocked', 'care_home_all_blocked']),
+        DeclareLaunchArgument('robot', default_value=default_robot(), choices=robot_names()),
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='false'),
         DeclareLaunchArgument('policy_mode', default_value='adaptive', choices=['adaptive', 'baseline']),
@@ -39,8 +42,8 @@ def generate_launch_description():
         DeclareLaunchArgument('result_timeout_s', default_value='300.0'),
         GroupAction(scoped=True, actions=[IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(nav_share / 'launch/navigation.launch.py')),
-            launch_arguments={'world': arg('world'), 'gui': arg('gui'),
-                              'rviz': arg('rviz')}.items())]),
+            launch_arguments={'world': arg('world'), 'robot': arg('robot'), 'gui': arg('gui'),
+                              'rviz': arg('rviz'), 'allow_topic_goals': 'false'}.items())]),
         Node(package='carehome_task_manager', executable='delivery_task_manager',
              name='delivery_task_manager', output='screen',
              parameters=[{

@@ -10,6 +10,9 @@ from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from carehome_simulation.robots import (default_robot, model_path, render_world, robot_names,
+                                        robot_profile, urdf_path)
+
 
 def stop_with_simulation(_event, context):
     # Avoid repeated shutdown events when this launch is included with lifecycle nodes.
@@ -20,25 +23,27 @@ def stop_with_simulation(_event, context):
 
 def launch_simulation(context):
     share = Path(get_package_share_directory("carehome_simulation"))
-    robot = Path(get_package_share_directory("turtlebot3_gazebo"))
+    robot = robot_profile(LaunchConfiguration("robot").perform(context))
     world = LaunchConfiguration("world").perform(context)
+    # The world file names one robot; run a copy that holds the selected one.
+    world_file = render_world(share / "worlds" / (world + ".sdf"), robot)
     gui_command = ["gz", "sim", "-g", "-v", "2"]
     if world != "minimal_room":
         gui_command += ["--gui-config", str(share / "config/care_home_gui.config")]
     processes = [
         ExecuteProcess(cmd=["gz", "sim", "-r", "-s", "--headless-rendering", "-v", "2",
-                            str(share / "worlds" / (world + ".sdf"))], output="screen"),
+                            str(world_file)], output="screen"),
         Node(package="ros_gz_bridge", executable="parameter_bridge", output="screen",
              parameters=[{"config_file": str(share / "config/bridge.yaml"), "use_sim_time": True}]),
         Node(package="robot_state_publisher", executable="robot_state_publisher", output="screen",
              parameters=[{"use_sim_time": True,
-                          "robot_description": (robot / "urdf/turtlebot3_burger.urdf").read_text()}]),
+                          "robot_description": urdf_path(robot).read_text()}]),
         ExecuteProcess(cmd=gui_command, output="screen",
                        condition=IfCondition(LaunchConfiguration("gui"))),
     ]
     return [
         AppendEnvironmentVariable("GZ_SIM_RESOURCE_PATH", str(share / "models")),
-        AppendEnvironmentVariable("GZ_SIM_RESOURCE_PATH", str(robot / "models")),
+        AppendEnvironmentVariable("GZ_SIM_RESOURCE_PATH", str(model_path(robot))),
         *[RegisterEventHandler(OnProcessExit(
             target_action=process,
             on_exit=stop_with_simulation))
@@ -52,5 +57,7 @@ def generate_launch_description():
         DeclareLaunchArgument("gui", default_value="false"),
         DeclareLaunchArgument("world", default_value="minimal_room",
                              choices=["minimal_room", "care_home", "care_home_blocked", "care_home_all_blocked"]),
+        DeclareLaunchArgument("robot", default_value=default_robot(), choices=robot_names(),
+                              description="Robot model to simulate (config/robots.json)"),
         OpaqueFunction(function=launch_simulation),
     ])

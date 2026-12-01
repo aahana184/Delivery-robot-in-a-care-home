@@ -41,6 +41,7 @@ from rclpy.time import Time
 
 from carehome_navigation.blocked_door_check import BlockedDoorProbe
 from carehome_navigation.room_goal import inside_room, load_fixture, obstacle_box
+from carehome_simulation.robots import robot_names
 
 TERMINAL = ('DELIVERED', 'FAILED', 'REJECTED', 'CANCELLED')
 
@@ -51,8 +52,8 @@ def durable_qos(depth):
 
 
 class DeliveryProbe(BlockedDoorProbe):
-    def __init__(self, fixture, blocked_room, box, prefix):
-        super().__init__('navigate_to_pose', fixture, blocked_room, box, 0.11)
+    def __init__(self, fixture, blocked_room, box, prefix, robot=None):
+        super().__init__('navigate_to_pose', fixture, blocked_room, box, robot)
         self.prefix = prefix
         self.ownership = None
         self.statuses = []            # (request_id, state, attempt_id, timestamp, reason)
@@ -188,6 +189,9 @@ def main(argv=None):
     parser.add_argument('--then-room', default='room_1', help='normal room with a clear route')
     parser.add_argument('--fixture', default=str(
         Path(get_package_share_directory('carehome_navigation')) / 'config/room_goals.json'))
+    parser.add_argument('--robot', default=None, choices=robot_names(),
+                        help='robot being simulated; its real body shape measures the trolley gap '
+                             '(default: read from the running simulation)')
     parser.add_argument('--map-session-id', default='carehome-fresh-slam')
     parser.add_argument('--startup-timeout', type=float, default=180.0)
     parser.add_argument('--timeout', type=float, default=540.0,
@@ -198,7 +202,7 @@ def main(argv=None):
     box = obstacle_box(fixture, 'doorway_trolley')
     rclpy.init()
     prefix = 'e2e-%s-' % uuid.uuid4().hex[:8]
-    node = DeliveryProbe(fixture, args.room, box, prefix)
+    node = DeliveryProbe(fixture, args.room, box, prefix, args.robot)
     blocked, clear = args.room, args.then_room
     if args.scenario == 'clear':
         plan = [('room_3', 3), ('room_2', 2), ('room_1', 1)]
@@ -209,6 +213,8 @@ def main(argv=None):
     problems = []
     try:
         node.wait_ready('navigate_to_pose', args.startup_timeout)
+        report['robot_source'] = node.confirm_robot()
+        report['robot'] = node.robot['name']
         node.spin_until(lambda: node.ownership is not None and node.readiness.service_is_ready()
                         and node.requests.get_subscription_count() > 0
                         and node.count_publishers('delivery/blockage') > 0,

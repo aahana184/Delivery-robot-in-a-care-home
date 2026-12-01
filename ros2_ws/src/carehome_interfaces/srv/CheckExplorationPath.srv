@@ -1,0 +1,22 @@
+# Empty path requests the current authoritative transition state only.
+nav_msgs/Path path
+float64 clearance
+float64 tracking_allowance
+float64 stop_tolerance
+float64 transition_limit
+---
+bool valid
+bool accepted
+string reason
+string epoch
+uint64 episode
+float64 stamp
+float64 odom_stamp
+float64 traveled
+float64 remaining
+bool full_reserve
+geometry_msgs/PoseStamped robot
+nav_msgs/Path path
+float64 transition_length
+# Extra stopping displacement shared by selection, planning BT and controller.
+float64 stopping_allowance
