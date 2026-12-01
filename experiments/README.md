@@ -72,3 +72,23 @@ Generated logs/manifests/plots belong in `outputs/`, aggregates in `results/`,
 and bags in `rosbags/` (all ignored). Report repetition counts, variability and
 paired differences; distinguish mocks from integrated simulation and never
 fabricate results.
+
+## Running the deterministic comparison
+
+From the repository root, run `python3 -m experiments.run_pair --scenario blocked-room-2`,
+then `python3 -m experiments.metrics`. Each invocation creates a pair under
+`experiments/outputs/pair-<id>/`. Metrics summarises logs with a pair ID.
+For numbered scenarios before PR #6 is merged, supply its branch archive with
+`--scenario-zip`. The Gazebo pair runner is deferred until its scenario sender
+and launch dependencies are available together.
+
+The fixed-order controller uses a provisional 180 s limit per submission. A
+clear Room 3 trip has taken about 145 s. Set `--attempt-timeout-s` for a mock
+pair or the `attempt_timeout_s` launch argument for ROS. Cancellation keeps the
+navigation reservation until the goal returns a terminal result. The per-request
+deadline still runs during retries and cooldowns. The mock has no random input
+and records a null seed.
+
+For standalone ROS event logging, set `CAREHOME_LOG_DIR` to an absolute output
+directory before launch. The task manager saves both core and adapter events in
+one JSONL file. Ordinary unit tests and demos use in-memory events.

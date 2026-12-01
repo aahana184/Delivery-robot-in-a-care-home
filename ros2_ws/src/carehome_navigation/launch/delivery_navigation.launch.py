@@ -23,12 +23,13 @@ def generate_launch_description():
     arg = LaunchConfiguration
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='care_home_blocked',
-                              choices=['care_home', 'care_home_blocked', 'care_home_all_blocked']),
+                              choices=['care_home', 'care_home_blocked']),
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='false'),
         DeclareLaunchArgument('policy_mode', default_value='adaptive', choices=['adaptive', 'baseline', 'fixed_order']),
         DeclareLaunchArgument('blockage_threshold_s', default_value='20.0'),
         DeclareLaunchArgument('retry_cooldown_s', default_value='20.0'),
+        DeclareLaunchArgument('attempt_timeout_s', default_value='180.0'),
         DeclareLaunchArgument('request_timeout_s', default_value='300.0'),
         DeclareLaunchArgument('max_attempts', default_value='3'),
         DeclareLaunchArgument('no_progress_s', default_value='30.0'),
@@ -51,6 +52,7 @@ def generate_launch_description():
                  'policy_mode': ParameterValue(arg('policy_mode'), value_type=str),
                  'blockage_threshold_s': ParameterValue(arg('blockage_threshold_s'), value_type=float),
                  'retry_cooldown_s': ParameterValue(arg('retry_cooldown_s'), value_type=float),
+                 'attempt_timeout_s': ParameterValue(arg('attempt_timeout_s'), value_type=float),
                  'request_timeout_s': ParameterValue(arg('request_timeout_s'), value_type=float),
                  'max_attempts': ParameterValue(arg('max_attempts'), value_type=int),
                  'result_timeout_s': ParameterValue(arg('result_timeout_s'), value_type=float),

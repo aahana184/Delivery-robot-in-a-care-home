@@ -16,7 +16,7 @@ from .policy import PolicyConfig, BlockageObservation, BlockageStatus, FailureRe
 class TaskManager:
     def __init__(self, navigation: Navigation, path_costs: PathCostProvider, *,
                  clock: Callable[[], float], run_id: str,
-                 policy: Optional[PolicyConfig] = None) -> None:
+                 policy: Optional[PolicyConfig] = None, logger: Optional[ExperimentLogger] = None) -> None:
         if not nonempty_string(run_id):
             raise ValueError("run_id must be a nonempty string")
         self.policy = policy if policy is not None else PolicyConfig(mode="baseline")
@@ -53,7 +53,7 @@ class TaskManager:
         self._attempt_count = 0
         self._sequence = 0
         self.events: List[dict] = []
-        self.logger = ExperimentLogger()
+        self.logger = logger
         self._now()
         self._emit("run_started", details={"policy": "priority_path_cost",
                                            "policy_config": asdict(self.policy)})
@@ -126,7 +126,7 @@ class TaskManager:
             "ready": ready, "ownership_id": self._ownership_id,
         })
         if not ready and self._active:
-            if self.policy.mode == "adaptive":
+            if self.policy.mode != "baseline":
                 self._request_cancel("readiness_revoked")
             else:
                 self.cancel(self._active.request_id)
@@ -160,9 +160,6 @@ class TaskManager:
                 self._emit("fixed_order", head.request_id, details={
                     "order": [r.request_id for r in requests],
                 })
-            if self._timestamp < self._eligible_at.get(head.request_id, 0):
-                return None
-            requests = (head,)
         for request in requests:
             if (self._states[request.request_id] == RequestState.POSTPONED
                     and self._timestamp < self._eligible_at[request.request_id]):
@@ -177,14 +174,20 @@ class TaskManager:
                     continue
                 if self._states[request.request_id] == RequestState.POSTPONED:
                     self._transition(request.request_id, RequestState.PENDING, "reassessment_eligible")
-            if cost.status != CostStatus.UNAVAILABLE:
-                candidates.append((request, cost))
+            if cost.status == CostStatus.UNAVAILABLE:
+                continue
+            candidates.append((request, cost))
+            if self.policy.mode == "fixed_order":
+                if self._timestamp < self._eligible_at.get(request.request_id, 0):
+                    return None
+                self._fixed_head = request.request_id
+                break
         if not candidates:
-            if self.policy.mode != "adaptive" or (requests and not self._waiting):
+            if self.policy.mode == "baseline" or (requests and not self._waiting):
                 self._emit("decision", details={"decision": "WAIT", "reason": "no_eligible_request"})
                 if self.policy.mode == "adaptive":
                     self._emit("waiting_started", details={"reason": "cooldown_or_unavailable"})
-                    self._waiting = True
+                self._waiting = True
             return None
         request, cost = min(candidates, key=self._selection_key)
         while True:
@@ -236,7 +239,7 @@ class TaskManager:
                 self._fail(attempt.request_id, "request_timeout")
             else:
                 self._transition(attempt.request_id, RequestState.REJECTED, "goal_rejected")
-                if self.policy.mode == "adaptive":
+                if self.policy.mode != "baseline":
                     self._request_alert(attempt.request_id, "goal_rejected")
             self._release()
         else:
@@ -324,13 +327,16 @@ class TaskManager:
               and (self._cancel_reason == "request_timeout" or
                    self._timestamp >= self._admitted_at[attempt.request_id] + self.policy.request_timeout_s)):
             self._fail(attempt.request_id, "request_timeout")
-        elif (self.policy.mode == "fixed_order" and outcome == NavigationOutcome.FAILED
-              and failure.retryable and not self._cancel_reason):
+        elif (self.policy.mode == "fixed_order" and outcome != NavigationOutcome.SUCCEEDED
+              and (self._cancel_reason in ("attempt_timeout", "readiness_revoked") or
+                   (outcome == NavigationOutcome.FAILED and failure.retryable and not self._cancel_reason))):
             if self._attempts[attempt.request_id] >= self.policy.max_attempts:
                 self._fail(attempt.request_id, "attempt_budget_exhausted")
             else:
                 self._eligible_at[attempt.request_id] = self._timestamp + self.policy.retry_cooldown_s
                 self._transition(attempt.request_id, RequestState.PENDING, "retry_same_request")
+        elif self.policy.mode == "fixed_order" and state == RequestState.FAILED:
+            self._fail(attempt.request_id, reason or failure.value)
         else:
             self._transition(attempt.request_id, state, reason or outcome.value)
         self._release()
@@ -342,7 +348,7 @@ class TaskManager:
         if state in (RequestState.PENDING, RequestState.POSTPONED):
             self._transition(request_id, RequestState.CANCELLED, "cancelled_before_dispatch")
             return True
-        if self.policy.mode == "adaptive" and state == RequestState.CANCELLING:
+        if self.policy.mode != "baseline" and state == RequestState.CANCELLING:
             if self._cancel_reason != "request_timeout":
                 self._cancel_reason = "user_cancel"
             return True
@@ -375,6 +381,8 @@ class TaskManager:
                 else:
                     self._fail(request_id, "request_timeout")
         if self.policy.mode == "fixed_order":
+            if self._active and self._timestamp - self._attempt_started >= self.policy.attempt_timeout_s:
+                self._request_cancel("attempt_timeout")
             return
         self._expire_blockage()
         if (self._active and self.state_of(self._active.request_id) == RequestState.ACTIVE
@@ -538,4 +546,5 @@ class TaskManager:
             "attempt_id": attempt.attempt_id if attempt else None,
             "details": details if details is not None else {},
         })
-        self.logger.write_event(self.events[-1])
+        if self.logger is not None:
+            self.logger.write_event(self.events[-1])

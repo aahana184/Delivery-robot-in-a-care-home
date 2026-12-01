@@ -17,6 +17,7 @@ def calculate(path):
     manifest_path = path.with_name("manifest.json")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
     start = None
+    ready = None
     last = None
     requests = {}
     stop = manifest.get("stopped_at")
@@ -43,6 +44,8 @@ def calculate(path):
                 start = t
                 run_id = event["run_id"]
                 policy = details.get("policy_config", {}).get("mode", "")
+            elif kind == "ownership_changed" and details["ready"] and ready is None:
+                ready = t
             elif kind == "request_accepted" and key not in requests:
                 requests[key] = dict(request_id=key, room=details["destination_id"],
                                      priority=details["priority"], created_at=details["created_at"],
@@ -54,7 +57,9 @@ def calculate(path):
         raise ValueError("missing run_started event")
     if manifest and manifest.get("run_id") != run_id:
         raise ValueError("manifest and event log have different run IDs")
-    start = manifest.get("started_at", start)
+    # Older Gazebo manifests used started_at for the readiness grant.
+    if "ready_at" in manifest:
+        start = manifest["started_at"]
     identity = dict(folder=path.parent.name, run_id=run_id, pair_id=manifest.get("pair_id", ""),
                     scenario=manifest.get("scenario", ""), policy=policy,
                     backend=manifest.get("backend", "mock" if run_id == "demo" else "unspecified"))
@@ -70,9 +75,12 @@ def calculate(path):
     delays = [r["completion_seconds"] for r in urgent if r["state"] == "DELIVERED"]
     complete = bool(rows) and len(delivered) == len(rows)
     summary = dict(**identity, admitted=len(rows), delivered=len(delivered),
-                   unfinished=len(rows)-len(delivered), success_rate=fraction(len(delivered), len(rows)),
+                   unfinished=sum(r["state"] not in TERMINAL for r in rows),
+                   failed=sum(r["state"] == "FAILED" for r in rows),
+                   rejected=sum(r["state"] == "REJECTED" for r in rows),
+                   cancelled=sum(r["state"] == "CANCELLED" for r in rows), success_rate=fraction(len(delivered), len(rows)),
                    run_completion_seconds=max(r["terminal_at"] for r in delivered)-start if complete else None,
-                   started_at=start, stopped_at=stop, last_event_at=last,
+                   started_at=start, ready_at=manifest.get("ready_at", ready), stopped_at=stop, last_event_at=last,
                    stop_reason=manifest.get("stop_reason", "unrecorded"),
                    urgent_admitted=len(urgent), urgent_delivered=len(delays),
                    urgent_success_rate=fraction(len(delays), len(urgent)),
@@ -92,20 +100,24 @@ def write_csv(path, fields, rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=Path("experiments/outputs"))
-    parser.add_argument("--output", type=Path, default=Path("experiments/results"))
+    parser.add_argument("--input", type=Path, default=Path(__file__).resolve().parent / "outputs")
+    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent / "results")
     args = parser.parse_args()
-    paths = sorted(args.input.glob("run-*/events.jsonl"))
+    paths = sorted(args.input.rglob("run-*/manifest.json"))
     if not paths:
-        parser.exit(1, f"No run-*/events.jsonl found under {args.input}\n")
+        parser.exit(1, f"No experiment manifests found under {args.input}\n")
     summaries, requests = [], []
     for path in paths:
         try:
-            summary, rows = calculate(path)
-        except (ValueError, KeyError) as exc:
+            if not json.loads(path.read_text(encoding="utf-8")).get("pair_id"):
+                continue
+            summary, rows = calculate(path.with_name("events.jsonl"))
+        except (OSError, ValueError, KeyError) as exc:
             parser.exit(1, f"Cannot read {path}: {exc}\n")
         summaries.append(summary)
         requests.extend(rows)
+    if not summaries:
+        parser.exit(1, f"No paired runs under {args.input}\n")
     args.output.mkdir(parents=True, exist_ok=True)
     fields = ["folder", "run_id", "pair_id", "scenario", "policy", "backend", "request_id",
               "room", "priority", "created_at", "admitted_at", "state", "terminal_at",

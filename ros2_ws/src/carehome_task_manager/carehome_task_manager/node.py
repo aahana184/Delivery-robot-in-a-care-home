@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import uuid
 
 from nav2_msgs.action import NavigateToPose
@@ -17,6 +18,7 @@ from carehome_interfaces.msg import (
 )
 from carehome_interfaces.srv import SetDeliveryReadiness
 from task_manager import DeliveryRequest as CoreRequest
+from task_manager.experiment_logger import ExperimentLogger
 from task_manager.policy import (PolicyConfig, BlockageObservation as CoreObservation,
                                  BlockageStatus)
 
@@ -41,7 +43,10 @@ class DeliveryTaskManagerNode(Node):
         if any(isinstance(t, bool) or not math.isfinite(t) or t <= 0
                for t in (response_timeout, result_timeout)):
             raise ValueError("transport timeouts must be positive finite seconds")
+        self.event_logger = ExperimentLogger.optional(
+            os.environ.get("CAREHOME_LOG_DIR"), self.get_logger().warning)
         policy = PolicyConfig(
+            attempt_timeout_s=self.declare_parameter("attempt_timeout_s", 180.0).value,
             mode=self.declare_parameter("policy_mode", "baseline").value,
             blockage_threshold_s=self.declare_parameter("blockage_threshold_s", 20.0).value,
             retry_cooldown_s=self.declare_parameter("retry_cooldown_s", 20.0).value,
@@ -202,6 +207,8 @@ class DeliveryTaskManagerNode(Node):
         message.attempt_id = event["attempt_id"] or ""
         message.details_json = json.dumps(event["details"], allow_nan=False, sort_keys=True)
         self._event_pub.publish(message)
+        if self.event_logger is not None:
+            self.event_logger.write_event(event)
 
     def _publish_status(self, request, state, attempt_id, reason, timestamp):
         message = DeliveryStatus()

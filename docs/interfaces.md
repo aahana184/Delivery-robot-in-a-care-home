@@ -362,18 +362,18 @@ evidence must not produce an unbounded stream. Alerts are events for a future
 consumer, not an implemented notification service.
 
 Jinda records run manifests and unfinished states as defined in
-[experiments](../experiments/README.md). Production namespaces,
-logger persistence and staff notification transport remain integration work.
+[experiments](../experiments/README.md). An absolute `CAREHOME_LOG_DIR` enables persistence for core and ROS events.
+Production namespaces and staff notification transport remain integration work.
 
 ## Configuration and shared Jazzy checks
 
 `delivery.launch.py` defaults to no configured rooms, no readiness grant and the
 standard `navigate_to_pose` action. Parameters: `destinations_file`,
-`navigation_action`, `use_sim_time`, `policy_mode` (`baseline` default or `adaptive`),
-`blockage_threshold_s`, `retry_cooldown_s`, `max_attempts`, `request_timeout_s`;
+`navigation_action`, `use_sim_time`, `policy_mode` (`baseline` default, `fixed_order` or `adaptive`),
+`blockage_threshold_s`, `retry_cooldown_s`, `max_attempts`, `attempt_timeout_s` (fixed order only), `request_timeout_s`;
 the executable also accepts `run_id`
 (default: unique per startup), `allow_test_fixtures` (false), `response_timeout_s`
-(30) and `result_timeout_s` (120). Timeouts alert and retain the goal; they never
+(30) and `result_timeout_s` (120). Transport timeouts alert and retain the goal; they never
 start a replacement. Destination files are JSON with `map_session_id`, `frame_id`,
 `provenance`, `test_fixture`, and `destinations` mapping labels to `x`, `y`, `yaw`.
 Real poses must be labelled in the current robot-built map, not simulator ground
