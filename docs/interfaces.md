@@ -309,9 +309,10 @@ Nav2 internal recovery and unresolved-path checks consume no attempts. Retry onl
 explicit `FailureReason.BLOCKED`, `NO_PATH` or `NAVIGATION_TIMEOUT` terminal
 failures. `INVALID_GOAL`, `CONFIGURATION`, `UNKNOWN` and action rejection remain
 terminal. `Nav2Bridge.classify_failure(status, code, message)` is an injectable
-boundary; its default is `UNKNOWN`. Installed Jazzy results do not provide a
-portable rich error taxonomy, so this adapter does not guess retryability from
-error text. Live error classification still needs an agreed Nav2 mapping.
+boundary; its default is `UNKNOWN`. The Jazzy node maps an aborted goal carrying
+`FollowPath.Result.PATIENCE_EXCEEDED` (104) to `NAVIGATION_TIMEOUT`. The
+bridge retains the raw status, code and text. Other unclassified errors remain
+`UNKNOWN`.
 
 After the third unsuccessful retryable attempt, emit `FAILED`, a `failure` event
 and one terminal staff alert. Overall timeout is measured from admission, not

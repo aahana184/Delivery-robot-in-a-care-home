@@ -6,7 +6,8 @@ import os
 import uuid
 from pathlib import Path
 
-from nav2_msgs.action import NavigateToPose
+from action_msgs.msg import GoalStatus
+from nav2_msgs.action import FollowPath, NavigateToPose
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.clock import Clock, ClockType
@@ -22,10 +23,17 @@ from carehome_interfaces.srv import SetDeliveryReadiness
 from task_manager import DeliveryRequest as CoreRequest
 from task_manager.experiment_logger import ExperimentLogger
 from task_manager.policy import (PolicyConfig, BlockageObservation as CoreObservation,
-                                 BlockageStatus)
+                                 BlockageStatus, FailureReason)
 
 from .integration import DeliverySession, DestinationRegistry
 from .nav2_bridge import Nav2Bridge
+
+
+def classify_nav2_failure(status, code, message):
+    if (status == GoalStatus.STATUS_ABORTED
+            and code == FollowPath.Result.PATIENCE_EXCEEDED):
+        return FailureReason.NAVIGATION_TIMEOUT
+    return FailureReason.UNKNOWN
 
 
 def durable_qos(depth=1):
@@ -74,6 +82,7 @@ class DeliveryTaskManagerNode(Node):
         self._client = ActionClient(self, NavigateToPose, action_name)
         self.bridge = Nav2Bridge(
             self._client, self._make_goal, audit=self._audit, changed=self._flush,
+            classify_failure=classify_nav2_failure,
             fault=self._fault, response_timeout=response_timeout, result_timeout=result_timeout)
         self.session = DeliverySession(self.bridge, self.destinations, self._elapsed, run_id,
                                        policy=policy, lease_s=lease_s)

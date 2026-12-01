@@ -1,3 +1,4 @@
+import importlib.util
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,3 +21,13 @@ class RosPairTests(unittest.TestCase):
                 read_run_start(path, "pair-run", "adaptive")
             with self.assertRaisesRegex(RuntimeError, "Missing run_started"):
                 read_run_start(path, "missing", "fixed_order")
+
+    @unittest.skipUnless(importlib.util.find_spec("carehome_interfaces") and
+                         importlib.util.find_spec("nav2_msgs"), "requires built Jazzy overlay")
+    def test_real_s6_controller_patience_abort_is_retryable(self):
+        from carehome_task_manager.node import classify_nav2_failure
+        from task_manager.policy import FailureReason
+
+        self.assertEqual(classify_nav2_failure(6, 104, ""), FailureReason.NAVIGATION_TIMEOUT)
+        self.assertEqual(classify_nav2_failure(4, 104, ""), FailureReason.UNKNOWN)
+        self.assertEqual(classify_nav2_failure(6, 101, "patience exceeded"), FailureReason.UNKNOWN)
