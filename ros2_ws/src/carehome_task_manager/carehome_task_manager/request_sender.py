@@ -1,5 +1,12 @@
-"""Request sender: publishes a scenario's delivery requests on schedule."""
+"""Request sender: publishes a scenario's delivery requests on schedule.
+
+Run with use_sim_time:=true. Waits for delivery readiness, then publishes each
+request send_at_s after the grant. Scenarios are normally run through the 
+experiment runner (experiments/ros_pair.py), which grants readiness, applies the
+scenario's request_timeout_s to the task manager and starts this node.
+"""
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -17,6 +24,8 @@ from carehome_task_manager.request_schedule import GrantTracker, RequestSchedule
 
 GRANT_EVENT_WAIT_S = 2.0
 PUBLISH_MARGIN_S = 0.5
+LATE_START_WARN_S = 2.0
+ACK_WAIT_S = 5.0
 
 
 def durable_qos(depth):
@@ -47,16 +56,29 @@ class RequestSender(Node):
         scenario_file = self.declare_parameter('scenario_file', '').value
         destinations_file = self.declare_parameter('destinations_file', '').value
         self.exit_when_done = self.declare_parameter('exit_when_done', False).value
+        allow_pending = self.declare_parameter('allow_pending', False).value
+        require_sim_time = self.declare_parameter('require_sim_time', True).value
+        if require_sim_time and not self.get_parameter('use_sim_time').value:
+            raise RuntimeError('run with use_sim_time:=true so request times match the '
+                               ' simulation clock (require_sim_time:=false for wall-clock mocks)')
 
         path = resolve_scenario_path(scenario, scenario_file)
         self.scenario = load_scenario(path, known_destinations(destinations_file))
+        pending = self.scenario.metadata.get('pending')
+        if pending and not allow_pending:
+            raise RuntimeError(f'scenario {self.scenario.name} is PENDING: {pending} '
+                               '(set allow_pending:=true to run it anyway)')
         self.schedule = RequestSchedule(self.scenario.requests)
         self.grants = GrantTracker()
         self.ownership = None
         self.last_now = None
         self.ready_since = None
         self.finished = False
+        self.finished_at = None
         self.logged = set()
+        self.our_ids = {r.request_id for r in self.scenario.requests}
+        self.acknowledged = set()
+        self.rejected = set()
 
         self.publisher = self.create_publisher(DeliveryRequest, 'delivery/requests', 100)
         self.create_subscription(NavigationOwnership, 'delivery/ownership', 
@@ -72,7 +94,7 @@ class RequestSender(Node):
             'waiting for delivery readiness')
         pending = self.scenario.metadata.get('pending')
         if pending:
-            self.get_logger().warning(f'scenario {self.scenario.name} is PENDING: {pending}')
+            self.get_logger().warning(f'running PENDING scenario {self.scenario.name}: {pending}')
 
     @staticmethod
     def run_identity(message):
@@ -100,7 +122,11 @@ class RequestSender(Node):
     def _on_status(self, message):
         if message.request_id not in self.our_ids:
             return
+        if self.ownership is not None and message.run_id != self.ownership.run_id:
+            return
+        self.acknowledged.add(message.request_id)
         if message.state == 'ADMISSION_REJECTED':
+            self.rejected.add(message.request_id)
             self.get_logger().error(
                 f'task manager REJECTED {message.request_id}: {message.reason}')
         elif message.state in ('DELIVERED', 'FAILED', 'CANCELLED'):
@@ -113,7 +139,10 @@ class RequestSender(Node):
         self.last_now = None
         self.ready_since = None
         self.finished = False
+        self.finished_at = None
         self.logged.clear()
+        self.acknowledged.clear()
+        self.rejected.clear()
 
     def run_now(self):
         origin = Time.from_msg(self.ownership.clock_origin)
@@ -138,10 +167,15 @@ class RequestSender(Node):
             self.get_logger().warning(
                 f'no grant event for {owner.ownership_id}; anchoring to ownership'
                 f'timestamp {granted_at:.1f} s, which may be later than the grant')
+        late_by = now - granted_at
+        if late_by > LATE_START_WARN_S and any(r.send_at_s > 0 for r in self.scenario.requests):
+            self.get_logger().warning(
+                f'started {late_by:.1f} s after the grant: delayed requests will be sent '
+                'immediately, so this run does not follow the scenario timing')
         self.grants.use(owner.run_id, owner.ownership_id)
         self.schedule.start(granted_at)
         self.get_logger().info(
-            f'grant {owner.ownership_id} for ru {owner.run_id} made at run time '
+            f'grant {owner.ownership_id} for run {owner.run_id} made at run time '
             f'{granted_at:.1f} s; starting schedule')
         return True
         
@@ -166,6 +200,7 @@ class RequestSender(Node):
             self._publish(request, now)
         if self.schedule.done:
             self.finished = True
+            self.finished_at = time.monotonic()
             self.get_logger().info(f'all {len(self.scenario.requests)} requests sent')
 
     def _publish(self, request, now):
@@ -178,16 +213,39 @@ class RequestSender(Node):
         self.publisher.publish(message)
         self.get_logger().info(
             f'sent {request.request_id}: {request.destination_id}, priority {request.priority}, '
-            f'schedule created at {message.created_at:.1f} s, published at {now:.1f} s')
+            f'schedule created_at {message.created_at:.1f} s, published at {now:.1f} s')
+
+    def ready_to_exit(self):
+        if not self.finished:
+            return False
+        if self.our_ids <= self.acknowledged:
+            return True
+        return time.monotonic() - self.finished_at >= ACK_WAIT_S
+
+    def outcome(self):
+        if self.rejected:
+            self.get_logger().error(f'rejected by the task manager: {sorted(self.rejected)}')
+            return 1
+        missing = self.our_ids - self.acknowledged 
+        if missing:
+            self.get_logger().error(f'no reply from the task manager for: {sorted(missing)}')
+            return 1
+        return 0
 
         
 def main(args=None):
     rclpy.init(args=args)
     node = None
+    code = 0
     try:
         node = RequestSender()
-        while rclpy.ok() and not (node.exit_when_done and node.finished):
+        while rclpy.ok() and not (node.exit_when_done and node.ready_to_exit()):
             rclpy.spin_once(node, timeout_sec=0.1)
+        if node.exit_when_done:
+            code = node.outcome()
+    except (ValueError, RuntimeError) as error:
+        print(f'request_sender: {error}', file=sys.stderr)
+        code = 2
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
@@ -195,6 +253,7 @@ def main(args=None):
             node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
+    sys.exit(code)
 
 
 if __name__ == '__main__':

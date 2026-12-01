@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PRIORITIES = (1, 2, 3)
+SCENARIO_KEYS= frozenset({'scenario', 'requests', 'description', 'world',
+                          'request_timeout_s', 'trolley_clear_after_s', 'pending'})
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,19 @@ def parse_scenario(data, known_destinations=None):
     name = data.get('scenario')
     if not isinstance(name, str) or not name.strip():
         raise ValueError('"scenario" must be a non-empty name')
+    unknown_keys = sorted(set(data) - SCENARIO_KEYS)
+    if unknown_keys:
+        raise ValueError(f'unknown scenario key: {", ".join(unknown_keys)}')
+    for key in ('request_timeout_s', 'trolley_clear_after_s'):
+        if key in data:
+            value = data[key]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) \
+                    or not math.isfinite(value) or value <= 0:
+                raise ValueError(f'{key} must be a positive number of seconds')
+    for key in ('description', 'world', 'pending'):
+        if key in data and (not isinstance(data[key], str) or not data[key].strip()):
+            raise ValueError(f'{key} must be a non-empty string')
+
     entries = data.get('requests')
     if not isinstance(entries, list) or not entries:
         raise ValueError('"requests" must be a non-empty list')

@@ -47,6 +47,14 @@ class ParseScenarioTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_scenario(scenario(request(destination_id='room_9')), known_destinations=ROOMS)
 
+    def test_rejects_misspelt_or_invalid_extra_fields(self):
+        for key, bad in (('request_timeout', 900), ('request_timeout_s', -1),
+                         ('request_timeout_s', '900'), ('world', ''), ('pending', 5)):
+            data = scenario(request())
+            data[key] = bad
+            with self.subTest(key=key, value=bad), self.assertRaises(ValueError):
+                parse_scenario(data)
+
 
 class RequestScheduleTest(unittest.TestCase):
     def setUp(self):
@@ -115,8 +123,8 @@ class GrantTrackerTest(unittest.TestCase):
         self.assertEqual(grants.time_of('run1', 'early'), 3.0)
 
 class ShippedScenariosTest(unittest.TestCase):
-    def test_s1_to_s5_load(self):
-        for name in ('s1', 's2', 's3', 's4', 's5'):
+    def test_s1_to_s6_load(self):
+        for name in ('s1', 's2', 's3', 's4', 's5', 's6'):
             with self.subTest(scenario=name):
                 parsed = load_scenario(SCENARIOS / f'{name}.json', known_destinations=ROOMS)
                 self.assertEqual(parsed.name, name)
@@ -124,9 +132,19 @@ class ShippedScenariosTest(unittest.TestCase):
     def test_unbuilt_scenarios_are_marked_pending(self):
         for name in ('s2', 's3'):
             self.assertIn('pending', load_scenario(SCENARIOS / f'{name}.json').metadata)
-        for name in ('s1', 's4', 's5'):
+        for name in ('s1', 's4', 's5', 's6'):
             self.assertNotIn('pending', load_scenario(SCENARIOS / f'{name}.json').metadata)
 
+    def test_all_scenarios_share_one_request_timeout(self):
+        timeouts = {load_scenario(SCENARIOS / f's{i}.json').metadata.get('request_timeout_s')
+                    for i in range(1, 7)}
+        self.assertEqual(timeouts, {900})
 
+    def test_s6_blocks_every_room(self):
+        parsed = load_scenario(SCENARIOS / 's6.json', known_destinations=ROOMS)
+        self.assertEqual(parsed.metadata['world'], 'care_home_all_blocked')
+        self.assertEqual({r.destination_id for r in parsed.requests}, ROOMS)
+
+        
 if __name__ == '__main__':
     unittest.main()
