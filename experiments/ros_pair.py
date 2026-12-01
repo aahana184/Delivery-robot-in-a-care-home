@@ -74,7 +74,7 @@ def run_single():
         sender_executable = Path(get_package_prefix("carehome_task_manager")) / "lib/carehome_task_manager/request_sender"
         sender = subprocess.Popen([str(sender_executable),
                                    "--ros-args", "-p", "use_sim_time:=true",
-                                   "-p", f"scenario_file:={scenario_file}"])
+                                   "-p", f"scenario_file:={scenario_file}", "-p", "exit_when_done:=true"])
         node.spin_until(lambda: node.count_publishers("delivery/requests") > 0,
                         45, "scenario sender")
         origin = Time.from_msg(owner.clock_origin)
@@ -123,11 +123,14 @@ def run_single():
             manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         save("running")
         def finished():
-            if owners[0].run_id != owner.run_id or sender.poll() is not None:
-                raise RuntimeError("Delivery run restarted or request sender exited")
+            if owners[0].run_id != owner.run_id:
+                raise RuntimeError("Delivery stack restarted during the pair")
+            sender_status = sender.poll()
+            if sender_status not in (None, 0):
+                raise RuntimeError(f"Scenario sender exited with status {sender_status}")
             if "ADMISSION_REJECTED" in states.values():
                 raise RuntimeError(f"A scenario request was rejected at admission: {states}")
-            return (ids == states.keys() and all(s in TERMINAL for s in states.values())
+            return (sender_status == 0 and ids == states.keys() and all(s in TERMINAL for s in states.values())
                     or now() - start >= limit)
         try:
             node.spin_until(finished, max(600, limit * 4), "scenario completion")
@@ -139,7 +142,7 @@ def run_single():
         save("all_requests_terminal" if all(s in TERMINAL for s in states.values()) else "run_limit")
         print(f"{mode}: {manifest_path}", flush=True)
     finally:
-        if sender is not None:
+        if sender is not None and sender.poll() is None:
             sender.terminate()
             try:
                 sender.wait(10)
