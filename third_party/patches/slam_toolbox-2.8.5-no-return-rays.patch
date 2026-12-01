@@ -1,0 +1,58 @@
+--- a/lib/karto_sdk/include/karto_sdk/Karto.h
++++ b/lib/karto_sdk/include/karto_sdk/Karto.h
+@@ -5698,6 +5698,17 @@
+       {
+         m_BoundingBox.Add(*iter);
+       }
++      // REP-117 no-return rays observe free space, not matching features.
++      // Include their finite extents so occupancy ray tracing is not clipped.
++      for (kt_int32u i = 0; i < GetNumberOfRangeReadings(); ++i) {
++        const kt_double reading = GetRangeReadings()[i];
++        if (std::isinf(reading) && reading > 0.0) {
++          const kt_double angle = scanPose.GetHeading() + minimumAngle + i * angularResolution;
++          m_BoundingBox.Add(Vector2<kt_double>(
++            scanPose.GetX() + rangeThreshold * cos(angle),
++            scanPose.GetY() + rangeThreshold * sin(angle)));
++        }
++      }
+     }
+ 
+     m_IsDirty = false;
+@@ -6166,7 +6177,16 @@
+       kt_double rangeReading = pScan->GetRangeReadings()[pointIndex];
+       kt_bool isEndPointValid = rangeReading < (rangeThreshold - KT_TOLERANCE);
+ 
+-      if (rangeReading <= minRange || rangeReading >= maxRange || std::isnan(rangeReading)) {
++      if (std::isinf(rangeReading) && rangeReading > 0.0) {
++        // Keep the original +Inf for scan matching. Only occupancy gets a
++        // finite clearing endpoint, with no occupied hit at the range limit.
++        const kt_double angle = pScan->GetSensorPose().GetHeading() +
++          laserRangeFinder->GetMinimumAngle() +
++          pointIndex * laserRangeFinder->GetAngularResolution();
++        point.SetX(scanPosition.GetX() + rangeThreshold * cos(angle));
++        point.SetY(scanPosition.GetY() + rangeThreshold * sin(angle));
++        isEndPointValid = false;
++      } else if (rangeReading <= minRange || rangeReading >= maxRange || std::isnan(rangeReading)) {
+         // ignore these readings
+         pointIndex++;
+         continue;
+--- a/lib/karto_sdk/src/Mapper.cpp
++++ b/lib/karto_sdk/src/Mapper.cpp
+@@ -1114,7 +1114,16 @@
+   LocalizedRangeScan * pScan,
+   const Vector2<kt_double> & rViewPoint) const
+ {
+-  const PointVectorDouble & rPointReadings = pScan->GetPointReadings();
++  // Nonfinite no-return/error coordinates must never enter correlation
++  // geometry, including points appended later by the trailing iterator.
++  const PointVectorDouble & unfiltered = pScan->GetPointReadings();
++  PointVectorDouble rPointReadings;
++  rPointReadings.reserve(unfiltered.size());
++  for (const auto & point : unfiltered) {
++    if (std::isfinite(point.GetX()) && std::isfinite(point.GetY())) {
++      rPointReadings.push_back(point);
++    }
++  }
+ 
+   // points must be at least 10 cm away when making comparisons of inside/outside of viewpoint
+   const kt_double minSquareDistance = math::Square(0.1);    // in m^2

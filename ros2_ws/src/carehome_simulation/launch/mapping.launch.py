@@ -8,16 +8,20 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from carehome_simulation.robots import default_robot, robot_names
+
 
 def generate_launch_description():
     share=Path(get_package_share_directory('carehome_simulation'))
     slam=Path(get_package_share_directory('slam_toolbox'))
     return LaunchDescription([
         DeclareLaunchArgument('world',default_value='care_home',choices=['care_home','care_home_blocked']),
+        DeclareLaunchArgument('robot',default_value=default_robot(),choices=robot_names()),
         DeclareLaunchArgument('gui',default_value='false'),
         DeclareLaunchArgument('rviz',default_value='true'),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(str(share/'launch/simulation.launch.py')),
                                  launch_arguments={'world':LaunchConfiguration('world'),
+                                                   'robot':LaunchConfiguration('robot'),
                                                    'gui':LaunchConfiguration('gui')}.items()),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(str(slam/'launch/online_async_launch.py')),
                                  launch_arguments={'slam_params_file':str(share/'config/slam.yaml'),

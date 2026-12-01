@@ -1,0 +1,5 @@
+<library path="live_obstacle_layer">
+  <class type="carehome_navigation::LiveObstacleLayer" base_class_type="nav2_costmap_2d::Layer">
+    <description>Nav2 obstacle layer with fresh ray clearing of historical SLAM occupancy.</description>
+  </class>
+</library>
