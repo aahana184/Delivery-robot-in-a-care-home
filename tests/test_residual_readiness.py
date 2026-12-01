@@ -152,6 +152,129 @@ class ResidualReadinessTests(unittest.TestCase):
             self.assertEqual(actions,('REVOKE_DELIVERY',));self.assertEqual(controller.phase,'STOPPING')
 
 
+@unittest.skipUnless(sys.platform=='linux' and importlib.util.find_spec('rclpy'),
+                     'native mission adapter requires Jazzy ROS imports')
+class HandoverRouteTests(unittest.TestCase):
+    """Real route certificate/controller; synthetic grids and service futures."""
+    outcomes=('COMPLETE','READY_FOR_DELIVERY_WITH_RESIDUALS')
+
+    def setUp(self):
+        import tempfile
+        self.directory=tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+
+    def node(self,outcome):
+        import json,hashlib
+        from concurrent.futures import Future
+        from types import SimpleNamespace as S
+        from carehome_navigation.mission_node import MissionNode
+        grid=room(unknown=())
+        filename=Path(self.directory.name)/'labels.json'
+        labels={'room_1':(1.,1.),'room_2':(1.,2.),'room_3':(2.5,1.)}
+        filename.write_text(json.dumps({'map_session_id':'sensor-session','frame_id':'map',
+            'test_fixture':False,'provenance':'manual synthetic association',
+            'destinations':{k:dict(x=v[0],y=v[1],yaw=0.) for k,v in labels.items()}}))
+        rule=ResidualReadiness()
+        rule.observe(10.,grid,(.85,.85),(0.,0.,0.),healthy=True,scan_fresh=True)
+        controller=MissionController();controller.phase='WAITING_DESTINATIONS';controller.outcome=outcome
+        future=Future()
+        node=S(filename=str(filename),map_session_id='sensor-session',required_rooms=list(labels),
+            grid=grid,clearance=.22,controller=controller,selection_used=S(grid=grid,stamp=10.),
+            residual_readiness=rule,localisation_coherent=True,
+            tf=S(lookup_transform=lambda *args:S(transform=S(translation=S(x=.85,y=.85)))),
+            get_clock=lambda:S(now=lambda:S(nanoseconds=10_000_000_000)),_elapsed=lambda:10.,
+            readiness_pending=None,ownership=S(ready=False,quiescent=True,ownership_id='',map_session_id='',timestamp=0.),
+            next_service_at=0.,readiness_client=S(service_is_ready=lambda:True,call_async=lambda req:future),
+            run_id='run',delivery_origin=0.,grant_id='grant',
+            validated_hash=hashlib.sha256(filename.read_bytes()).hexdigest(),
+            health=S(check=lambda *args:''),action=S(server_is_ready=lambda:True),_event=lambda *args:None)
+        node._validate_destinations=lambda:MissionNode._validate_destinations(node)
+        return node,future
+
+    @staticmethod
+    def wall(grid,value):
+        data=list(grid.data)
+        for y in range(35):data[y*35+16]=value
+        return Grid(35,35,.1,tuple(data))
+
+    @staticmethod
+    def step(node,quiescent=True):
+        return node.controller.step(healthy=True,exploration_quiescent=quiescent,
+            delivery_ready=node.ownership.ready,delivery_quiescent=node.ownership.quiescent,
+            destinations_valid=bool(node._validate_destinations()))
+
+    def test_both_outcomes_reject_invalid_current_route_and_destination_evidence(self):
+        cases=('blocked_master','unknown_master','unknown_slam','stale_master',
+               'missing_master','stale_health','incoherent_tf','wrong_session','unsafe_destination')
+        for outcome in self.outcomes:
+            for case in cases:
+                with self.subTest(outcome=outcome,case=case):
+                    node,_=self.node(outcome)
+                    if case=='blocked_master':node.selection_used.grid=self.wall(node.grid,100)
+                    elif case=='unknown_master':node.selection_used.grid=self.wall(node.grid,-1)
+                    elif case=='unknown_slam':node.grid=self.wall(node.grid,-1)
+                    elif case=='stale_master':node.selection_used.stamp=7.
+                    elif case=='missing_master':node.selection_used=None
+                    elif case=='stale_health':node.residual_readiness.observed_at=4.
+                    elif case=='incoherent_tf':node.localisation_coherent=False
+                    elif case=='wrong_session':node.map_session_id='other-session'
+                    elif case=='unsafe_destination':
+                        import json
+                        f=Path(node.filename);data=json.loads(f.read_text())
+                        data['destinations']['room_1']['x']=.35;f.write_text(json.dumps(data))
+                    self.assertIsNone(node._validate_destinations(),case)
+                    self.assertEqual(self.step(node),())
+                    self.assertEqual(node.controller.phase,'WAITING_DESTINATIONS')
+
+    def test_valid_routes_grant_only_after_matching_terminal_release_for_both_outcomes(self):
+        from types import SimpleNamespace as S
+        from tests.test_exploration import RunnerTests
+        from tests.test_ros_boundary import FakeHandle
+        from carehome_navigation.mission_node import MissionNode
+        for outcome in self.outcomes:
+            with self.subTest(outcome=outcome):
+                node,future=self.node(outcome)
+                runner_fixture=RunnerTests();runner_fixture.setUp()
+                runner=runner_fixture.runner;runner.tick(runner_fixture.view,1)
+                handle=FakeHandle();runner_fixture.client.sent[0][1].set_result(handle)
+                node.controller=MissionController()
+                self.assertEqual(self.step(node),('START_EXPLORATION',))
+                node.controller.exploration_finished(outcome)
+                self.assertIsNotNone(node._validate_destinations())
+                self.assertEqual(self.step(node,runner.quiescent),('STOP_EXPLORATION',))
+                runner.stop()
+                handle.cancel.set_result(S(return_code=0,goals_canceling=[S(goal_id=handle.goal_id)]))
+                self.assertFalse(runner.quiescent)
+                self.assertEqual(self.step(node,runner.quiescent),('STOP_EXPLORATION',))
+                handle.result.set_result(S(status=5,result=S(error_code=0,error_msg='')))
+                self.assertTrue(runner.quiescent)
+                self.assertEqual(self.step(node,runner.quiescent),('GRANT_DELIVERY',))
+                MissionNode._readiness(node,True)
+                future.set_result(S(accepted=True,quiescent=True,timestamp=10.,
+                                    ownership_id='grant',map_session_id='sensor-session'))
+                self.assertEqual(node.controller.phase,'DELIVERING')
+                self.assertFalse(node.controller._stopping)
+
+    def test_grant_reply_rechecks_current_routes_and_reconciles_both_outcomes(self):
+        from types import SimpleNamespace as S
+        from carehome_navigation.mission_node import MissionNode
+        for outcome in self.outcomes:
+            for change in ('blocked_master','unknown_slam','stale_master'):
+                with self.subTest(outcome=outcome,change=change):
+                    node,future=self.node(outcome)
+                    self.assertEqual(self.step(node),('GRANT_DELIVERY',))
+                    MissionNode._readiness(node,True)
+                    if change=='blocked_master':node.selection_used.grid=self.wall(node.grid,100)
+                    elif change=='unknown_slam':node.grid=self.wall(node.grid,-1)
+                    else:node.selection_used.stamp=7.
+                    future.set_result(S(accepted=True,quiescent=True,timestamp=10.,
+                                        ownership_id='grant',map_session_id='sensor-session'))
+                    self.assertTrue(node.controller._stopping)
+                    self.assertFalse(node.controller._grant_pending)
+                    self.assertEqual(self.step(node),('REVOKE_DELIVERY',))
+                    self.assertEqual(node.controller.phase,'STOPPING')
+
+
 class ReadinessReservationTests(unittest.TestCase):
     def setUp(self):
         from tests.test_exploration import RunnerTests
