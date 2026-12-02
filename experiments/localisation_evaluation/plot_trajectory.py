@@ -27,13 +27,23 @@ def main():
 
     data_dir = BASE_DIR / "data" / args.trial
     results_dir = BASE_DIR / "results" / args.trial
+    required_files = [
+        results_dir / "trajectory_metrics.csv",
+        results_dir / "summary_metrics.csv",
+        data_dir / "planned_paths.jsonl",
+        GROUND_TRUTH_FILE
+    ]
 
-    # Remove previously generated figures
-    for filename in (
-        "trajectory_comparison.png",
-        "navigation_performance.png"
-    ):
-        (results_dir / filename).unlink(missing_ok=True)
+    missing_files = [
+        path for path in required_files if not path.is_file()
+    ]
+
+    if missing_files:
+        print("Cannot regenerate figures. Missing input files:")
+        for path in missing_files:
+            print(path)
+        print("Existing figures have been preserved.")
+        return
 
     with (results_dir / "trajectory_metrics.csv").open() as file:
         rows = list(csv.DictReader(file))

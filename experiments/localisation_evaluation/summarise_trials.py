@@ -6,9 +6,9 @@ BASE_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = BASE_DIR / "results"
 
 TRIALS = [
-    "room_2_trial_1",
-    "room_2_trial_2",
-    "room_2_trial_3"
+    "delivery_room_2_trial_1",
+    "delivery_room_2_trial_2",
+    "delivery_room_2_trial_3"
 ]
 
 # Metric, statistic, display name, conversion factor
@@ -50,7 +50,7 @@ def load_trial(trial):
             key = (row["metric"], row["statistic"])
             value = row["value"].strip()
 
-            if key == ("navigation_status", "value"):
+            if key in (("navigation_status", "value"), ("robot", "value")):
                 data[key] = value
             elif value.lower() in ("", "n/a", "none", "null"):
                 data[key] = None
@@ -75,7 +75,7 @@ def main():
     for name, status in zip(TRIALS, statuses):
         print(f"{name}: {status}")
 
-    output_dir = RESULTS_DIR / "combined"
+    output_dir = RESULTS_DIR / "delivery_combined"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     output_file = output_dir / "combined_trial_metrics.csv"
@@ -92,7 +92,8 @@ def main():
             "minimum",
             "maximum",
             "valid_trials",
-            "total_trials"
+            "total_trials",
+            "successful_outcomes"
         ])
 
         writer.writerow([
@@ -100,7 +101,8 @@ def main():
             *statuses,
             "N/A", "N/A", "N/A", "N/A",
             success_count,
-            len(TRIALS)
+            len(TRIALS),
+            success_count
         ])
 
         for metric, statistic, label, factor in METRICS:
@@ -112,10 +114,17 @@ def main():
                     value * factor if value is not None else None
                 )
 
-            valid_values = [
-                value for value, status in zip(values, statuses)
-                if value is not None and status == "SUCCEEDED"
-            ]
+            if metric in ("within_goal_tolerance", "inside_room"):
+                valid_values = [
+                    value for value, status in zip(values, statuses)
+                    if value in (0, 100)
+                    and status in ("SUCCEEDED", "ABORTED", "CANCELED")
+                ]
+            else:
+                valid_values = [
+                    value for value, status in zip(values, statuses)
+                    if value is not None and status == "SUCCEEDED"
+                ]
 
             mean = (
                 statistics.mean(valid_values)
@@ -141,7 +150,12 @@ def main():
                 format_value(minimum),
                 format_value(maximum),
                 len(valid_values),
-                len(TRIALS)
+                len(TRIALS),
+                (
+                    valid_values.count(100)
+                    if metric in ("within_goal_tolerance", "inside_room")
+                    else "N/A"
+                )
             ])
 
             print(
