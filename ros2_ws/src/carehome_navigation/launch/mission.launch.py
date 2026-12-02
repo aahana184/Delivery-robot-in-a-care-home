@@ -40,9 +40,14 @@ def generate_launch_description():
         controller = yaml.safe_load(nav2_params_text(share/'config', robot['name']))[
             'controller_server']['ros__parameters']
         goal_tolerance = float(controller['general_goal_checker']['xy_goal_tolerance'])
+        yaw_tolerance = float(controller['general_goal_checker']['yaw_goal_tolerance'])
+        slam_share=Path(get_package_share_directory('carehome_simulation'))
+        mapper=yaml.safe_load((slam_share/'config/slam.yaml').read_text())['slam_toolbox']['ros__parameters']
         return [Node(package='carehome_navigation', executable='carehome_mission', output='screen',
                      parameters=[{'use_sim_time': True, 'run_id': run_id, 'map_session_id': map_session,
                                   'goal_position_tolerance_m': goal_tolerance,
+                                  'goal_yaw_tolerance_rad': yaw_tolerance,
+                                  'minimum_sensing_turn_rad': float(mapper['minimum_travel_heading']),
                                   'clearance_m': clearance,
                                   'destinations_file': value('destinations_file', str),
                                   'exploration_timeout_s': value('exploration_timeout_s'),
@@ -53,10 +58,9 @@ def generate_launch_description():
                        name='mission_tf_ownership', output='screen',
                        parameters=[{'use_sim_time': True, 'publish_records': True}])
     return LaunchDescription([
-        DeclareLaunchArgument('world', default_value='care_home', choices=['care_home', 'care_home_blocked', "care_home_all_blocked"]),
-        # Exploration's clearance model is sized for the TurtleBot3 (0.22 m disc); with the
-        # larger robot it finds no admissible frontier goal, so the mission keeps the
-        # TurtleBot (robots.json: mission_default_robot) until that is solved.
+        DeclareLaunchArgument('world', default_value='care_home', choices=['care_home', 'care_home_blocked', 'care_home_all_blocked']),
+        # Retain the demonstrated TurtleBot default; select the custom robot
+        # explicitly for the validated bounded-bootstrap mission.
         DeclareLaunchArgument('robot', default_value=mission_default_robot(), choices=robot_names()),
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='true'),

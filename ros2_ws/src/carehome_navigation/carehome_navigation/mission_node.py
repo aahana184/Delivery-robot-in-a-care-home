@@ -86,6 +86,8 @@ class MissionNode(Node):
         self.tracking_allowance = float(self.declare_parameter('tracking_allowance_m', 0.1).value)
         self.start_transition = float(self.declare_parameter('start_transition_max_m', 0.5).value)
         self.goal_tolerance = float(self.declare_parameter('goal_position_tolerance_m', 0.2).value)
+        self.goal_yaw_tolerance = float(self.declare_parameter('goal_yaw_tolerance_rad', 0.4).value)
+        self.sensing_turn = float(self.declare_parameter('minimum_sensing_turn_rad', 0.1).value)
         self.startup_timeout = float(self.declare_parameter('startup_timeout_s', 300.0).value)
         self.goal_timeout = float(self.declare_parameter('frontier_timeout_s', 90.0).value)
         self.exploration_timeout = float(self.declare_parameter('exploration_timeout_s', 1200.0).value)
@@ -95,7 +97,8 @@ class MissionNode(Node):
         self.localisation = ScanPoseBuffer()
         self.localisation_coherent = False
         self.last_residual_decision = None
-        if (not math.isfinite(self.goal_tolerance) or self.goal_tolerance < 0
+        if (any(not math.isfinite(v) or v<0 for v in
+                (self.goal_tolerance,self.goal_yaw_tolerance,self.sensing_turn))
                 or not self.filename or not self.required_rooms or any(not math.isfinite(v) or v <= 0
                 for v in (self.clearance, self.startup_timeout, self.goal_timeout, self.exploration_timeout))):
             raise ValueError('mission requires a destination filename, room labels and positive budgets')
@@ -282,6 +285,8 @@ class MissionNode(Node):
                                        if getattr(self,'selection_used',None) else None),
             'candidate_evidence': candidate.evidence if candidate else '',
             'candidate_pose_key': list(candidate.pose_key) if candidate else [],
+            'candidate_refined': candidate.refined if candidate else False,
+            'sensing_evidence': candidate.sensing_evidence if candidate else '',
             'frontier': list(candidate.frontier) if candidate else [],
             'start_evidence':candidate.start_evidence if candidate else '',
         }, attempt.request_id, attempt.attempt_id)
@@ -445,6 +450,7 @@ class MissionNode(Node):
         self.health.clock(now, steady)
         self._poll_lifecycle(steady)
         position = None
+        robot_yaw = None
         live_correction = None
         try:
             transform = self.tf.lookup_transform('map', 'base_footprint', Time())
@@ -452,6 +458,8 @@ class MissionNode(Node):
             t,q=odom.transform.translation,odom.transform.rotation
             live_correction=(t.x,t.y,2*math.atan2(q.z,q.w))
             position = (transform.transform.translation.x, transform.transform.translation.y)
+            rotation=transform.transform.rotation
+            robot_yaw=2*math.atan2(rotation.z,rotation.w)
             if all(math.isfinite(v) for v in position):
                 self.health.observe('tf', min(seconds(transform.header.stamp), seconds(odom.header.stamp)), steady)
         except TransformException:
@@ -505,16 +513,20 @@ class MissionNode(Node):
                                 goal_tolerance=self.goal_tolerance,
                                 tracking_allowance=self.tracking_allowance,
                                 start_transition_m=self.start_transition,
-                                remaining_transition_m=state.remaining,start_admission=state)
+                                remaining_transition_m=state.remaining,start_admission=state,
+                                robot_yaw=robot_yaw,yaw_tolerance=self.goal_yaw_tolerance,
+                                sensing_turn=self.sensing_turn)
                     self._event('frontier_survey',{
                         'map_revision':self.revision,'map_stamp':self.health.observations['map'][0],
                         'costmap_stamp':snapshot.stamp,'duration_s':time.monotonic()-started,
                         'frontier_cells':view.frontier_cells,'start_valid':view.start_valid,
+                        'robot_pose':[position[0],position[1],robot_yaw],
                         'candidate_count':len(view.goals),'rejections':dict(view.rejections),
                         'remaining_transition_m':state.remaining,'transition_epoch':state.epoch,
                         'blocked_start':view.blocked_start,'stopping_allowance':state.stopping_allowance,
                         'transition_episode':state.episode,
                         'candidates':[{'pose':[g.x,g.y,g.yaw],'pose_key':g.pose_key,
+                                       'refined':g.refined,'sensing_evidence':g.sensing_evidence,
                                        'path_length':g.path_length,
                                        'region_attempts':self.runner.policy.attempts.get(g.key,0),
                                        'frontier':g.frontier,'evidence':g.evidence,

@@ -16,6 +16,7 @@ int main(int argc,char ** argv) {
  rclcpp::init(argc,argv);int code=1;
  try {
   if(argc<3)throw std::runtime_error("input and output paths required");
+  const double clearance=argc>3?std::stod(argv[3]):.22;
   std::ifstream input(argv[1]);auto slam=read_grid(input),master=read_grid(input);
   std::vector<unsigned char> raw(master.data.size());for(auto & v:raw){int value;input>>value;v=value;}
   Point robot,target;double yaw,budget;input>>robot.x>>robot.y>>target.x>>target.y>>yaw>>budget;
@@ -37,8 +38,8 @@ int main(int argc,char ** argv) {
   goal.pose.position.x=target.x;goal.pose.position.y=target.y;goal.pose.orientation.z=std::sin(yaw/2);goal.pose.orientation.w=std::cos(yaw/2);
   auto path=planner.createPlan(start,goal,[]{return false;});std::vector<Point> points;
   for(const auto & pose:path.poses)points.push_back({pose.pose.position.x,pose.pose.position.y});
-  const auto result=connect_path_start(slam,master,points,robot,.22,.1,.2,budget);
-  const auto execution=result.points.empty()?"empty path":validate_path(master,result.points,robot,.22,.2);
+  const auto result=connect_path_start(slam,master,points,robot,clearance,.1,.2,budget);
+  const auto execution=result.points.empty()?"empty path":validate_path(master,result.points,robot,clearance,.2);
   std::ofstream out(argv[2]);out<<std::setprecision(17)<<"{\"scope\":\"offline installed NavFn on recorded grids; not live navigation\",\"raw_path\":[";
   for(size_t i=0;i<points.size();++i){if(i)out<<",";out<<"["<<points[i].x<<","<<points[i].y<<"]";}
   out<<"],\"constructed_path\":[";
