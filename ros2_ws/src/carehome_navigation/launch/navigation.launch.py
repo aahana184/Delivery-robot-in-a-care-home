@@ -48,6 +48,12 @@ def delayed_nav2(context):
     lifecycle_delay = float(LaunchConfiguration('lifecycle_delay_s').perform(context))
     allow_unknown = LaunchConfiguration('allow_unknown').perform(context).lower() == 'true'
     allow_topic_goals = LaunchConfiguration('allow_topic_goals').perform(context).lower() == 'true'
+    # Optional NavigateToPose tree that looks at a fixture room's doorway before entering
+    # (config/behavior_trees/doorway_look_first.xml). Off by default.
+    look_first = LaunchConfiguration('doorway_look_first', default='false').perform(context).lower() == 'true'
+    bt_override = ({'default_nav_to_pose_bt_xml': str(Path(get_package_share_directory('carehome_navigation'))
+                                                     / 'config/behavior_trees/doorway_look_first.xml')}
+                   if look_first else {})
     controller=yaml.safe_load(Path(params).read_text())['controller_server']['ros__parameters']
     # One exploration clearance for the authority, the Transition controller and the mission:
     # they refuse to work together unless the three values are identical.
@@ -66,7 +72,8 @@ def delayed_nav2(context):
                           'Transition.tracking_allowance_m':float(LaunchConfiguration('tracking_allowance_m',default='0.1').perform(context)),
                           'Transition.start_transition_max_m':float(LaunchConfiguration('start_transition_max_m',default='0.5').perform(context)),
                           'Transition.stop_tolerance_m':float(controller['general_goal_checker']['xy_goal_tolerance'])}
-                         if executable=='controller_server' else {}],
+                         if executable=='controller_server' else {},
+                         bt_override if executable == 'bt_navigator' else {}],
              # Nav2 self-forwards goal_pose into an action, bypassing the owner.
              # Keep RViz's label topic separate when a manager owns navigation.
              remappings=remaps + ([('goal_pose', 'navigation/unmanaged_goal_pose')]
@@ -100,6 +107,8 @@ def generate_launch_description():
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('allow_unknown', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('allow_topic_goals', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('doorway_look_first', default_value='false', choices=['true', 'false'],
+                              description='Look at a fixture room doorway from the corridor before entering'),
         DeclareLaunchArgument('clearance_m', default_value='',
                               description="Exploration safety disc radius; empty uses the robot's"),
         DeclareLaunchArgument('tracking_allowance_m', default_value='0.1'),

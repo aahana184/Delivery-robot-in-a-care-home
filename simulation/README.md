@@ -497,6 +497,71 @@ Fixes found while building this, now in the launch and test scripts:
 - **Result timeout.** A 120 s navigation result timeout raised false staff alerts
   on the ~135 s Room 3 trip, so the delivery launch uses 300 s.
 
+### Removed obstacles and the doorway look-first option
+
+**The problem.** When an obstacle is removed (scenario S3 removes the Room 2 doorway
+trolley 180 s after delivery starts), the robot can keep treating the doorway as
+blocked:
+
+- SLAM keeps it. Karto marks a cell occupied while more than 10% of all rays that
+  ever reached it ended there (`occupancy_threshold` 0.1, over every scan since
+  launch). A trolley watched for three minutes needs roughly eight times as many
+  clear rays afterwards before its cells turn free.
+- The global costmap re-copies `/map` every second. Live LiDAR rays only override it
+  for the cells they cross in that update (`LiveObstacleLayer`, clearing range
+  2.4 m), so the doorway shows open only while the robot is close and looking at it.
+- A retry that starts inside another room cannot see the doorway. NavFn plans a long
+  detour through unknown space and the blockage detector correctly reports no
+  progress.
+
+Measured on 1–2 December 2026 (custom robot, S3 with the adaptive controller, Aahana's
+sender from PR #13): in three runs Room 2 was never delivered after the trolley was
+removed (`attempt_budget_exhausted`). Map snapshots of the doorway showed 69–71 SLAM
+cells still occupied two to three minutes after the removal.
+
+**The option.** `doorway_look_first:=true` (`navigation.launch.py` and
+`delivery_navigation.launch.py`, off by default) gives NavigateToPose
+`config/behavior_trees/doorway_look_first.xml`:
+
+- for a goal at one of the three fixture rooms, the robot first drives to a corridor
+  point about 1 m in front of that room's door (map x 3.4), waits 2 s, then runs the
+  stock Nav2 tree into the room;
+- from there the doorway is inside the clearing range, so fresh rays overwrite the
+  stale cells while the planner chooses the route;
+- it is skipped for other goals and when the robot is already within 2.6 m of the goal;
+- a failed look leg never aborts the goal.
+
+Nothing else changes: costmap layers, SLAM, the collision monitor and exploration are
+untouched, and `mission.launch.py` does not use the option. It only recognises the
+fixture room positions, so it does not help in the mission flow, where rooms are
+labelled by hand.
+
+```bash
+EXTRA_LAUNCH_ARGS="doorway_look_first:=true" bash simulation/verify_delivery_blockage.sh
+EXTRA_LAUNCH_ARGS="doorway_look_first:=true" SCENARIO=clear bash simulation/verify_delivery_blockage.sh
+ros2 launch carehome_navigation delivery_navigation.launch.py world:=care_home_blocked doorway_look_first:=true
+```
+
+Results with the custom robot, 1–2 December 2026. S3 runs used a local branch with PR #13 on top of main; the tree was the same file.
+
+| Check | Without the option | With `doorway_look_first:=true` |
+| --- | --- | --- |
+| S3, Room 2 after the trolley is removed | failed in 3 of 3 runs | delivered in 3 of 3 runs, on the second attempt (245, 256 and 301 s) |
+| Permanent trolley (`verify_delivery_blockage.sh`) | passed | passed three times: Room 2 FAILED and never entered, closest 0.36–0.37 m, Room 1 delivered |
+| Clear three-room delivery (`SCENARIO=clear`) | passed (230–242 s) | passed three times (250, 252 and 270 s); one run had a single short BLOCKED observation, below the check's 10 s limit |
+
+An earlier version without the "already within 2.6 m" check made the robot back out
+of Room 1 to look at its door; the detector flagged that as a retreat for 6 s and the
+permanent-trolley check failed. The check above fixed it.
+
+**Not fixed here: the stale SLAM map itself.** That belongs to the SLAM settings. In a
+local trial, `occupancy_threshold: 0.35` in `slam.yaml` (default 0.1) cleared the old
+trolley face from `/map` within one corridor pass (5–6 occupied cells left, the real
+door jambs). Room 2 was delivered in 2 of 2 S3 runs, on the last allowed attempt, and
+the permanent-trolley, blocked-door and mapping checks still passed. It changes how
+every map is built, so it is not part of this change and needs the SLAM owner's
+review; it is two runs only.
+
 ## Layout and clearance
 
 | Space | Clear dimensions / arrangement |

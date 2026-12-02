@@ -15,6 +15,7 @@ if [ "$scenario" = clear ]; then
 else
   world=care_home_blocked; launch_args=""
 fi
-WORLD="$world" LAUNCH=delivery_navigation.launch.py LAUNCH_ARGS="$launch_args" \
+# EXTRA_LAUNCH_ARGS adds launch arguments, e.g. EXTRA_LAUNCH_ARGS="doorway_look_first:=true".
+WORLD="$world" LAUNCH=delivery_navigation.launch.py LAUNCH_ARGS="$launch_args ${EXTRA_LAUNCH_ARGS:-}" \
   CHECK=delivery_blockage_check CHECK_ARGS="--scenario $scenario" ROOM="${ROOM:-room_2}" \
   exec bash "$here/verify_navigation.sh"

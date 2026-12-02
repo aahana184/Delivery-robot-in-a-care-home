@@ -1,0 +1,123 @@
+<!--
+  NavigateToPose tree for delivery runs with doorway_look_first:=true (off by default).
+
+  It is Nav2 Jazzy's stock navigate_to_pose_w_replanning_and_recovery tree, preceded by a
+  "look first" leg for the three test-fixture room goals (config/carehome_destinations.json):
+  drive to a corridor point facing the room's doorway (map x 3.4, about 1 m in front of the
+  door), wait 2 s so fresh LiDAR rays overwrite stale SLAM obstacles in the global costmap,
+  then plan into the room.
+
+  Why: SLAM keeps a removed obstacle (for example the doorway trolley in scenario S3) in /map
+  long after it is gone, and the global costmap only shows the doorway open while the robot
+  can see it. A retry that starts inside another room therefore plans a long detour and is
+  judged blocked before it ever looks at the door.
+
+  Skipped when the goal is not a fixture room, or when the robot is already within 2.6 m of
+  the goal (otherwise it would back out of the room, which the blockage detector reads as a
+  retreat). A failed look leg never aborts the goal: the stock tree still runs.
+-->
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <Sequence name="LookThenNavigate">
+      <Fallback name="DoorwayApproach">
+        <!-- Already within 2.6 m of the goal (for example inside the room): no look needed. -->
+        <Sequence name="AlreadyClose">
+          <GetCurrentPose current_pose="{robot_pose}" global_frame="map" robot_base_frame="base_footprint"/>
+          <ArePosesNear ref_pose="{robot_pose}" target_pose="{goal}" global_frame="map" tolerance="2.6"/>
+        </Sequence>
+        <Sequence name="room_1Doorway">
+          <ArePosesNear ref_pose="{goal}" target_pose="0;map;5.6;0.0;0;0;0;0;1" global_frame="map" tolerance="0.3"/>
+          <ForceSuccess>
+            <Sequence name="room_1LookFirst">
+              <RecoveryNode number_of_retries="1" name="room_1Approach">
+                <PipelineSequence>
+                  <RateController hz="1.0">
+                    <ComputePathToPose goal="0;map;3.4;0.0;0;0;0;0;1" path="{path}" planner_id="GridBased"/>
+                  </RateController>
+                  <FollowPath path="{path}" controller_id="FollowPath"/>
+                </PipelineSequence>
+                <ClearEntireCostmap service_name="local_costmap/clear_entirely_local_costmap"/>
+              </RecoveryNode>
+              <Wait wait_duration="2.0"/>
+            </Sequence>
+          </ForceSuccess>
+        </Sequence>
+        <Sequence name="room_2Doorway">
+          <ArePosesNear ref_pose="{goal}" target_pose="0;map;5.6;4.0;0;0;0;0;1" global_frame="map" tolerance="0.3"/>
+          <ForceSuccess>
+            <Sequence name="room_2LookFirst">
+              <RecoveryNode number_of_retries="1" name="room_2Approach">
+                <PipelineSequence>
+                  <RateController hz="1.0">
+                    <ComputePathToPose goal="0;map;3.4;4.0;0;0;0;0;1" path="{path}" planner_id="GridBased"/>
+                  </RateController>
+                  <FollowPath path="{path}" controller_id="FollowPath"/>
+                </PipelineSequence>
+                <ClearEntireCostmap service_name="local_costmap/clear_entirely_local_costmap"/>
+              </RecoveryNode>
+              <Wait wait_duration="2.0"/>
+            </Sequence>
+          </ForceSuccess>
+        </Sequence>
+        <Sequence name="room_3Doorway">
+          <ArePosesNear ref_pose="{goal}" target_pose="0;map;5.6;8.0;0;0;0;0;1" global_frame="map" tolerance="0.3"/>
+          <ForceSuccess>
+            <Sequence name="room_3LookFirst">
+              <RecoveryNode number_of_retries="1" name="room_3Approach">
+                <PipelineSequence>
+                  <RateController hz="1.0">
+                    <ComputePathToPose goal="0;map;3.4;8.0;0;0;0;0;1" path="{path}" planner_id="GridBased"/>
+                  </RateController>
+                  <FollowPath path="{path}" controller_id="FollowPath"/>
+                </PipelineSequence>
+                <ClearEntireCostmap service_name="local_costmap/clear_entirely_local_costmap"/>
+              </RecoveryNode>
+              <Wait wait_duration="2.0"/>
+            </Sequence>
+          </ForceSuccess>
+        </Sequence>
+        <AlwaysSuccess/>
+      </Fallback>
+      <RecoveryNode number_of_retries="6" name="NavigateRecovery">
+        <PipelineSequence name="NavigateWithReplanning">
+          <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
+          <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector"/>
+          <RateController hz="1.0">
+            <RecoveryNode number_of_retries="1" name="ComputePathToPose">
+              <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
+              <Sequence>
+                <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
+                <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
+              </Sequence>
+            </RecoveryNode>
+          </RateController>
+          <RecoveryNode number_of_retries="1" name="FollowPath">
+            <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
+            <Sequence>
+              <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
+              <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
+            </Sequence>
+          </RecoveryNode>
+        </PipelineSequence>
+        <Sequence>
+          <Fallback>
+            <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
+            <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
+          </Fallback>
+          <ReactiveFallback name="RecoveryFallback">
+            <GoalUpdated/>
+            <RoundRobin name="RecoveryActions">
+              <Sequence name="ClearingActions">
+                <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
+                <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
+              </Sequence>
+              <Spin spin_dist="1.57" error_code_id="{spin_error_code}"/>
+              <Wait wait_duration="5.0"/>
+              <BackUp backup_dist="0.30" backup_speed="0.15" error_code_id="{backup_code_id}"/>
+            </RoundRobin>
+          </ReactiveFallback>
+        </Sequence>
+      </RecoveryNode>
+    </Sequence>
+  </BehaviorTree>
+</root>
