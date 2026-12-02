@@ -88,6 +88,7 @@ class RequestSender(Node):
         self.clear_after = self.scenario.metadata.get('trolley_clear_after_s')
         self.trolley_cleared = False
         self.trolley_failed = False
+        self.published = set()
 
         self.publisher = self.create_publisher(DeliveryRequest, 'delivery/requests', 100)
         self.create_subscription(NavigationOwnership, 'delivery/ownership', 
@@ -129,9 +130,9 @@ class RequestSender(Node):
             self.grants.record(message.run_id, details['ownership_id'], message.timestamp)
 
     def _on_status(self, message):
-        if message.request_id not in self.our_ids:
+        if self.ownership is None or message.run_id != self.ownership.run_id:
             return
-        if self.ownership is not None and message.run_id != self.ownership.run_id:
+        if message.request_id not in self.published:
             return
         self.acknowledged.add(message.request_id)
         if message.state == 'ADMISSION_REJECTED':
@@ -152,6 +153,7 @@ class RequestSender(Node):
         self.logged.clear()
         self.acknowledged.clear()
         self.rejected.clear()
+        self.published.clear()
 
     def run_now(self):
         origin = Time.from_msg(self.ownership.clock_origin)
@@ -237,6 +239,7 @@ class RequestSender(Node):
         message.priority = request.priority
         message.created_at = max(0.0, self.schedule.send_time(request))
         self.publisher.publish(message)
+        self.published.add(request.request_id)
         self.get_logger().info(
             f'sent {request.request_id}: {request.destination_id}, priority {request.priority}, '
             f'schedule created_at {message.created_at:.1f} s, published at {now:.1f} s')
