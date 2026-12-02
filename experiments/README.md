@@ -95,15 +95,17 @@ try:
         rclpy.spin_once(n, timeout_sec=0.1)
     owner = owners[-1]
     origin = owner.clock_origin.sec + owner.clock_origin.nanosec / 1e9
-    request = DeliveryRequest(run_id=owner.run_id, request_id='manual-' + uuid.uuid4().hex,
-        destination_id='room_1', priority=1,
-        created_at=max(0., n.get_clock().now().nanoseconds / 1e9 - origin - 0.2))
-    pub.publish(request)
+    plan = [('room_1', 1)]  # For the obstruction trial: [('room_2', 3), ('room_1', 2), ('room_3', 1)]
+    created_at = max(0., n.get_clock().now().nanoseconds / 1e9 - origin - 0.2)
+    requests = [DeliveryRequest(run_id=owner.run_id, request_id='manual-' + uuid.uuid4().hex,
+        destination_id=room, priority=priority, created_at=created_at) for room, priority in plan]
+    for request in requests: pub.publish(request)
     deadline = time.monotonic() + 5
-    while not any(s.request_id == request.request_id for s in replies):
+    while not all(any(s.request_id == request.request_id for s in replies) for request in requests):
         if time.monotonic() > deadline: raise RuntimeError('request receipt not confirmed')
         rclpy.spin_once(n, timeout_sec=0.1)
-    print(request.request_id, [s.state for s in replies if s.request_id == request.request_id])
+    for request in requests:
+        print(request.request_id, [s.state for s in replies if s.request_id == request.request_id])
 finally:
     n.destroy_node(); rclpy.try_shutdown()
 PY_REQUEST
@@ -121,6 +123,70 @@ ros2 run nav2_map_server map_saver_cli -f "$RUN/slam" --ros-args -p use_sim_time
 ros2 service call /mission/stop std_srvs/srv/Trigger '{}'
 ros2 bag info "$RUN/bag"  # after recording stops: inspect topics and time ranges
 ```
+
+## Recorded live adaptive recovery (1–2 December 2026)
+
+One fresh custom-robot Gazebo run used the production adaptive mission above,
+with the typed `NO_VALID_PATH` retry correction, no saved map, no motion input,
+and no readiness override. All three room labels were manually entered on the
+observed live map during exploration. Navigation/safety parameters were unchanged;
+mission defaults included a 900 s request deadline, 20 s retry cooldown and three
+attempts. These differ from the delivery node's standalone 300 s default.
+
+| ROS time (s) | Actual event |
+| --- | --- |
+| 656.752 → 657.316 → 658.416 | Matching final exploration success → residual readiness → delivery ownership |
+| ~688.272 | Physical doorway trolley insertion confirmed, after handover |
+| 692.424 | Room 2/P3 selected ahead of admitted Room 1/P2 and Room 3/P1 |
+| 752.934 → 752.968 | Real Nav2 abort 208 (`NO_VALID_PATH`) → POSTPONED → Room 1 submitted after terminal release |
+| ~758.120 | Physical removal confirmed while Room 1 active; Room 2 next eligible at 772.934 |
+| 814.994 → 815.042 → 872.440 | Room 1 delivered → Room 2 attempt 2 → Room 2 delivered |
+| 930.600 | Room 3 delivered; matching Nav2 success for every delivery |
+
+All three arrivals were independently inside their physical rooms. Frozen
+same-run startup alignment gave point errors at `DELIVERED`: Room 1 **0.18201 m**
+(pass), Room 2 **0.24136 m** and Room 3 **0.27469 m** (both fail the unchanged
+strict 0.20 m check). Room arrival and point accuracy are separate results.
+The recording had at most one active navigation goal, zero live sampled 0.42 m
+clearance violations (8,401 samples), and no physical body overlap in 27,932
+samples. The minimum physical body-to-obstacle gap was 0.16734 m. Sampled
+checks do not establish a general safety guarantee.
+
+Readiness reported **398 frontier cells / 27.8500 m² unknown**, not COMPLETE;
+exploration had 14 successful and 15 aborted goals. This run demonstrated
+postponement through the explicit planner error, **not** sustained detector
+`BLOCKED`: all recorded detector observations were `PROGRESS`. Historical SLAM
+obstacle persistence, repeated-run reliability, temporary-blockage grace and
+permanent-blockage exhaustion remain separate evaluation cases.
+
+For reproduction, use the same launch/record/label sequence above. After genuine
+DELIVERING ownership and while the robot is clear of the doorway, insert the
+existing physical model in the simulator's SAME `GZ_PARTITION`:
+
+```bash
+TROLLEY_SDF="$PWD/ros2_ws/src/carehome_simulation/models/doorway_trolley/model.sdf"
+gz service -s /world/carehome/create --reqtype gz.msgs.EntityFactory \
+  --reptype gz.msgs.Boolean --timeout 5000 \
+  --req "sdf_filename: \"$TROLLEY_SDF\", name: \"doorway_trolley\", allow_renaming: false"
+```
+
+Keep the manually labelled interior stopping area clear. Allow new sensor/map
+observations, then use the request example's three-room `plan`. After a matching
+terminal result and postponement, remove the trolley using the command below
+while another delivery is active and Room 2 remains retry-eligible. Record actual
+insertion/removal, cooldown, attempts and deadline; do not grant readiness or
+inject blockage observations. Accept eventual Room 2 delivery, unlike the
+permanent-blockage checker. This is a manually timed scenario, not Aahana's
+unfinished automated removal protocol or Jinda's matched experiment runner.
+
+Raw MCAP, full event logs, manual inputs, configuration, source patch, offline
+alignment and audits are retained outside Git in
+`simulation/outputs/adaptive-live-2026-12-01/`. The recorder stopped cleanly but
+reported one unspecified transport loss; recorded task-manager and mission event
+sequences had no gaps. The collision-monitor state topic had no samples; lifecycle
+activation and velocity-chain output were recorded, so no intervention is claimed. The navigation lifecycle shutdown service did
+not reply within 15 s; all launch processes subsequently exited cleanly with no
+abort. Portable evidence must be shared separately; GitHub contains no raw bag.
 
 ## Mapping and exploration evaluation
 
