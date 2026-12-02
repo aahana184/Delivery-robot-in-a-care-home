@@ -305,7 +305,7 @@ Scenarios:
 
 - S1, world care_home: clear run; adaptive and baseline should match.
 - S2, world care_home_people: walking people (PENDING world not built yet).
-- S3, world care_home_blocked: temporary blockage; the sender removes the Room 2 trolley from Gazebo 180 s after the grant (parameters gz_world, default carehome, and trolley_model, default doorway_trolley).
+- S3, world care_home_blocked: temporary blockage; the sender removes the Room 2 trolley from Gazebo 180 s after the grant (parameters gz_world, default carehome, and trolley_model, default doorway_trolley). The sender must run with the simulator's GZ_PARTITION, or the gz call cannot reach it, and it refuses to start S3 if it missed the grant event. Record S3 results with the task manager's doorway_look_first option on: without it SLAM keeps the old trolley cells and retries still see Room 2 as blocked.
 - S4, world care_home_blocked: urgent Room 2 blocked for the whole run.
 - S5, world care_home: urgent request arrives 30 s in (a control, because both controllers pick the same order).
 - S6, world care_home_all_blocked: all three doorways blocked for the whole run, so nothing can be delivered. Adaptive postpones and retries each request, then fails it with a staff alert when its 3 attempts or request_timeout_s run out, whichever comes first. Baseline keeps trying the first request and never gives up, because it has no time limit yet.

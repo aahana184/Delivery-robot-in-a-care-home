@@ -154,6 +154,8 @@ class RequestSender(Node):
         self.acknowledged.clear()
         self.rejected.clear()
         self.published.clear()
+        self.trolley_cleared = False
+        self.trolley_failed = False
 
     def run_now(self):
         origin = Time.from_msg(self.ownership.clock_origin)
@@ -173,6 +175,12 @@ class RequestSender(Node):
             if self.ready_since is None:
                 self.ready_since = time.monotonic()
             if time.monotonic() - self.ready_since < GRANT_EVENT_WAIT_S:
+                return False
+            if self.clear_after is not None:
+                self._log_once(('no_grant_event', owner.ownership_id),
+                                f'no grant event for {owner.ownership_id}: refusing to start '
+                                f'{self.scenario.name}, because the trolley timing must count '
+                                ' from the grant itself, Start the sender before readiness is granted.')
                 return False
             granted_at = owner.timestamp
             self.get_logger().warning(
