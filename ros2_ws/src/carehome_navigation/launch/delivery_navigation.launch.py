@@ -27,6 +27,7 @@ def generate_launch_description():
         DeclareLaunchArgument('world', default_value='care_home_blocked',
                               choices=['care_home', 'care_home_blocked', 'care_home_all_blocked']),
         DeclareLaunchArgument('robot', default_value=default_robot(), choices=robot_names()),
+        DeclareLaunchArgument('doorway_look_first', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='false'),
         DeclareLaunchArgument('policy_mode', default_value='adaptive', choices=['adaptive', 'baseline', 'fixed_order']),
@@ -44,7 +45,8 @@ def generate_launch_description():
         GroupAction(scoped=True, actions=[IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(nav_share / 'launch/navigation.launch.py')),
             launch_arguments={'world': arg('world'), 'robot': arg('robot'), 'gui': arg('gui'),
-                              'rviz': arg('rviz'), 'allow_topic_goals': 'false'}.items())]),
+                              'rviz': arg('rviz'), 'allow_topic_goals': 'false',
+                              'doorway_look_first': arg('doorway_look_first')}.items())]),
         Node(package='carehome_task_manager', executable='delivery_task_manager',
              name='delivery_task_manager', output='screen',
              parameters=[{
