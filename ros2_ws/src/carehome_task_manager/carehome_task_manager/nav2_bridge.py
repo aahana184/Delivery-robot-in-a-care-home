@@ -5,11 +5,23 @@ import time
 from task_manager import NavigationOutcome, FailureReason
 
 
+def classify_delivery_failure(status, code, message):
+    """Retry only an explicit terminal Jazzy planner NO_VALID_PATH (208).
+
+    Numeric code is nav2_msgs/ComputePathToPose.Result.NO_VALID_PATH; the
+    NavigateToPose result carries it but exposes no matching named constant.
+    Error prose, generic aborts and safety/configuration errors are not evidence
+    of a recoverable blocked route. Explicit caller classifiers retain control.
+    """
+    return (FailureReason.NO_PATH if status == 6 and code == 208
+            else FailureReason.UNKNOWN)
+
+
 class Nav2Bridge:
     def __init__(self, client, make_goal, *, audit=lambda *args: None,
                  changed=lambda: None, fault=lambda message: None,
                  steady_clock=time.monotonic, response_timeout=30.0, result_timeout=120.0,
-                 classify_failure=lambda status, code, message: FailureReason.UNKNOWN):
+                 classify_failure=classify_delivery_failure):
         self.classify_failure = classify_failure
         self.client = client
         self.make_goal = make_goal
