@@ -26,6 +26,26 @@ def read_run_start(path, run_id, mode):
     raise RuntimeError(f"Missing run_started for {run_id} in {path}")
 
 
+def verify_pair(root):
+    legs = []
+    for mode in ("fixed_order", "adaptive"):
+        paths = list((root / mode).glob("run-*/manifest.json"))
+        if len(paths) != 1:
+            raise RuntimeError(f"Expected one {mode} run manifest in {root}")
+        leg = json.loads(paths[0].read_text(encoding="utf-8"))
+        policy = dict(leg["policy"])
+        if policy.pop("mode") != mode or not policy.get("enforce_adaptive_attempt_timeout"):
+            raise RuntimeError(f"Unexpected paired policy configuration in {paths[0]}")
+        settings = {key: leg[key] for key in ("pair_id", "scenario", "world", "requests", "seed",
+                                               "detector", "tool_versions", "git_revision", "rendering")}
+        settings["policy"] = policy
+        settings["delivery_window_s"] = round(leg["limit_seconds"] - (leg["ready_at"] - leg["started_at"]), 6)
+        legs.append(settings)
+    for key in legs[0]:
+        if legs[0][key] != legs[1][key]:
+            raise RuntimeError(f"Paired Gazebo runs have different {key}")
+
+
 def run_single():
     import rclpy
     from ament_index_python.packages import get_package_prefix, get_package_share_directory
@@ -70,6 +90,8 @@ def run_single():
         if len(files) != 1:
             raise RuntimeError("Expected one persistent task-manager log in " + str(logs))
         first = read_run_start(files[0], owner.run_id, mode)
+        if not first["details"]["policy_config"].get("enforce_adaptive_attempt_timeout"):
+            raise RuntimeError("The running stack must enable the shared attempt timeout for paired runs")
         scenario_file = ROOT / PACKAGE / "config/scenarios" / (name + ".json")
         sender_executable = Path(get_package_prefix("carehome_task_manager")) / "lib/carehome_task_manager/request_sender"
         sender = subprocess.Popen([str(sender_executable),
@@ -172,8 +194,10 @@ def main():
         env = dict(os.environ, CAREHOME_GZ_SEED=str(args.seed), PAIR_ID=pair_id, PAIR_MODE=mode, PAIR_SCENARIO=args.scenario,
                    CAREHOME_LOG_DIR=str(logs), WORLD=data["world"], CHECK="paired_delivery_experiment",
                    LAUNCH="delivery_navigation.launch.py",
-                   LAUNCH_ARGS=f"policy_mode:={mode} request_timeout_s:={float(data['request_timeout_s'])}")
+                   LAUNCH_ARGS=(f"policy_mode:={mode} request_timeout_s:={float(data['request_timeout_s'])} "
+                                "enforce_adaptive_attempt_timeout:=true"))
         subprocess.run(["bash", "simulation/verify_navigation.sh"], env=env, cwd=ROOT, check=True)
+    verify_pair(root)
     subprocess.run([sys.executable, "-m", "experiments.metrics", "--input", str(root),
                     "--output", str(root)], cwd=ROOT, check=True)
 

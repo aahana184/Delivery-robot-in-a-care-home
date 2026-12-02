@@ -374,7 +374,8 @@ S4, S5 and S6. Each leg starts its own Gazebo and Nav2 stack with the same `--se
 On a VM whose headless EGL renderer fails to initialise LiDAR, use
 `CAREHOME_GZ_RENDERING=display LIBGL_ALWAYS_SOFTWARE=1` with an active X display.
 
-The fixed-order controller uses a provisional 180 s limit per submission. A
+Both policies in a pair enforce the same provisional 180 s limit per submission.
+Adaptive can also cancel earlier on persistent blockage evidence. A
 clear Room 3 trip has taken about 145 s. Set `--attempt-timeout-s` for a mock
 pair or the `attempt_timeout_s` launch argument for ROS. Cancellation keeps the
 navigation reservation until the goal returns a terminal result. The per-request

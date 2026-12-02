@@ -45,7 +45,7 @@ def run(pair_id, scenario, mode, policy, scenario_input=None, *, output=None):
     output = Path(output or os.environ.get("CAREHOME_LOG_DIR") or ROOT / "experiments/outputs")
     logger = ExperimentLogger(output / ("pair-" + pair_id))
     manager = TaskManager(navigation, costs, clock=clock, run_id=f"{pair_id}-{mode}",
-                          policy=replace(policy, mode=mode), logger=logger)
+                          policy=replace(policy, mode=mode, enforce_adaptive_attempt_timeout=True), logger=logger)
     manager.set_readiness(True, "mock-owner")
     travel_seconds = 5
     ready_at = clock()

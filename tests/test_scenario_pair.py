@@ -57,6 +57,24 @@ class ScenarioPairTests(unittest.TestCase):
                         "detector", "git_revision", "tool_versions", "sent_after_ready_s"):
                 self.assertEqual(manifests[0][key], manifests[1][key], key)
 
+    def test_paired_attempts_expire_together_on_a_clear_route(self):
+        # Mock navigation takes five seconds. No blockage evidence can trigger cancellation.
+        config = PolicyConfig(attempt_timeout_s=3, retry_cooldown_s=1, max_attempts=2)
+        with tempfile.TemporaryDirectory() as directory:
+            for mode in ("fixed_order", "adaptive"):
+                with self.subTest(mode=mode):
+                    path = run("deadline", "clear", mode, config, output=directory)
+                    events = [json.loads(line) for line in path.read_text().splitlines()]
+                    starts = [e for e in events if e["event_type"] == "goal_submitted"]
+                    stops = [e for e in events if e["event_type"] == "cancellation_requested"]
+                    self.assertEqual(len(starts), 6)
+                    self.assertEqual([e["attempt_id"] for e in starts], [e["attempt_id"] for e in stops])
+                    for start, stop in zip(starts, stops):
+                        self.assertEqual(stop["timestamp"] - start["timestamp"], 3)
+                        self.assertEqual(stop["details"]["reason"], "attempt_timeout")
+                    summary, _ = calculate(path)
+                    self.assertEqual((summary["failed"], summary["unfinished"]), (3, 0))
+
     def test_legacy_gazebo_readiness_time_does_not_shorten_whole_run(self):
         events = [
             (0, "run_started", None, {"policy_config": {"mode": "fixed_order"}}),

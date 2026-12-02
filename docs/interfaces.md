@@ -378,7 +378,7 @@ Production namespaces and staff notification transport remain integration work.
 `delivery.launch.py` defaults to no configured rooms, no readiness grant and the
 standard `navigate_to_pose` action. Parameters: `destinations_file`,
 `navigation_action`, `use_sim_time`, `policy_mode` (`baseline` default, `fixed_order` or `adaptive`),
-`blockage_threshold_s`, `retry_cooldown_s`, `max_attempts`, `attempt_timeout_s` (fixed order only), `request_timeout_s`;
+`blockage_threshold_s`, `retry_cooldown_s`, `max_attempts`, `attempt_timeout_s` (fixed order and paired adaptive runs), `request_timeout_s`;
 the executable also accepts `run_id`
 (default: unique per startup), `allow_test_fixtures` (false), `response_timeout_s`
 (30) and `result_timeout_s` (120). Transport timeouts alert and retain the goal; they never

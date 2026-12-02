@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from experiments.ros_pair import read_run_start
+from experiments.ros_pair import read_run_start, verify_pair
 
 
 class RosPairTests(unittest.TestCase):
@@ -21,6 +21,25 @@ class RosPairTests(unittest.TestCase):
                 read_run_start(path, "pair-run", "adaptive")
             with self.assertRaisesRegex(RuntimeError, "Missing run_started"):
                 read_run_start(path, "missing", "fixed_order")
+
+    def test_pair_compares_effective_settings_and_readiness_relative_window(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for mode, ready in (("fixed_order", 10), ("adaptive", 12)):
+                path = root / mode / "run-1" / "manifest.json"
+                path.parent.mkdir(parents=True)
+                leg = dict(pair_id="pair", scenario="s1", world="care_home", requests=[], seed=1,
+                           detector={}, tool_versions={}, git_revision="abc", rendering="egl",
+                           policy=dict(mode=mode, enforce_adaptive_attempt_timeout=True, max_attempts=3),
+                           started_at=0, ready_at=ready, limit_seconds=ready + 900)
+                path.write_text(json.dumps(leg))
+            verify_pair(root)
+            for field, wrong in (("limit_seconds", 900), ("requests", ["late"]),
+                                 ("policy", dict(leg["policy"], max_attempts=4))):
+                with self.subTest(field=field):
+                    path.write_text(json.dumps(dict(leg, **{field: wrong})))
+                    with self.assertRaisesRegex(RuntimeError, "different"):
+                        verify_pair(root)
 
     @unittest.skipUnless(importlib.util.find_spec("carehome_interfaces") and
                          importlib.util.find_spec("nav2_msgs"), "requires built Jazzy overlay")

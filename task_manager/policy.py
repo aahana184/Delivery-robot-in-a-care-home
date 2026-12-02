@@ -12,6 +12,7 @@ class PolicyConfig:
     max_attempts: int = 3
     request_timeout_s: float = 300.0
     attempt_timeout_s: float = 180.0
+    enforce_adaptive_attempt_timeout: bool = False
 
     def __post_init__(self):
         if self.mode not in ('adaptive', 'baseline', 'fixed_order'):

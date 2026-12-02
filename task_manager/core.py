@@ -313,7 +313,7 @@ class TaskManager:
             elif timed_out or self._cancel_reason == "request_timeout":
                 self._fail(request_id, "request_timeout")
             elif ((outcome == NavigationOutcome.CANCELLED and self._cancel_reason
-                   in ("persistent_blockage", "readiness_revoked"))
+                   in ("persistent_blockage", "readiness_revoked", "attempt_timeout"))
                   or (outcome == NavigationOutcome.FAILED and failure.retryable
                       and self._cancel_reason != "user_cancel")):
                 self._postpone(request_id, failure.value if outcome == NavigationOutcome.FAILED
@@ -380,9 +380,10 @@ class TaskManager:
                     self._request_alert(request_id, "request_timeout")
                 else:
                     self._fail(request_id, "request_timeout")
+        if (self._active and (self.policy.mode == "fixed_order" or self.policy.enforce_adaptive_attempt_timeout)
+                and self._timestamp - self._attempt_started >= self.policy.attempt_timeout_s):
+            self._request_cancel("attempt_timeout")
         if self.policy.mode == "fixed_order":
-            if self._active and self._timestamp - self._attempt_started >= self.policy.attempt_timeout_s:
-                self._request_cancel("attempt_timeout")
             return
         self._expire_blockage()
         if (self._active and self.state_of(self._active.request_id) == RequestState.ACTIVE

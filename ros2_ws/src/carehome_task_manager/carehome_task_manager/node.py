@@ -61,6 +61,7 @@ class DeliveryTaskManagerNode(Node):
         self.event_logger = ExperimentLogger.optional(
             os.environ.get("CAREHOME_LOG_DIR"), self.get_logger().warning)
         policy = PolicyConfig(
+            enforce_adaptive_attempt_timeout=self.declare_parameter("enforce_adaptive_attempt_timeout", False).value,
             attempt_timeout_s=self.declare_parameter("attempt_timeout_s", 180.0).value,
             mode=self.declare_parameter("policy_mode", "baseline").value,
             blockage_threshold_s=self.declare_parameter("blockage_threshold_s", 20.0).value,
