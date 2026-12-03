@@ -27,6 +27,8 @@ GRANT_EVENT_WAIT_S = 2.0
 PUBLISH_MARGIN_S = 0.5
 LATE_START_WARN_S = 2.0
 ACK_WAIT_S = 5.0
+TROLLEY_ATTEMPTS = 3
+TROLLEY_RETRY_S = 5.0
 
 
 def durable_qos(depth):
@@ -88,6 +90,9 @@ class RequestSender(Node):
         self.clear_after = self.scenario.metadata.get('trolley_clear_after_s')
         self.trolley_cleared = False
         self.trolley_failed = False
+        self.trolley_attempts = 0
+        self.trolley_retry_at = None
+        self.fatal = None
         self.published = set()
 
         self.publisher = self.create_publisher(DeliveryRequest, 'delivery/requests', 100)
@@ -156,6 +161,9 @@ class RequestSender(Node):
         self.published.clear()
         self.trolley_cleared = False
         self.trolley_failed = False
+        self.trolley_attempts = 0
+        self.trolley_retry_at = None
+        self.fatal = None
 
     def run_now(self):
         origin = Time.from_msg(self.ownership.clock_origin)
@@ -177,10 +185,14 @@ class RequestSender(Node):
             if time.monotonic() - self.ready_since < GRANT_EVENT_WAIT_S:
                 return False
             if self.clear_after is not None:
-                self._log_once(('no_grant_event', owner.ownership_id),
-                                f'no grant event for {owner.ownership_id}: refusing to start '
-                                f'{self.scenario.name}, because the trolley timing must count '
-                                ' from the grant itself, Start the sender before readiness is granted.')
+                message = (f'no grant event for {owner.ownership_id}; refusing to start '
+                            f'{self.scenario.name}, because the trolley removal must count from '
+                            'the grant itself. Start the sender before readiness is granted.')
+                self._log_once(('no_grant_event', owner.ownership_id), message)
+                if self.exit_when_done:
+                    self.fatal = message
+                return False
+                                
                 return False
             granted_at = owner.timestamp
             self.get_logger().warning(
@@ -228,16 +240,27 @@ class RequestSender(Node):
             return
         if now < self.schedule.started_at + self.clear_after:
             return
-        self.trolley_cleared = True
+        if self.trolley_retry_at is not None and now < self.trolley_retry_at:
+            return
+        self.trollley_attempts += 1
         ok, detail = remove_model(self.gz_world, self.trolley_model)
         if ok:
+            self.trolley_cleared = True
             self.get_logger().info(
                 f'removed {self.trolley_model} from world {self.gz_world} at run time {now:.1f} s '
                 f'({self.clear_after:.0f} s after the grant)')
-        else:
-            self.trolley_failed = True
-            self.get_logger().error(
-                f'could not remove {self.trolley_model} from world {self.gz_world}: {detail}')
+            return
+        if self.trolley_attempts < TROLLEY_ATTEMPTS:
+            self.trolley_retry_at = now + TROLLEY_RETRY_S
+            self.get_logger().warning(
+                f'removal attempt {self.trolley_attempts} of {TROLLEY_ATTEMPTS} failed: {detail}; '
+                f'retrying in {TROLLEY_RETRY_S:.0f} s')
+            return
+        self.trolley_cleared = True
+        self.trolley_failed = True
+        self.get_logger().error(
+            f'could not remove {self.trolley_model} from world {self.gz_world} after '
+            f'{TROLLEY_ATTEMPTS} attempts: {detail}')
 
     def _publish(self, request, now):
         message = DeliveryRequest()
@@ -280,15 +303,15 @@ def main(args=None):
     code = 0
     try:
         node = RequestSender()
-        while rclpy.ok() and not (node.exit_when_done and node.ready_to_exit()):
+        while rclpy.ok() and not (node.exit_when_done and (node.ready_to_exit() or node.fatal)):
             rclpy.spin_once(node, timeout_sec=0.1)
         if node.exit_when_done:
-            code = node.outcome()
+            code =  2 if node.fatal else node.outcome()
     except (ValueError, RuntimeError, OSError) as error:
         print(f'request_sender: {error}', file=sys.stderr)
         code = 2
     except (KeyboardInterrupt, ExternalShutdownException):
-        if node is not None and node.exit_when_done and not node.finished:
+        if node is not None and node.exit_when_done and not node.ready_to_exit():
             code = 3
     finally:
         if node is not None:

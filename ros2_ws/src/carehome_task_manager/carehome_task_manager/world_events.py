@@ -1,4 +1,4 @@
-"""Scenario world events in Gazebo, run theough the gz command-line tool."""
+"""Scenario world events in Gazebo, run through the gz command-line tool."""
 import subprocess
 import time
 
@@ -15,10 +15,18 @@ def remove_model_command(world, model):
             '--req', f'name: "{model}" type: MODEL']
 
 def model_names():
+    """Names of the models in the running world.
+
+    Raises RuntimeError if gz cannot list them (for example the simulator is
+    unreachable), so a failed call is never mistaken for an empty world.
+    """
     result = subprocess.run(['gz', 'model', '--list'], capture_output=True, text=True,
                             timeout=LIST_TIMEOUT_S)
+    output = (result.stdout + result.stderr).strip()
+    if result.returncode != 0 or 'timed out' in output or 'failed' in output.lower():
+        raise RuntimeError(output or f'gz model --list exited with code {result.returncode}')
     return {line.strip()[2:].strip()for line in result.stdout.splitlines() 
-    if line.strip().startswith('- ')}
+            if line.strip().startswith('- ')}
 
 
 def remove_model(world, model):
@@ -28,18 +36,27 @@ def remove_model(world, model):
     not exist, so the world is checked before and after the call.
     """
     try:
-        if model not in model_names():
+        try:
+            names = model_names()
+        except RuntimeError as error:
+            return False, f'could not list models in world {world}: {error}'
+        if model not in names:
             return False, f'model {model} not found in world {world}'
         result = subprocess.run(remove_model_command(world, model), capture_output=True,
                                 text=True, timeout=GZ_TIMEOUT_MS / 1000 + 2)
         output = (result.stdout + result.stderr).strip()
         if result.returncode != 0 or 'data: true' not in output:
-            return False, output
+            return False, output or 'remove service gave no reply'
+        last_error = None
         for _ in range(GONE_CHECKS):
-            if model not in model_names():
-                return True, output
+            try:
+                if model not in model_names():
+                    return True, output
+                last_error = f'{model} still in world {world} after removal'
+            except RuntimeError as error:
+                last_error = f'could not list models in world {world}: {error}'
             time.sleep(GONE_INTERVAL_S)
-        return False, f'model {model} still in world {world} after removal'
+        return False, last_error
     except (OSError, subprocess.TimeoutExpired) as error:
         return False, str(error)
 
