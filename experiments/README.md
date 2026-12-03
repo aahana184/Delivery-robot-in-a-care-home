@@ -325,4 +325,4 @@ The sender:
 - logs any request the task manager rejects;
 - with -p exit_when_done:=true, waits up to 5 s for the task manager to reply to every request. 
 
-Exit codes: 0 all requests sent and accepted; 1 a request was rejected or got no reply; 2 configuration error (unknown scenario, wrong clock, pending scenario, invalid file); 3 stopped before all requests were sent.
+Exit codes: 0 all requests sent and accepted; 1 a request was rejected or got no reply; 2 configuration error (unknown scenario, wrong clock, pending scenario, invalid file); 3 stopped before all requests were sent. Codes 1 and 3 only apply with -p exit_when_done:=true; without it the sender runs until stopped and exits 0 on Ctrl-C (2 on configuration errors).

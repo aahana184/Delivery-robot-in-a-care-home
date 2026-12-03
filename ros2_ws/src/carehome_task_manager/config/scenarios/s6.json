@@ -1,6 +1,6 @@
 {
     "scenario": "s6",
-    "description": "All three doorways blocked for the whole run; nothing can be delivered. Adaptive postponens and retries each request, then fails it with a staff alert when its 3 attempts or request_timeout_s run out, whichever comes first.Baseline keeps trying the first request and never gives up (no time limit yet).",
+    "description": "All three doorways blocked for the whole run; nothing can be delivered. Adaptive postpones and retries each request, then fails it with a staff alert when its 3 attempts or request_timeout_s run out, whichever comes first. Baseline keeps trying the first request and never gives up (no time limit yet).",
     "world": "care_home_all_blocked",
     "request_timeout_s": 900,
     "requests": [
