@@ -8,13 +8,17 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR.parent / "outputs" / "autonomous_mapping"
 
 
-def load_map(run_dir):
+def load_map(
+    run_dir,
+    map_filename="terminal-map.json",
+    alignment_filename="alignment.json"
+):
     run_dir = Path(run_dir)
 
-    with open(run_dir / "terminal-map.json") as file:
+    with open(run_dir / map_filename) as file:
         terminal_map = json.load(file)
 
-    with open(run_dir / "alignment.json") as file:
+    with open(run_dir / alignment_filename) as file:
         alignment = json.load(file)
 
     info = terminal_map["info"]

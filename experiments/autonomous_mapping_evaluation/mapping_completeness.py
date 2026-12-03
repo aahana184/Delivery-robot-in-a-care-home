@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 from load_maps import load_map, find_runs
-
+from ground_truth_grid import classify_obstacles
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -31,16 +31,7 @@ def create_reference_grid():
 
     X, Y = np.meshgrid(x, y)
 
-    obstacles = np.zeros(X.shape, dtype=bool)
-
-    for obj in geometry:
-
-        obstacles |= (
-            (X >= float(obj["x_min"]))
-            & (X <= float(obj["x_max"]))
-            & (Y >= float(obj["y_min"]))
-            & (Y <= float(obj["y_max"]))
-        )
+    obstacles = classify_obstacles(X, Y, geometry)
 
     return X, Y, ~obstacles
 
