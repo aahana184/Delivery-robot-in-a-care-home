@@ -131,7 +131,7 @@ with the typed `NO_VALID_PATH` retry correction, no saved map, no motion input,
 and no readiness override. All three room labels were manually entered on the
 observed live map during exploration. Navigation/safety parameters were unchanged;
 mission defaults included a 900 s request deadline, 20 s retry cooldown and three
-attempts. These differ from the delivery node's standalone 300 s default.
+attempts. The paired delivery launch now also defaults to a 900 s request deadline.
 
 | ROS time (s) | Actual event |
 | --- | --- |
@@ -260,7 +260,7 @@ The blocked-delivery oracle assumes a **permanent** Room 2 obstruction and rejec
 Room 2 delivery. Do not reuse it unchanged for removal/recovery trials. Temporary
 physical obstruction needs insertion after valid handover, a specified `/clock`
 interval and an oracle accepting eventual Room 2 success while retry-eligible.
-Aahana's S3 removal trigger/oracle and S2 people-world remain pending. For a
+PR #13 supplies the S3 removal trigger. Record the verified removal and the subsequent Room 2 delivery outcome with the paired runner. The S2 people-world remains pending. For a
 manual removal component probe, in the simulator's SAME `GZ_PARTITION`:
 
 ```bash
@@ -370,9 +370,22 @@ then `python3 -m experiments.metrics`. Each invocation creates a pair under
 `experiments/outputs/pair-<id>/`. Metrics summarises logs with a pair ID.
 Run a Gazebo pair in the built Jazzy workspace with
 `python3 -m experiments.ros_pair --scenario s1`. Supported scenarios are S1,
-S4, S5 and S6. Each leg starts its own Gazebo and Nav2 stack with the same `--seed` (default 1).
+S3 (with the PR #13 removal sender), S4, S5 and S6. Each leg starts its own Gazebo and Nav2 stack with the same `--seed` (default 1).
 On a VM whose headless EGL renderer fails to initialise LiDAR, use
 `CAREHOME_GZ_RENDERING=display LIBGL_ALWAYS_SOFTWARE=1` with an active X display.
+
+For S3 the Gazebo runner enables `doorway_look_first` for both legs. Override it
+with `--no-doorway-look-first`. Each manifest records the robot, navigation
+setting, scheduled removal and first confirmed absence of the trolley. Check
+`room_2_delivered_after_removal` for the recovery outcome. A Gazebo checkout
+with the pending S3 scenario refuses to start. The mock models the scheduled
+removal and has no map persistence.
+
+The runner allows 15 s after the scenario deadline to observe terminal responses.
+The request deadline itself stays the same. Compare delivery phases using
+`delivery_completion_seconds` (readiness to last delivery). The existing
+`run_completion_seconds` includes startup. Both require all requests to be
+delivered. Outside a Git checkout the revision and dirty flag are null.
 
 Both policies in a pair enforce the same provisional 180 s limit per submission.
 Adaptive can also cancel earlier on persistent blockage evidence. A
@@ -394,12 +407,12 @@ Scenarios:
 
 - S1, world care_home: clear run; adaptive and baseline should match.
 - S2, world care_home_people: walking people (PENDING world not built yet).
-- S3, world care_home_blocked: trolley removed after 180 s (PENDING: removal not built yet).
+- S3, world care_home_blocked: PR #13 supplies the sender that removes the trolley after 180 s. The mock models this removal locally.
 - S4, world care_home_blocked: urgent Room 2 blocked for the whole run.
 - S5, world care_home: urgent request arrives 30 s in (a control, because both controllers pick the same order).
 - S6, world care_home_all_blocked: all three doorways blocked for the whole run, so nothing can be delivered. Fixed order retries the selected request up to its attempt budget. Both policies enforce the per-request deadline.
 
-Scenarios are meant to be run through the experiment runner (experiments/ros_pair.py), which starts the world, grants readiness, applies the scenario's request_timeout_s to the task manager for both controllers, and starts the sender with simulation time. The delivery launch files default to 300 s, so starting a scenario by hand uses a different timeout.
+Scenarios are meant to be run through the experiment runner (experiments/ros_pair.py), which starts the world, grants readiness, applies the scenario's request_timeout_s to the task manager for both controllers, and starts the sender with simulation time. The delivery launch files also default to 900 s.
 
 The sender only waits for delivery readiness; something else (the runner, or the mission controller) has to grant it. To run the sender by hand (for debugging):
 

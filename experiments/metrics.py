@@ -16,6 +16,8 @@ def fraction(part, total):
 def calculate(path):
     manifest_path = path.with_name("manifest.json")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    if manifest.get("logging_error") or manifest.get("stop_reason") in ("running", "aborted"):
+        raise ValueError(f"Incomplete run: {manifest.get('logging_error') or manifest['stop_reason']}")
     start = None
     ready = None
     last = None
@@ -63,6 +65,10 @@ def calculate(path):
     identity = dict(folder=path.parent.name, run_id=run_id, pair_id=manifest.get("pair_id", ""),
                     scenario=manifest.get("scenario", ""), policy=policy,
                     backend=manifest.get("backend", "mock" if run_id == "demo" else "unspecified"))
+    expected = manifest.get("final_states")
+    if expected is not None and {k: r["state"] for k, r in requests.items()} != expected:
+        raise ValueError("Persisted request states do not match the run manifest")
+    ready = manifest.get("ready_at", ready)
     rows = []
     for request in requests.values():
         end = request["terminal_at"]
@@ -80,7 +86,9 @@ def calculate(path):
                    rejected=sum(r["state"] == "REJECTED" for r in rows),
                    cancelled=sum(r["state"] == "CANCELLED" for r in rows), success_rate=fraction(len(delivered), len(rows)),
                    run_completion_seconds=max(r["terminal_at"] for r in delivered)-start if complete else None,
-                   started_at=start, ready_at=manifest.get("ready_at", ready), stopped_at=stop, last_event_at=last,
+                   delivery_completion_seconds=(max(r["terminal_at"] for r in delivered) - ready
+                                                if complete and ready is not None else None),
+                   started_at=start, ready_at=ready, stopped_at=stop, last_event_at=last,
                    stop_reason=manifest.get("stop_reason", "unrecorded"),
                    urgent_admitted=len(urgent), urgent_delivered=len(delays),
                    urgent_success_rate=fraction(len(delays), len(urgent)),

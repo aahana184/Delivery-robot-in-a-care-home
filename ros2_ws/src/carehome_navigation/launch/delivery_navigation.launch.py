@@ -35,7 +35,7 @@ def generate_launch_description():
         DeclareLaunchArgument('retry_cooldown_s', default_value='20.0'),
         DeclareLaunchArgument('enforce_adaptive_attempt_timeout', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('attempt_timeout_s', default_value='180.0'),
-        DeclareLaunchArgument('request_timeout_s', default_value='300.0'),
+        DeclareLaunchArgument('request_timeout_s', default_value='900.0'),
         DeclareLaunchArgument('max_attempts', default_value='3'),
         DeclareLaunchArgument('no_progress_s', default_value='30.0'),
         # The task manager raises a transport staff alert if a goal has no result

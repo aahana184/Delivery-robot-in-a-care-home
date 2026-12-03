@@ -57,6 +57,20 @@ class ScenarioPairTests(unittest.TestCase):
                         "detector", "git_revision", "tool_versions", "sent_after_ready_s"):
                 self.assertEqual(manifests[0][key], manifests[1][key], key)
 
+    def test_mock_s3_removes_the_trolley_at_the_scheduled_time(self):
+        data, requests = load("s3", simulate_trolley=True)
+        with tempfile.TemporaryDirectory() as directory:
+            for mode in ("adaptive", "fixed_order"):
+                path = run("s3-test", "s3", mode, PolicyConfig(), (data, requests), output=directory)
+                manifest = json.loads(path.with_name("manifest.json").read_text())
+                self.assertEqual(manifest["blocked_until"], data["trolley_clear_after_s"])
+                _, rows = calculate(path)
+                room = next(row for row in rows if row["room"] == "room_2")
+                if mode == "fixed_order":
+                    self.assertEqual(room["state"], "DELIVERED")
+                if room["state"] == "DELIVERED":
+                    self.assertGreaterEqual(room["terminal_at"], data["trolley_clear_after_s"])
+
     def test_paired_attempts_expire_together_on_a_clear_route(self):
         # Mock navigation takes five seconds. No blockage evidence can trigger cancellation.
         config = PolicyConfig(attempt_timeout_s=3, retry_cooldown_s=1, max_attempts=2)
@@ -93,3 +107,12 @@ class ScenarioPairTests(unittest.TestCase):
             summary, _ = calculate(path)
             self.assertEqual(summary["run_completion_seconds"], 25)
             self.assertEqual(summary["ready_at"], 15)
+            self.assertEqual(summary["delivery_completion_seconds"], 10)
+            manifest_path = path.with_name("manifest.json")
+            manifest = json.loads(manifest_path.read_text())
+            manifest_path.write_text(json.dumps(dict(manifest, final_states={"r": "FAILED"})))
+            with self.assertRaisesRegex(ValueError, "Persisted request states"):
+                calculate(path)
+            manifest_path.write_text(json.dumps(dict(manifest, logging_error="disk full")))
+            with self.assertRaisesRegex(ValueError, "disk full"):
+                calculate(path)

@@ -10,7 +10,7 @@ class PolicyConfig:
     blockage_threshold_s: float = 20.0
     retry_cooldown_s: float = 20.0
     max_attempts: int = 3
-    request_timeout_s: float = 300.0
+    request_timeout_s: float = 900.0
     attempt_timeout_s: float = 180.0
     enforce_adaptive_attempt_timeout: bool = False
 

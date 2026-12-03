@@ -3,11 +3,10 @@ import argparse
 import json
 import os
 import platform
-import subprocess
 from collections import deque
 from pathlib import Path
 
-from experiments.scenario_input import BLOCKED_ROOMS, ROOM_COSTS, load
+from experiments.scenario_input import BLOCKED_ROOMS, ROOM_COSTS, git_provenance, load
 from dataclasses import asdict, replace
 from uuid import uuid4
 
@@ -37,7 +36,7 @@ def run(pair_id, scenario, mode, policy, scenario_input=None, *, output=None):
         blocked_rooms = set(BLOCKED_ROOMS[world])
         policy = replace(policy, request_timeout_s=data["request_timeout_s"])
         run_limit = max(r.created_at for r in requests) + policy.request_timeout_s
-        block_until = None  # Persistent for the whole experiment.
+        block_until = data.get("trolley_clear_after_s")
     scheduled = deque(requests)
     clock = ManualClock()
     navigation = MockNavigation()
@@ -57,8 +56,7 @@ def run(pair_id, scenario, mode, policy, scenario_input=None, *, output=None):
         "world": world, "blocked_destinations": sorted(blocked_rooms), "blocked_from": 0, "blocked_until": block_until,
         "clear_travel_seconds": travel_seconds,
         "seed": None,  # The mock uses no random inputs.
-        "git_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-        "git_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)),
+        **git_provenance(ROOT),
         "tool_versions": {"python": platform.python_version()},
         "detector": {"source": "mock-detector", "sample_period_s": 1, "valid_for_s": 2},
         "sent_after_ready_s": {},
@@ -103,6 +101,8 @@ def run(pair_id, scenario, mode, policy, scenario_input=None, *, output=None):
             manager.on_goal_response(attempt.attempt_id, True)
         clock.advance(1)
     if logger.error is not None:
+        manifest.update(logging_error=str(logger.error), stop_reason="aborted")
+        manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         raise OSError(f"Incomplete experiment log: {logger.path}") from logger.error
     manifest.update(stopped_at=now, stop_reason=reason,
                     final_states={r.request_id: manager.state_of(r.request_id).value for r in requests})
@@ -120,7 +120,7 @@ def main():
     if args.scenario_zip and args.scenario in SCENARIOS:
         parser.error("--scenario-zip requires a numbered scenario")
     try:
-        source = None if args.scenario in SCENARIOS else load(args.scenario, args.scenario_zip)
+        source = None if args.scenario in SCENARIOS else load(args.scenario, args.scenario_zip, simulate_trolley=True)
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
     pair_id = uuid4().hex

@@ -6,8 +6,7 @@ import os
 import uuid
 from pathlib import Path
 
-from action_msgs.msg import GoalStatus
-from nav2_msgs.action import ComputePathToPose, FollowPath, NavigateToPose
+from nav2_msgs.action import NavigateToPose
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.clock import Clock, ClockType
@@ -23,20 +22,10 @@ from carehome_interfaces.srv import SetDeliveryReadiness
 from task_manager import DeliveryRequest as CoreRequest
 from task_manager.experiment_logger import ExperimentLogger
 from task_manager.policy import (PolicyConfig, BlockageObservation as CoreObservation,
-                                 BlockageStatus, FailureReason)
+                                 BlockageStatus)
 
 from .integration import DeliverySession, DestinationRegistry
 from .nav2_bridge import Nav2Bridge
-
-
-def classify_nav2_failure(status, code, message):
-    if status != GoalStatus.STATUS_ABORTED:
-        return FailureReason.UNKNOWN
-    if code == FollowPath.Result.PATIENCE_EXCEEDED:
-        return FailureReason.NAVIGATION_TIMEOUT
-    if code == ComputePathToPose.Result.NO_VALID_PATH:
-        return FailureReason.NO_PATH
-    return FailureReason.UNKNOWN
 
 
 def durable_qos(depth=1):
@@ -67,7 +56,7 @@ class DeliveryTaskManagerNode(Node):
             blockage_threshold_s=self.declare_parameter("blockage_threshold_s", 20.0).value,
             retry_cooldown_s=self.declare_parameter("retry_cooldown_s", 20.0).value,
             max_attempts=self.declare_parameter("max_attempts", 3).value,
-            request_timeout_s=self.declare_parameter("request_timeout_s", 300.0).value)
+            request_timeout_s=self.declare_parameter("request_timeout_s", 900.0).value)
         self._destinations_file, self._allow_fixture = filename, allow_fixture
         self.destinations = (DestinationRegistry('', 'map', {})
                              if defer_destinations and not Path(filename).is_file()
@@ -86,7 +75,7 @@ class DeliveryTaskManagerNode(Node):
         self._client = ActionClient(self, NavigateToPose, action_name)
         self.bridge = Nav2Bridge(
             self._client, self._make_goal, audit=self._audit, changed=self._flush,
-            classify_failure=classify_nav2_failure,
+            policy_mode=policy.mode,
             fault=self._fault, response_timeout=response_timeout, result_timeout=result_timeout)
         self.session = DeliverySession(self.bridge, self.destinations, self._elapsed, run_id,
                                        policy=policy, lease_s=lease_s)
@@ -98,6 +87,7 @@ class DeliveryTaskManagerNode(Node):
             BlockageObservation, "delivery/blockage", self._on_blockage, 100)
         self._readiness_service = self.create_service(
             SetDeliveryReadiness, "delivery/set_readiness", self._on_readiness)
+        self.create_service(Trigger, 'delivery/experiment_log_status', self._experiment_log_status)
         self.create_service(Trigger, 'delivery/reload_destinations', self._reload_destinations)
         # Discovery/transport monitoring uses steady time even if simulation pauses.
         self._timer = self.create_timer(0.1, self._tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
@@ -237,6 +227,12 @@ class DeliveryTaskManagerNode(Node):
             "request_id": attempt.request_id if attempt else details.get("request_id"),
             "attempt_id": attempt.attempt_id if attempt else None, "details": details,
         })
+
+    def _experiment_log_status(self, request, response):
+        response.success = self.event_logger is not None and self.event_logger.error is None
+        response.message = (str(self.event_logger.error or "") if self.event_logger is not None
+                            else "experiment logging is disabled")
+        return response
 
     def _publish_event(self, event):
         message = DecisionEvent()

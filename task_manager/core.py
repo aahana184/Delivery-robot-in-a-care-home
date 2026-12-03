@@ -183,7 +183,7 @@ class TaskManager:
                 self._fixed_head = request.request_id
                 break
         if not candidates:
-            if self.policy.mode == "baseline" or (requests and not self._waiting):
+            if not self._waiting and (requests or self.policy.mode == "baseline"):
                 self._emit("decision", details={"decision": "WAIT", "reason": "no_eligible_request"})
                 if self.policy.mode == "adaptive":
                     self._emit("waiting_started", details={"reason": "cooldown_or_unavailable"})

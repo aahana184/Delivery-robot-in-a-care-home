@@ -29,7 +29,8 @@ class RosPairTests(unittest.TestCase):
                 path = root / mode / "run-1" / "manifest.json"
                 path.parent.mkdir(parents=True)
                 leg = dict(pair_id="pair", scenario="s1", world="care_home", requests=[], seed=1,
-                           detector={}, tool_versions={}, git_revision="abc", rendering="egl",
+                           detector={}, tool_versions={}, git_revision="abc", git_dirty=False, rendering="egl",
+                           robot="carehome_delivery_robot", doorway_look_first=False, trolley_clear_after_s=None,
                            policy=dict(mode=mode, enforce_adaptive_attempt_timeout=True, max_attempts=3),
                            started_at=0, ready_at=ready, limit_seconds=ready + 900)
                 path.write_text(json.dumps(leg))
@@ -44,12 +45,12 @@ class RosPairTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("carehome_interfaces") and
                          importlib.util.find_spec("nav2_msgs"), "requires built Jazzy overlay")
     def test_real_s6_controller_patience_abort_is_retryable(self):
-        from carehome_task_manager.node import classify_nav2_failure
+        from carehome_task_manager.nav2_bridge import classify_delivery_failure
         from task_manager.policy import FailureReason
 
-        self.assertEqual(classify_nav2_failure(6, 104, ""), FailureReason.NAVIGATION_TIMEOUT)
-        self.assertEqual(classify_nav2_failure(6, 104, "controller timeout"), FailureReason.NAVIGATION_TIMEOUT)
-        self.assertEqual(classify_nav2_failure(6, 208, ""), FailureReason.NO_PATH)
-        self.assertEqual(classify_nav2_failure(5, 208, ""), FailureReason.UNKNOWN)
-        self.assertEqual(classify_nav2_failure(4, 104, ""), FailureReason.UNKNOWN)
-        self.assertEqual(classify_nav2_failure(6, 101, "patience exceeded"), FailureReason.UNKNOWN)
+        self.assertEqual(classify_delivery_failure(6, 104, "", mode="fixed_order"), FailureReason.NAVIGATION_TIMEOUT)
+        self.assertEqual(classify_delivery_failure(6, 104, "controller timeout"), FailureReason.UNKNOWN)
+        self.assertEqual(classify_delivery_failure(6, 208, ""), FailureReason.NO_PATH)
+        self.assertEqual(classify_delivery_failure(5, 208, ""), FailureReason.UNKNOWN)
+        self.assertEqual(classify_delivery_failure(4, 104, ""), FailureReason.UNKNOWN)
+        self.assertEqual(classify_delivery_failure(6, 101, "patience exceeded"), FailureReason.UNKNOWN)

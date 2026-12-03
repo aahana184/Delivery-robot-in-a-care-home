@@ -1,5 +1,7 @@
 """Read the team's scenario JSON from a checkout or a GitHub branch ZIP."""
 import json
+import math
+import subprocess
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -11,7 +13,18 @@ BLOCKED_ROOMS = {"care_home": (), "care_home_blocked": ("room_2",),
                  "care_home_all_blocked": tuple(ROOM_COSTS)}
 
 
-def load(name, archive=None):
+def git_provenance(root):
+    try:
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root,
+                                           stderr=subprocess.DEVNULL, text=True).strip()
+        dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=root,
+                                             stderr=subprocess.DEVNULL))
+    except (OSError, subprocess.CalledProcessError):
+        return {"git_revision": None, "git_dirty": None}
+    return {"git_revision": revision, "git_dirty": dirty}
+
+
+def load(name, archive=None, *, simulate_trolley=False):
     relative = PACKAGE / "config/scenarios" / (name + ".json")
     if archive is None:
         path = Path(__file__).resolve().parents[1] / relative
@@ -25,8 +38,13 @@ def load(name, archive=None):
             data = json.loads(source.read(matches[0]))
     if data["scenario"] != name:
         raise ValueError(f"Scenario name differs from filename: {name}")
-    if data.get("pending"):
+    if data.get("pending") and not (simulate_trolley and name == "s3"):
         raise ValueError(f"{name}: {data['pending']}")
+    if name == "s3":
+        clear_at = data.get("trolley_clear_after_s")
+        if (type(clear_at) not in (int, float) or not math.isfinite(clear_at) or clear_at <= 0
+                or data["world"] != "care_home_blocked"):
+            raise ValueError("S3 requires a blocked doorway and a positive trolley removal time")
     if data["world"] not in BLOCKED_ROOMS:
         raise ValueError(f"Unsupported world: {data['world']}")
     requests = [DeliveryRequest(r["request_id"], r["destination_id"], r["priority"], r["send_at_s"])
