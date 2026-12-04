@@ -6,6 +6,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential cmake git sudo \
     python3-colcon-common-extensions python3-rosdep python3-venv \
+    python3-numpy python3-matplotlib python3-shapely \
     && rm -rf /var/lib/apt/lists/*
 
 COPY ros2_ws/src/carehome_interfaces/package.xml /tmp/rosdeps/carehome_interfaces/package.xml
