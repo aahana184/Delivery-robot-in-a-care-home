@@ -100,7 +100,7 @@ def generate_launch_description():
     nav_share = Path(get_package_share_directory('carehome_navigation'))
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='care_home',
-                              choices=['care_home', 'care_home_blocked']),
+                              choices=['care_home', 'care_home_blocked', 'care_home_all_blocked']),
         DeclareLaunchArgument('robot', default_value=default_robot(), choices=robot_names(),
                               description='Robot to simulate and to load Nav2 settings for'),
         DeclareLaunchArgument('gui', default_value='false'),

@@ -362,3 +362,33 @@ Generated logs/manifests/plots belong in `outputs/`, aggregates in `results/`,
 and bags in `rosbags/` (all ignored). Report repetition counts, variability and
 paired differences; distinguish mocks from integrated simulation and never
 fabricate results.
+
+## Scenarios and the request sender
+
+Scenario files live in ros2_ws/src/carehome_task_manager/config/scenarios/ (S1 to S6). Each one lists the delivery requests with send times in seconds after delivery readiness, the world to use, and request_timeout_s. All scenarios use 900 s, so the third of three sequential deliveries cannot time out in a clear run.
+
+Scenarios:
+
+- S1, world care_home: clear run; adaptive and baseline should match.
+- S2, world care_home_people: walking people (PENDING world not built yet).
+- S3, world care_home_blocked: trolley removed after 180 s (PENDING: removal not built yet).
+- S4, world care_home_blocked: urgent Room 2 blocked for the whole run.
+- S5, world care_home: urgent request arrives 30 s in (a control, because both controllers pick the same order).
+- S6, world care_home_all_blocked: all three doorways blocked for the whole run, so nothing can be delivered. Adaptive postpones and retries each request, then fails it with a staff alert when its 3 attempts or request_timeout_s run out, whichever comes first. Baseline keeps trying the first request and never gives up, because it has no time limit yet.
+
+Scenarios are meant to be run through the experiment runner (experiments/ros_pair.py), which starts the world, grants readiness, applies the scenario's request_timeout_s to the task manager for both controllers, and starts the sender with simulation time. The runner arrives with PR #8; until then scenarios cannot be run end to end. The delivery launch files default to 300 s, so starting a scenario by hand uses a different timeout.
+
+The sender only waits for delivery readiness; something else (the runner, or the mission controller) has to grant it. To run the sender by hand (for debugging):
+
+    ros2 run carehome_task_manager request_sender --ros-args -p scenario:=s4 -p use_sim_time:=true
+
+The sender:
+
+- logs the scenario's world and request_timeout_s at start-up, so a mismatched launch shows in the log;
+- refuses to start without simulation time (use -p require_sim_time:=false only with the wall-clock mock);
+- refuses pending scenarios unless -p allow_pending:=true is set;
+- warns if it starts more than 2 s after the grant;
+- logs any request the task manager rejects;
+- with -p exit_when_done:=true, waits up to 5 s for the task manager to reply to every request. 
+
+Exit codes: 0 all requests sent and accepted; 1 a request was rejected or got no reply; 2 configuration error (unknown scenario, wrong clock, pending scenario, invalid file); 3 stopped before all requests were sent. Codes 1 and 3 only apply with -p exit_when_done:=true; without it the sender runs until stopped and exits 0 on Ctrl-C (2 on configuration errors).
