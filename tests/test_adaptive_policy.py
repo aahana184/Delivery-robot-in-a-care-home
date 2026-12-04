@@ -295,7 +295,7 @@ class AdaptivePolicyTests(unittest.TestCase):
             with self.subTest(fields=fields), self.assertRaises(ValueError): PolicyConfig(**fields)
         config=self.events('run_started')[0]['details']['policy_config']
         self.assertEqual(config['max_attempts'],3)
-        self.assertEqual(config['request_timeout_s'],900)
+        self.assertEqual(config['request_timeout_s'],300)
 
 class TerminalRetryBoundaryTests(unittest.TestCase):
     def test_removed_obstacle_and_duplicate_request_cannot_restart_exhausted_request(self):

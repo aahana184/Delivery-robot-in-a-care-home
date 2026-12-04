@@ -6,12 +6,12 @@ import time
 from task_manager import NavigationOutcome, FailureReason
 
 
-def classify_delivery_failure(status, code, message, *, mode="adaptive"):
+def classify_delivery_failure(status, code, message, *, mode="adaptive", retry_patience_exceeded=False):
     """Map typed Jazzy NavigateToPose aborts to delivery retry reasons."""
     if status == 6:  # action_msgs/GoalStatus.STATUS_ABORTED
         if code == 208:  # ComputePathToPose.Result.NO_VALID_PATH
             return FailureReason.NO_PATH
-        if mode == "fixed_order" and code == 104:  # FollowPath.Result.PATIENCE_EXCEEDED
+        if (mode == "fixed_order" or retry_patience_exceeded) and code == 104:  # FollowPath.Result.PATIENCE_EXCEEDED
             return FailureReason.NAVIGATION_TIMEOUT
     return FailureReason.UNKNOWN
 
@@ -20,8 +20,9 @@ class Nav2Bridge:
     def __init__(self, client, make_goal, *, audit=lambda *args: None,
                  changed=lambda: None, fault=lambda message: None,
                  steady_clock=time.monotonic, response_timeout=30.0, result_timeout=120.0,
-                 classify_failure=None, policy_mode="adaptive"):
-        self.classify_failure = (partial(classify_delivery_failure, mode=policy_mode)
+                 classify_failure=None, policy_mode="adaptive", retry_patience_exceeded=False):
+        self.classify_failure = (partial(classify_delivery_failure, mode=policy_mode,
+                                         retry_patience_exceeded=retry_patience_exceeded)
                                  if classify_failure is None else classify_failure)
         self.client = client
         self.make_goal = make_goal

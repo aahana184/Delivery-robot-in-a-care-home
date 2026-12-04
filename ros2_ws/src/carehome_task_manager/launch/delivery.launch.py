@@ -12,7 +12,7 @@ def generate_launch_description():
         DeclareLaunchArgument("blockage_threshold_s", default_value="20.0"),
         DeclareLaunchArgument("retry_cooldown_s", default_value="20.0"),
         DeclareLaunchArgument("attempt_timeout_s", default_value="180.0"),
-        DeclareLaunchArgument("request_timeout_s", default_value="900.0"),
+        DeclareLaunchArgument("request_timeout_s", default_value="300.0"),
         DeclareLaunchArgument("max_attempts", default_value="3"),
         DeclareLaunchArgument("use_sim_time", default_value="false"),
         DeclareLaunchArgument("navigation_action", default_value="navigate_to_pose"),

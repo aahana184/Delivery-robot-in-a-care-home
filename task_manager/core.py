@@ -328,8 +328,10 @@ class TaskManager:
                    self._timestamp >= self._admitted_at[attempt.request_id] + self.policy.request_timeout_s)):
             self._fail(attempt.request_id, "request_timeout")
         elif (self.policy.mode == "fixed_order" and outcome != NavigationOutcome.SUCCEEDED
-              and (self._cancel_reason in ("attempt_timeout", "readiness_revoked") or
-                   (outcome == NavigationOutcome.FAILED and failure.retryable and not self._cancel_reason))):
+              and ((outcome == NavigationOutcome.CANCELLED and self._cancel_reason
+                    in ("attempt_timeout", "readiness_revoked")) or
+                   (outcome == NavigationOutcome.FAILED and failure.retryable
+                    and self._cancel_reason != "user_cancel"))):
             if self._attempts[attempt.request_id] >= self.policy.max_attempts:
                 self._fail(attempt.request_id, "attempt_budget_exhausted")
             else:

@@ -276,7 +276,8 @@ rejected, failed or cancelled attempts never count as delivered.
 ## Adaptive policy and baseline boundary
 
 Delivery defaults are a 20 s blockage threshold, a 20 s retry cooldown,
-three submissions per request and a 900 s deadline from admission. The
+three submissions per request and a 300 s standalone deadline from admission
+(the mission and paired scenarios explicitly use 900 s). The
 `run_started` event records the settings. Paired experiments compare
 `fixed_order` with `adaptive` using the same scenario and limits. Fixed order
 freezes priority and path cost at admission, skips unreachable requests and
@@ -309,8 +310,9 @@ failures. `INVALID_GOAL`, `CONFIGURATION`, `UNKNOWN` and action rejection remain
 terminal. `Nav2Bridge.classify_failure(status, code, message)` is an injectable
 boundary. The bridge maps an aborted goal (status 6) with Jazzy planner code
 208 (`NO_VALID_PATH`) to `NO_PATH`. In fixed order it also maps controller
-code 104 (`PATIENCE_EXCEEDED`) to `NAVIGATION_TIMEOUT`. Adaptive treats 104 as
-`UNKNOWN`. The bridge retains raw status, code and message. Retries consume
+code 104 (`PATIENCE_EXCEEDED`) to `NAVIGATION_TIMEOUT`. Ordinary adaptive treats 104 as
+`UNKNOWN`; paired runs explicitly enable `enforce_adaptive_attempt_timeout`
+and retry typed 104 under the same limits in both modes. The bridge retains raw status, code and message. Retries consume
 the existing attempt budget, cooldown and original deadline.
 
 After the third unsuccessful retryable attempt, emit `FAILED`, a `failure` event

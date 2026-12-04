@@ -56,7 +56,7 @@ class DeliveryTaskManagerNode(Node):
             blockage_threshold_s=self.declare_parameter("blockage_threshold_s", 20.0).value,
             retry_cooldown_s=self.declare_parameter("retry_cooldown_s", 20.0).value,
             max_attempts=self.declare_parameter("max_attempts", 3).value,
-            request_timeout_s=self.declare_parameter("request_timeout_s", 900.0).value)
+            request_timeout_s=self.declare_parameter("request_timeout_s", 300.0).value)
         self._destinations_file, self._allow_fixture = filename, allow_fixture
         self.destinations = (DestinationRegistry('', 'map', {})
                              if defer_destinations and not Path(filename).is_file()
@@ -76,6 +76,7 @@ class DeliveryTaskManagerNode(Node):
         self.bridge = Nav2Bridge(
             self._client, self._make_goal, audit=self._audit, changed=self._flush,
             policy_mode=policy.mode,
+            retry_patience_exceeded=policy.enforce_adaptive_attempt_timeout,
             fault=self._fault, response_timeout=response_timeout, result_timeout=result_timeout)
         self.session = DeliverySession(self.bridge, self.destinations, self._elapsed, run_id,
                                        policy=policy, lease_s=lease_s)
