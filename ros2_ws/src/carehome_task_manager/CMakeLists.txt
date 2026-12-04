@@ -12,6 +12,7 @@ install(PROGRAMS
   scripts/mock_smoke_test
   scripts/adaptive_mock_smoke_test
   scripts/request_sender
+  scripts/s3_recovery_check
   DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
 ament_package()
