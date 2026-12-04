@@ -1,0 +1,4 @@
+recording,reference_floor_m2,observed_floor_m2,unexplored_floor_m2,mapping_completeness_pct,correctly_free_pct,falsely_occupied_pct
+geometry-timeout-2026-11-30,104.76,100.895,3.865,96.3106,91.7406,4.57
+manager-reassessment-mission-2026-11-29,104.76,89.63,15.13,85.5575,80.8562,4.7012
+native-freshness-2026-11-30,104.76,76.5075,28.2525,73.0312,70.43,2.6012
