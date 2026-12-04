@@ -275,14 +275,12 @@ rejected, failed or cancelled attempts never count as delivered.
 
 ## Adaptive policy and baseline boundary
 
-Development defaults: `blockage_threshold_s=20`, `retry_cooldown_s=20`,
-`max_attempts=3`, `request_timeout_s=300`. These are configurable, unvalidated
-settings, recorded in `run_started.details.policy_config`. Both modes share the
-same priority/cost/time/ID ordering and non-preemption. Baseline mode preserves
-the original one-submission/terminal-outcome behaviour and ignores detector input;
-it is a compatibility boundary, not Jinda's completed fixed-order/Nav2-retry
-experimental controller. Matched budgets, navigation recovery and scenario rules
-in [experiments](../experiments/README.md) still need to be applied before comparisons.
+Delivery defaults are a 20 s blockage threshold, a 20 s retry cooldown,
+three submissions per request and a 900 s deadline from admission. The
+`run_started` event records the settings. Paired experiments compare
+`fixed_order` with `adaptive` using the same scenario and limits. Fixed order
+freezes priority and path cost at admission, skips unreachable requests and
+ignores detector input. Legacy `baseline` serves a request with one submission.
 
 Continuous valid `BLOCKED` evidence starts a grace period while the current goal
 may recover. `CLEAR` or `PROGRESS` resets it; `UNKNOWN` or expiry breaks continuity
@@ -309,12 +307,11 @@ Nav2 internal recovery and unresolved-path checks consume no attempts. Retry onl
 explicit `FailureReason.BLOCKED`, `NO_PATH` or `NAVIGATION_TIMEOUT` terminal
 failures. `INVALID_GOAL`, `CONFIGURATION`, `UNKNOWN` and action rejection remain
 terminal. `Nav2Bridge.classify_failure(status, code, message)` is an injectable
-boundary. Delivery maps an aborted result (status 6) with Jazzy planner
-`NO_VALID_PATH` (208) to `NO_PATH`, using the existing cooldown, attempt limit
-and original request deadline. Other codes remain `UNKNOWN`; error prose is
-never used to infer blockage. This does not inject detector observations or
-retry safety/configuration failures. Baseline exploration still makes an aborted
-attempt terminal; explicit caller classifiers remain supported.
+boundary. The bridge maps an aborted goal (status 6) with Jazzy planner code
+208 (`NO_VALID_PATH`) to `NO_PATH`. In fixed order it also maps controller
+code 104 (`PATIENCE_EXCEEDED`) to `NAVIGATION_TIMEOUT`. Adaptive treats 104 as
+`UNKNOWN`. The bridge retains raw status, code and message. Retries consume
+the existing attempt budget, cooldown and original deadline.
 
 After the third unsuccessful retryable attempt, emit `FAILED`, a `failure` event
 and one terminal staff alert. Overall timeout is measured from admission, not
@@ -367,18 +364,18 @@ evidence must not produce an unbounded stream. Alerts are events for a future
 consumer, not an implemented notification service.
 
 Jinda records run manifests and unfinished states as defined in
-[experiments](../experiments/README.md). Production namespaces,
-logger persistence and staff notification transport remain integration work.
+[experiments](../experiments/README.md). An absolute `CAREHOME_LOG_DIR` enables persistence for core and ROS events.
+Production namespaces and staff notification transport remain integration work.
 
 ## Configuration and shared Jazzy checks
 
 `delivery.launch.py` defaults to no configured rooms, no readiness grant and the
 standard `navigate_to_pose` action. Parameters: `destinations_file`,
-`navigation_action`, `use_sim_time`, `policy_mode` (`baseline` default or `adaptive`),
-`blockage_threshold_s`, `retry_cooldown_s`, `max_attempts`, `request_timeout_s`;
+`navigation_action`, `use_sim_time`, `policy_mode` (`baseline` default, `fixed_order` or `adaptive`),
+`blockage_threshold_s`, `retry_cooldown_s`, `max_attempts`, `attempt_timeout_s` (fixed order and paired adaptive runs), `request_timeout_s`;
 the executable also accepts `run_id`
 (default: unique per startup), `allow_test_fixtures` (false), `response_timeout_s`
-(30) and `result_timeout_s` (120). Timeouts alert and retain the goal; they never
+(30) and `result_timeout_s` (120). Transport timeouts alert and retain the goal; they never
 start a replacement. Destination files are JSON with `map_session_id`, `frame_id`,
 `provenance`, `test_fixture`, and `destinations` mapping labels to `x`, `y`, `yaw`.
 Real poses must be labelled in the current robot-built map, not simulator ground

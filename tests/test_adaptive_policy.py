@@ -169,7 +169,7 @@ class AdaptivePolicyTests(unittest.TestCase):
         self.clock.advance(20); self.manager.dispatch()
         self.assertEqual(len(calls),4)
         self.assertEqual(len(self.events('waiting_started')),1)
-        self.clock.advance(280); self.manager.tick()
+        self.clock.advance(self.manager.policy.request_timeout_s - 20); self.manager.tick()
         self.assertEqual(self.manager.state_of('urgent'),State.FAILED)
         self.assertEqual(self.manager.state_of('other'),State.FAILED)
         self.assertEqual(self.manager.attempts_of('urgent'),0)
@@ -181,14 +181,14 @@ class AdaptivePolicyTests(unittest.TestCase):
         self.clock.advance(50)
         self.manager.add(DeliveryRequest('old','old',3,0))
         self.manager.set_readiness(False)
-        self.clock.advance(299.99); self.manager.tick()
+        self.clock.advance(self.manager.policy.request_timeout_s - .01); self.manager.tick()
         self.assertEqual(self.manager.state_of('old'),State.PENDING)
         self.clock.advance(.01); self.manager.tick()
         self.assertEqual(self.manager.state_of('old'),State.FAILED)
 
     def test_timeout_active_retains_slot_and_failure_waits_for_terminal(self):
         self.add(); self.add('other',2); a=self.start()
-        self.clock.advance(300); self.manager.tick()
+        self.clock.advance(self.manager.policy.request_timeout_s); self.manager.tick()
         self.assertEqual(self.manager.state_of('urgent'),State.CANCELLING)
         self.manager.on_cancel_response(a.attempt_id,True)
         self.assertEqual(self.manager.active,a)
@@ -200,7 +200,7 @@ class AdaptivePolicyTests(unittest.TestCase):
 
     def test_timeout_before_goal_acceptance_cancels_late_handle(self):
         self.add(); a=self.manager.dispatch()
-        self.clock.advance(300); self.manager.tick()
+        self.clock.advance(self.manager.policy.request_timeout_s); self.manager.tick()
         self.assertEqual(self.nav.cancel_requested,[])
         self.manager.on_goal_response(a.attempt_id,True)
         self.assertEqual(self.nav.cancel_requested,[a.attempt_id])
@@ -295,7 +295,7 @@ class AdaptivePolicyTests(unittest.TestCase):
             with self.subTest(fields=fields), self.assertRaises(ValueError): PolicyConfig(**fields)
         config=self.events('run_started')[0]['details']['policy_config']
         self.assertEqual(config['max_attempts'],3)
-        self.assertEqual(config['request_timeout_s'],300)
+        self.assertEqual(config['request_timeout_s'],900)
 
 class TerminalRetryBoundaryTests(unittest.TestCase):
     def test_removed_obstacle_and_duplicate_request_cannot_restart_exhausted_request(self):

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
@@ -30,9 +31,15 @@ def launch_simulation(context):
     gui_command = ["gz", "sim", "-g", "-v", "2"]
     if world != "minimal_room":
         gui_command += ["--gui-config", str(share / "config/care_home_gui.config")]
+    server = ["gz", "sim", "-r", "-s", "-v", "2"]
+    if os.environ.get("CAREHOME_GZ_RENDERING", "egl") == "egl":
+        server.append("--headless-rendering")
+    elif os.environ["CAREHOME_GZ_RENDERING"] != "display":
+        raise ValueError("CAREHOME_GZ_RENDERING must be egl or display")
+    if "CAREHOME_GZ_SEED" in os.environ:
+        server.extend(["--seed", str(int(os.environ["CAREHOME_GZ_SEED"]))])
     processes = [
-        ExecuteProcess(cmd=["gz", "sim", "-r", "-s", "--headless-rendering", "-v", "2",
-                            str(world_file)], output="screen"),
+        ExecuteProcess(cmd=[*server, str(world_file)], output="screen"),
         Node(package="ros_gz_bridge", executable="parameter_bridge", output="screen",
              parameters=[{"config_file": str(share / "config/bridge.yaml"), "use_sim_time": True}]),
         Node(package="robot_state_publisher", executable="robot_state_publisher", output="screen",

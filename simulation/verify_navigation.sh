@@ -57,7 +57,11 @@ echo "Launch log: $log_dir/launch.log"
 check="${CHECK:-navigate_to_room}"
 status=0
 # shellcheck disable=SC2086  # CHECK_ARGS is a deliberate word list
-ros2 run carehome_navigation "$check" --room "$room" ${CHECK_ARGS:-} | tee "$log_dir/result.jsonl" || status=$?
+if [ "$check" = paired_delivery_experiment ]; then
+  python3 -m experiments.ros_pair --single | tee "$log_dir/result.jsonl" || status=$?
+else
+  ros2 run carehome_navigation "$check" --room "$room" ${CHECK_ARGS:-} | tee "$log_dir/result.jsonl" || status=$?
+fi
 if [ "$status" -eq 0 ] && [ "$check" = navigate_to_room ]; then
   echo "PASS: Nav2 reached $room"
 elif [ "$status" -eq 0 ]; then
