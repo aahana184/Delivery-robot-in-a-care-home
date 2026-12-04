@@ -21,11 +21,14 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
 
 from carehome_task_manager.request_schedule import GrantTracker, RequestSchedule, load_scenario
+from carehome_task_manager.world_events import remove_model
 
 GRANT_EVENT_WAIT_S = 2.0
 PUBLISH_MARGIN_S = 0.5
 LATE_START_WARN_S = 2.0
 ACK_WAIT_S = 5.0
+TROLLEY_ATTEMPTS = 3
+TROLLEY_RETRY_S = 5.0
 
 
 def durable_qos(depth):
@@ -64,6 +67,8 @@ class RequestSender(Node):
         if require_sim_time and not self.get_parameter('use_sim_time').value:
             raise RuntimeError('run with use_sim_time:=true so request times match the '
                                ' simulation clock (require_sim_time:=false for wall-clock mocks)')
+        self.gz_world = self.declare_parameter('gz_world', 'carehome').value
+        self.trolley_model = self.declare_parameter('trolley_model', 'doorway_trolley').value
 
         path = resolve_scenario_path(scenario, scenario_file)
         self.scenario = load_scenario(path, known_destinations(destinations_file))
@@ -82,6 +87,12 @@ class RequestSender(Node):
         self.our_ids = {r.request_id for r in self.scenario.requests}
         self.acknowledged = set()
         self.rejected = set()
+        self.clear_after = self.scenario.metadata.get('trolley_clear_after_s')
+        self.trolley_cleared = False
+        self.trolley_failed = False
+        self.trolley_attempts = 0
+        self.trolley_retry_at = None
+        self.fatal = None
         self.published = set()
 
         self.publisher = self.create_publisher(DeliveryRequest, 'delivery/requests', 100)
@@ -148,6 +159,11 @@ class RequestSender(Node):
         self.acknowledged.clear()
         self.rejected.clear()
         self.published.clear()
+        self.trolley_cleared = False
+        self.trolley_failed = False
+        self.trolley_attempts = 0
+        self.trolley_retry_at = None
+        self.fatal = None
 
     def run_now(self):
         origin = Time.from_msg(self.ownership.clock_origin)
@@ -167,6 +183,16 @@ class RequestSender(Node):
             if self.ready_since is None:
                 self.ready_since = time.monotonic()
             if time.monotonic() - self.ready_since < GRANT_EVENT_WAIT_S:
+                return False
+            if self.clear_after is not None:
+                message = (f'no grant event for {owner.ownership_id}; refusing to start '
+                            f'{self.scenario.name}, because the trolley removal must count from '
+                            'the grant itself. Start the sender before readiness is granted.')
+                self._log_once(('no_grant_event', owner.ownership_id), message)
+                if self.exit_when_done:
+                    self.fatal = message
+                return False
+                                
                 return False
             granted_at = owner.timestamp
             self.get_logger().warning(
@@ -194,9 +220,10 @@ class RequestSender(Node):
             self.ownership = None
             return
         self.last_now = now
-        if self.finished:
-            return
         if not self.schedule.started and not self._start(now):
+            return
+        self._clear_trolley_if_due(now)
+        if self.finished:
             return
         if self.publisher.get_subscription_count() == 0:
             self._log_once('subscriber', 'no subscriber on delivery/requests yet; holding requests')
@@ -207,6 +234,33 @@ class RequestSender(Node):
             self.finished = True
             self.finished_at = time.monotonic()
             self.get_logger().info(f'all {len(self.scenario.requests)} requests sent')
+
+    def _clear_trolley_if_due(self, now):
+        if self.clear_after is None or self.trolley_cleared:
+            return
+        if now < self.schedule.started_at + self.clear_after:
+            return
+        if self.trolley_retry_at is not None and now < self.trolley_retry_at:
+            return
+        self.trollley_attempts += 1
+        ok, detail = remove_model(self.gz_world, self.trolley_model)
+        if ok:
+            self.trolley_cleared = True
+            self.get_logger().info(
+                f'removed {self.trolley_model} from world {self.gz_world} at run time {now:.1f} s '
+                f'({self.clear_after:.0f} s after the grant)')
+            return
+        if self.trolley_attempts < TROLLEY_ATTEMPTS:
+            self.trolley_retry_at = now + TROLLEY_RETRY_S
+            self.get_logger().warning(
+                f'removal attempt {self.trolley_attempts} of {TROLLEY_ATTEMPTS} failed: {detail}; '
+                f'retrying in {TROLLEY_RETRY_S:.0f} s')
+            return
+        self.trolley_cleared = True
+        self.trolley_failed = True
+        self.get_logger().error(
+            f'could not remove {self.trolley_model} from world {self.gz_world} after '
+            f'{TROLLEY_ATTEMPTS} attempts: {detail}')
 
     def _publish(self, request, now):
         message = DeliveryRequest()
@@ -224,6 +278,8 @@ class RequestSender(Node):
     def ready_to_exit(self):
         if not self.finished:
             return False
+        if self.clear_after is not None and not self.trolley_cleared:
+            return False
         if self.our_ids <= self.acknowledged:
             return True
         return time.monotonic() - self.finished_at >= ACK_WAIT_S
@@ -236,6 +292,8 @@ class RequestSender(Node):
         if missing:
             self.get_logger().error(f'no reply from the task manager for: {sorted(missing)}')
             return 1
+        if self.trolley_failed:
+            return 1
         return 0
 
         
@@ -245,15 +303,15 @@ def main(args=None):
     code = 0
     try:
         node = RequestSender()
-        while rclpy.ok() and not (node.exit_when_done and node.ready_to_exit()):
+        while rclpy.ok() and not (node.exit_when_done and (node.ready_to_exit() or node.fatal)):
             rclpy.spin_once(node, timeout_sec=0.1)
         if node.exit_when_done:
-            code = node.outcome()
+            code =  2 if node.fatal else node.outcome()
     except (ValueError, RuntimeError, OSError) as error:
         print(f'request_sender: {error}', file=sys.stderr)
         code = 2
     except (KeyboardInterrupt, ExternalShutdownException):
-        if node is not None and node.exit_when_done and not node.finished:
+        if node is not None and node.exit_when_done and not node.ready_to_exit():
             code = 3
     finally:
         if node is not None:

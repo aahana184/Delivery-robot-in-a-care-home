@@ -260,8 +260,7 @@ The blocked-delivery oracle assumes a **permanent** Room 2 obstruction and rejec
 Room 2 delivery. Do not reuse it unchanged for removal/recovery trials. Temporary
 physical obstruction needs insertion after valid handover, a specified `/clock`
 interval and an oracle accepting eventual Room 2 success while retry-eligible.
-Aahana's S3 removal trigger/oracle and S2 people-world remain pending. For a
-manual removal component probe, in the simulator's SAME `GZ_PARTITION`:
+Aahana's S3 removal trigger now exists (the request sender removes the trolley 180 s after the grant); a check that Room 2 is delivered after the removal, and the S2people-world, remain pending. For a manual removal component probe, in the simulator's SAME `GZ_PARTITION`:
 
 ```bash
 gz service -s /world/carehome/remove --reqtype gz.msgs.Entity \
@@ -371,7 +370,7 @@ Scenarios:
 
 - S1, world care_home: clear run; adaptive and baseline should match.
 - S2, world care_home_people: walking people (PENDING world not built yet).
-- S3, world care_home_blocked: trolley removed after 180 s (PENDING: removal not built yet).
+- S3, world care_home_blocked: temporary blockage; the sender removes the Room 2 trolley from Gazebo 180 s after the grant, confirms it is gone with gz model --list, and retries a failed removal up to 3 times (parameters gz_world, default carehome, and trolley_model, default doorway_trolley). The sender must run with the simulator's GZ_PARTITION, or the gz call cannot reach it, and it refuses to start S3 if it missed the grant event. Record S3 with the navigation launch setting doorway_look_first:=true (off by default), e.g. ros2 launch carehome_navigation delivery_navigation.launch.py world:=care_home_blocked doorway_look_first:=true; without it SLAM keeps the old trolley cells and retries still see Room 2 as blocked. There is no automatic check yet that Room 2 is delivered after the removal, and the experiment runner does not run S3 yet.
 - S4, world care_home_blocked: urgent Room 2 blocked for the whole run.
 - S5, world care_home: urgent request arrives 30 s in (a control, because both controllers pick the same order).
 - S6, world care_home_all_blocked: all three doorways blocked for the whole run, so nothing can be delivered. Adaptive postpones and retries each request, then fails it with a staff alert when its 3 attempts or request_timeout_s run out, whichever comes first. Baseline keeps trying the first request and never gives up, because it has no time limit yet.
@@ -391,4 +390,4 @@ The sender:
 - logs any request the task manager rejects;
 - with -p exit_when_done:=true, waits up to 5 s for the task manager to reply to every request. 
 
-Exit codes: 0 all requests sent and accepted; 1 a request was rejected or got no reply; 2 configuration error (unknown scenario, wrong clock, pending scenario, invalid file); 3 stopped before all requests were sent. Codes 1 and 3 only apply with -p exit_when_done:=true; without it the sender runs until stopped and exits 0 on Ctrl-C (2 on configuration errors).
+Exit codes: 0 all requests sent and accepted; 1 a request was rejected or got no reply, or the S3 trolley removal failed after 3 attempts; 2 configuration error (unknown scenario, wrong clock, pending scenario, invalid file, or no grant event for S3); 3 stopped before all requests were sent or before the S3 trolley removal. Codes 1 and 3 only apply with -p exit_when_done:=true; without it the sender runs until stopped and exits 0 on Ctrl-C (2 on configuration errors).
