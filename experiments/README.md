@@ -1,9 +1,10 @@
 # Experiments
 
-Proposed protocol: Jinda owns the logger, fixed-order baseline and runner; Aahana
-supplies repeatable scenarios, with Nur helping batch integration. The custom-robot
-operational demonstration below is available; matched policy experiments remain
-pending integration of PRs #6 and #8.
+Jinda owns the logger, fixed-order baseline and runner; Aahana supplies repeatable
+scenarios, with Nur handling integration. The custom-robot operational demonstration
+below is available. Integrated PRs #6, #8 and #13 provide matched delivery-only
+experiments; autonomous end-to-end pairs and independent arrival recording remain
+separate evaluation work.
 
 ## Shared custom-robot execution (1 December 2026)
 
@@ -131,7 +132,8 @@ with the typed `NO_VALID_PATH` retry correction, no saved map, no motion input,
 and no readiness override. All three room labels were manually entered on the
 observed live map during exploration. Navigation/safety parameters were unchanged;
 mission defaults included a 900 s request deadline, 20 s retry cooldown and three
-attempts. The paired delivery launch now also defaults to a 900 s request deadline.
+attempts. Paired scenarios explicitly select a 900 s request deadline; standalone delivery
+launch defaults remain 300 s.
 
 | ROS time (s) | Actual event |
 | --- | --- |
@@ -224,55 +226,28 @@ Its raw trials are not automatically accessible through GitHub.
 
 ## Paired experiments and obstacle scenarios: current availability
 
-Main supports `baseline` and `adaptive`, but legacy `baseline` has different
-blocked-request limits. **Do not publish this as the matched fixed-order comparison.**
-Jinda owns PR #8's logger, `fixed_order`, runner and delivery metrics; Aahana owns
-PR #6's readiness-relative scenarios/sender. Once both reviewed PRs are integrated,
-their existing commands are:
+Matched delivery-only pairs compare `fixed_order` with `adaptive`; legacy
+`baseline` is retained for compatibility and has different blocked-request limits.
+The runner uses identical scenario deadlines, attempt limits and typed retry
+failures in both legs. The S3 doorway observation option is also shared.
 
 ```bash
-# Delivery-only Gazebo component pairs, NOT exploration/handover validation:
-CAREHOME_ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair --scenario s1
-CAREHOME_ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair --scenario s4
-# Synthetic clock/navigation policy control, NOT Gazebo evidence:
+# Delivery-only Gazebo component pairs; no autonomous handover is exercised:
+ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair --scenario s1 --seed 1
+ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair --scenario s3 --seed 1
+# Isolate trolley recovery without doorway observation in either leg:
+ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair --scenario s3 --seed 1 --no-doorway-look-first
+# Synthetic clock/navigation control; not Gazebo evidence:
 python3 -m experiments.run_pair --scenario s1
 ```
 
-These commands are unavailable on current main until those PRs merge. The runner
-currently grants delivery readiness itself, uses fixture destinations and does
-not run autonomous exploration/manual labelling. Jinda must connect it to the
-real mission and expose `fixed_order` in `mission.launch.py` before claiming
-matched **end-to-end** experiments. Match both legs' request epoch, deadlines,
-attempt limits, navigation profile, labels and physical obstacle timing. Aahana's
-late-subscriber fallback can still anchor to an ownership heartbeat after the
-original grant event is unavailable; start the sender before the grant and retain
-the original epoch, or fix that contract before accepting late-start pairs.
-
-Existing real-detector component checks on current main:
-
-```bash
-ROBOT=carehome_delivery_robot SCENARIO=clear bash simulation/verify_delivery_blockage.sh
-ROBOT=carehome_delivery_robot SCENARIO=blocked bash simulation/verify_delivery_blockage.sh
-ROBOT=carehome_delivery_robot bash simulation/verify_blocked_door.sh
-```
-
-The blocked-delivery oracle assumes a **permanent** Room 2 obstruction and rejects
-Room 2 delivery. Do not reuse it unchanged for removal/recovery trials. Temporary
-physical obstruction needs insertion after valid handover, a specified `/clock`
-interval and an oracle accepting eventual Room 2 success while retry-eligible.
-PR #13 supplies the S3 removal trigger. Record the verified removal and the subsequent Room 2 delivery outcome with the paired runner. The S2 people-world remains pending. For a
-manual removal component probe, in the simulator's SAME `GZ_PARTITION`:
-
-```bash
-gz service -s /world/carehome/remove --reqtype gz.msgs.Entity \
-  --reptype gz.msgs.Boolean --timeout 3000 --req 'name: "doorway_trolley", type: MODEL'
-```
-
-Record actual removal, scans, costmaps, detector output, results and retry/deadline
-state. This manual primitive supplies neither an automated eight-second protocol
-nor a passing recovery oracle. Terminally failed requests must not restart.
-Do not use simulator poses/geometry as navigation input. No new blocked-route
-scenario was run during publication of the startup integration.
+The runner grants readiness itself and uses fixture destinations. These pairs
+must be reported as delivery-only experiments. `mission.launch.py` now accepts
+`fixed_order`, but matched end-to-end experiment automation still requires
+Jinda's runner to consume genuine exploration readiness and current manual
+labels. Record physical arrival independently alongside delivery events; the
+runner does not yet automate that evidence. Retain bags and exact configurations
+for evaluation, including the original readiness epoch and obstacle timing.
 
 ## Recorded custom-robot result and limits
 
@@ -370,7 +345,7 @@ then `python3 -m experiments.metrics`. Each invocation creates a pair under
 `experiments/outputs/pair-<id>/`. Metrics summarises logs with a pair ID.
 Run a Gazebo pair in the built Jazzy workspace with
 `python3 -m experiments.ros_pair --scenario s1`. Supported scenarios are S1,
-S3 (with the PR #13 removal sender), S4, S5 and S6. Each leg starts its own Gazebo and Nav2 stack with the same `--seed` (default 1).
+S3 (temporary trolley removal), S4, S5 and S6. Each leg starts its own Gazebo and Nav2 stack with the same `--seed` (default 1).
 On a VM whose headless EGL renderer fails to initialise LiDAR, use
 `CAREHOME_GZ_RENDERING=display LIBGL_ALWAYS_SOFTWARE=1` with an active X display.
 
@@ -412,7 +387,7 @@ Scenarios:
 - S5, world care_home: urgent request arrives 30 s in (a control, because both controllers pick the same order).
 - S6, world care_home_all_blocked: all three doorways blocked for the whole run, so nothing can be delivered. Fixed order retries the selected request up to its attempt budget. Both policies enforce the per-request deadline.
 
-Scenarios are meant to be run through the experiment runner (experiments/ros_pair.py), which starts the world, grants readiness, applies the scenario's request_timeout_s to the task manager for both controllers, and starts the sender with simulation time. The delivery launch files also default to 900 s.
+Scenarios are meant to be run through the experiment runner (experiments/ros_pair.py), which starts the world, grants readiness, applies the scenario's request_timeout_s to the task manager for both controllers, and starts the sender with simulation time. Standalone delivery launches default to 300 s; the mission defaults to 900 s.
 
 The sender only waits for delivery readiness; something else (the runner, or the mission controller) has to grant it. To run the sender by hand (for debugging):
 

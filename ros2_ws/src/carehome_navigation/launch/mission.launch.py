@@ -65,7 +65,7 @@ def generate_launch_description():
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('destinations_file', default_value='/tmp/carehome_live_destinations.json'),
-        DeclareLaunchArgument('policy_mode', default_value='adaptive', choices=['adaptive', 'baseline']),
+        DeclareLaunchArgument('policy_mode', default_value='adaptive', choices=['adaptive', 'baseline', 'fixed_order']),
         DeclareLaunchArgument('exploration_timeout_s', default_value='1200.0'),
         DeclareLaunchArgument('frontier_timeout_s', default_value='90.0'),
         DeclareLaunchArgument('clearance_m', default_value='',
