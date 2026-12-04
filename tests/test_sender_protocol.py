@@ -1,0 +1,65 @@
+"""Sender callback regressions; mocked world calls, not physical Gazebo evidence."""
+import importlib.util
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+
+@unittest.skipUnless(importlib.util.find_spec('rclpy'), 'requires ROS sender imports')
+class SenderProtocolTests(unittest.TestCase):
+    def sender(self):
+        from carehome_task_manager.request_sender import RequestSender
+        from carehome_task_manager.request_schedule import RequestSchedule, load_scenario
+        node = RequestSender.__new__(RequestSender)
+        node.ownership = SimpleNamespace(run_id='new-run')
+        node.our_ids = {'s3-r1'}
+        node.published, node.acknowledged, node.rejected = set(), set(), set()
+        node.get_logger = lambda: Mock()
+        root = Path(__file__).resolve().parents[1]
+        node.schedule = RequestSchedule(load_scenario(root / 'ros2_ws/src/carehome_task_manager/config/scenarios/s3.json').requests)
+        node.schedule.start(20.)
+        node.clear_after = 180.
+        node.trolley_cleared = node.trolley_failed = False
+        node.trolley_attempts = 0
+        node.trolley_retry_at = None
+        node.gz_world, node.trolley_model = 'carehome', 'doorway_trolley'
+        return node
+
+    def test_ack_requires_current_owner_run_and_published_request(self):
+        node = self.sender()
+        status = SimpleNamespace(run_id='old-run', request_id='s3-r1', state='PENDING')
+        node.ownership = None
+        node._on_status(status)
+        self.assertFalse(node.acknowledged)
+        node.ownership = SimpleNamespace(run_id='new-run')
+        node._on_status(status)
+        self.assertFalse(node.acknowledged)
+        status.run_id = 'new-run'
+        node._on_status(status)
+        self.assertFalse(node.acknowledged)
+        node.published.add('s3-r1')
+        node._on_status(status)
+        self.assertEqual(node.acknowledged, {'s3-r1'})
+
+    def test_due_removal_succeeds_once_at_original_grant_plus_180(self):
+        node = self.sender()
+        with patch('carehome_task_manager.request_sender.remove_model', return_value=(True, 'gone')) as remove:
+            node._clear_trolley_if_due(199.999)
+            remove.assert_not_called()
+            node._clear_trolley_if_due(200.)
+            node._clear_trolley_if_due(205.)
+            remove.assert_called_once_with('carehome', 'doorway_trolley')
+            self.assertEqual(node.trolley_attempts, 1)
+            self.assertTrue(node.trolley_cleared)
+            self.assertFalse(node.trolley_failed)
+
+    def test_removal_failure_remains_bounded_and_never_claims_success(self):
+        node = self.sender()
+        with patch('carehome_task_manager.request_sender.remove_model', return_value=(False, 'listing unavailable')) as remove:
+            for now in (200., 201., 205., 206., 210., 215., 1000.):
+                node._clear_trolley_if_due(now)
+            self.assertEqual(remove.call_count, 3)
+            self.assertEqual(node.trolley_attempts, 3)
+            self.assertTrue(node.trolley_failed)
+            self.assertTrue(node.trolley_cleared)  # scheduling finished, outcome() reports failure

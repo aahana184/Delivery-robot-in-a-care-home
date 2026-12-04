@@ -242,7 +242,7 @@ class RequestSender(Node):
             return
         if self.trolley_retry_at is not None and now < self.trolley_retry_at:
             return
-        self.trollley_attempts += 1
+        self.trolley_attempts += 1
         ok, detail = remove_model(self.gz_world, self.trolley_model)
         if ok:
             self.trolley_cleared = True
