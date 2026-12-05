@@ -345,6 +345,16 @@ class ReadinessRejectionStateTests(MissionStepTestCase):
         # mission_state events still only follow phase/reason/health/destinations.
         self.assertEqual(sum(kind == 'mission_state' for kind, _ in mission.events), 1)
 
+    def test_rejection_is_not_reported_after_exploration_ends(self):
+        # The check only runs while exploring; afterwards its last reason is stale.
+        mission = self.run_until_assessed({'room_1': (.4, 1.)})
+        self.assertNotEqual(mission.states[-1]['last_readiness_rejection'], '')
+        mission.node.controller.exploration_finished('COMPLETE')
+        mission.step()
+        self.assertNotEqual(mission.states[-1]['phase'], 'EXPLORING')
+        self.assertEqual(mission.states[-1]['last_readiness_rejection'], '')
+        self.assertFalse(mission.node.last_residual_decision.ready)  # kept, just not shown
+
     def test_passed_readiness_check_reports_no_rejection(self):
         mission = self.run_until_assessed({'room_1': (.8, 1.)})
         self.assertTrue(mission.node.last_residual_decision.ready)

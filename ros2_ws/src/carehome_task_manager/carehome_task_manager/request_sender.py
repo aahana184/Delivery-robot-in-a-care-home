@@ -93,6 +93,7 @@ class RequestSender(Node):
         self.trolley_attempts = 0
         self.trolley_retry_at = None
         self.trolley_remove_state = {}
+        self.trolley_removed_at = None
         self.fatal = None
         self.published = set()
 
@@ -165,6 +166,7 @@ class RequestSender(Node):
         self.trolley_attempts = 0
         self.trolley_retry_at = None
         self.trolley_remove_state = {}
+        self.trolley_removed_at = None
         self.fatal = None
 
     def run_now(self):
@@ -243,12 +245,18 @@ class RequestSender(Node):
         if self.trolley_retry_at is not None and now < self.trolley_retry_at:
             return
         self.trolley_attempts += 1
+        accepted_before = self.trolley_remove_state.get('remove_call_ok', False)
         ok, detail = remove_model(self.gz_world, self.trolley_model, self.trolley_remove_state)
+        if self.trolley_remove_state.get('remove_call_ok') and not accepted_before:
+            # Gazebo accepted the remove call in this attempt, so the trolley went
+            # now, even if confirming it only works on a later attempt.
+            self.trolley_removed_at = now
         if ok:
             self.trolley_cleared = True
+            removed_at = self.trolley_removed_at if self.trolley_removed_at is not None else now
             self.get_logger().info(
-                f'removed {self.trolley_model} from world {self.gz_world} at run time {now:.1f} s '
-                f'({now - self.schedule.started_at:.0f} s after the grant)')
+                f'removed {self.trolley_model} from world {self.gz_world} at run time {removed_at:.1f} s '
+                f'({removed_at - self.schedule.started_at:.0f} s after the grant)')
             return
         if self.trolley_attempts < TROLLEY_ATTEMPTS:
             self.trolley_retry_at = now + TROLLEY_RETRY_S

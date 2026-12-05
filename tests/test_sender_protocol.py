@@ -25,6 +25,7 @@ class SenderProtocolTests(unittest.TestCase):
         node.trolley_attempts = 0
         node.trolley_retry_at = None
         node.trolley_remove_state = {}
+        node.trolley_removed_at = None
         node.gz_world, node.trolley_model = 'carehome', 'doorway_trolley'
         return node
 
@@ -77,6 +78,24 @@ class SenderProtocolTests(unittest.TestCase):
         self.assertIn('(186 s after the grant)', text)
         self.assertNotIn('(180 s', text)
 
+    def test_success_log_gives_the_attempt_gazebo_accepted_not_the_retry(self):
+        # The first remove call worked but the 'is it gone?' checks could not
+        # confirm it; the retry only confirms. The trolley went at the first attempt.
+        node = self.sender()
+
+        def fake_remove(world, model, state):
+            if not state.get('remove_call_ok'):
+                state['remove_call_ok'] = True
+                return False, 'could not list models'
+            return True, 'already gone after an earlier remove call'
+
+        with patch('carehome_task_manager.request_sender.remove_model', side_effect=fake_remove):
+            node._clear_trolley_if_due(200.)
+            node._clear_trolley_if_due(206.)
+        self.assertTrue(node.trolley_cleared)
+        text = node.logger.info.call_args[0][0]
+        self.assertIn('at run time 200.0 s (180 s after the grant)', text)
+
     def test_one_remove_state_is_kept_across_retries_and_cleared_on_restart(self):
         node = self.sender()
         seen = []
@@ -101,3 +120,4 @@ class SenderProtocolTests(unittest.TestCase):
         node._restart('x')
         self.assertEqual(node.trolley_remove_state, {})
         self.assertIsNot(node.trolley_remove_state, old_state)
+        self.assertIsNone(node.trolley_removed_at)

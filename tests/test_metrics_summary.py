@@ -348,6 +348,21 @@ class PairedDifferenceTests(unittest.TestCase):
         self.assertIn("one-leg", notes[2])
         self.assertIn("found fixed_order", notes[2])
 
+    def test_a_pair_the_runner_check_rejects_is_left_out(self):
+        runs = [self.summary("fixed_order", pair_id="same", run_id="s-f"),
+                self.summary("adaptive", pair_id="same", run_id="s-a"),
+                self.summary("fixed_order", pair_id="new-code", run_id="n-f"),
+                self.summary("adaptive", pair_id="new-code", run_id="n-a"),
+                self.summary("fixed_order", pair_id="mock", run_id="m-f"),
+                self.summary("adaptive", pair_id="mock", run_id="m-a")]
+        base = dict(git_revision="abc", git_dirty=False, requests=[])
+        settings = {"s-f": base, "s-a": dict(base), "n-f": base, "n-a": dict(base, git_revision="def"),
+                    "m-f": None, "m-a": None}
+        rows, notes = paired_differences(runs, settings)
+        self.assertEqual([r["pair_id"] for r in rows if r["row_type"] == "pair"], ["mock", "same"])
+        self.assertEqual(notes, ["Pair new-code left out of paired differences: its runs have "
+                                 "different git_revision"])
+
     def test_settings_get_their_own_summary_rows(self):
         runs = [self.summary("fixed_order", pair_id="look", success_rate=0.0),
                 self.summary("adaptive", pair_id="look", success_rate=1.0),
@@ -398,6 +413,24 @@ class CommandLineTests(unittest.TestCase):
         differences = read_csv(self.output / "paired_differences.csv")
         self.assertEqual({r["scenario"] for r in differences}, {"s1"})
         self.assertEqual([r["row_type"] for r in differences], ["pair", "mean", "sd", "n"])
+
+    def test_gazebo_pair_with_different_code_is_left_out_of_paired_differences(self):
+        delivered = deliveries((10, "r1", "DELIVERED"))
+        gazebo = dict(world="care_home", requests=[], seed=1, detector={}, tool_versions={},
+                      git_revision="abc", git_dirty=False, rendering="egl", robot="carehome_delivery_robot",
+                      doorway_look_first=False, trolley_clear_after_s=None)
+        for pair_id, adaptive_revision in (("same", "abc"), ("changed", "def")):
+            write_run(self.input, delivered, pair_id=pair_id, policy="fixed_order", **gazebo)
+            write_run(self.input, delivered, pair_id=pair_id, policy="adaptive",
+                      **dict(gazebo, git_revision=adaptive_revision))
+        code, out, err = run_main(self.input, self.output)
+        self.assertEqual(code, 0)
+        self.assertIn("Pair changed left out of paired differences: its runs have different git_revision", err)
+        differences = read_csv(self.output / "paired_differences.csv")
+        self.assertEqual([(r["row_type"], r["pair_id"]) for r in differences],
+                         [("pair", "same"), ("mean", ""), ("sd", ""), ("n", "")])
+        # Both runs of the rejected pair are still real runs in summary.csv.
+        self.assertEqual(len(read_csv(self.output / "summary.csv")), 4)
 
     def test_unreadable_runs_are_excluded_with_a_reason(self):
         self.mock_pair("s1")

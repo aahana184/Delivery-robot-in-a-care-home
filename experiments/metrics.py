@@ -25,9 +25,30 @@ COMPARED = ("success_rate", "delivery_completion_seconds", "last_delivery_second
 SETTING = ("scenario", "backend", "robot", "doorway_look_first")
 # Both runs of a pair must agree on these, or their difference means nothing.
 PAIR_MATCH = SETTING + ("world", "seed")
+# Gazebo runs also record these. The runner's pair check (ros_pair.verify_pair)
+# rejects a pair whose two runs differ in any of them, and so does this summary.
+PAIR_SETTINGS = ("pair_id", "scenario", "world", "requests", "seed", "detector", "tool_versions",
+                 "git_revision", "git_dirty", "rendering", "robot", "doorway_look_first",
+                 "trolley_clear_after_s")
 EXCLUDED_FIELDS = ["folder", "pair_id", "scenario", "policy", "reason"]
 # Problems that make one run unusable. That run is left out instead of stopping the summary.
 READ_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError)
+
+
+def pair_settings(manifest):
+    """What both runs of a Gazebo pair must share; ros_pair.verify_pair checks the same.
+
+    Raises KeyError (or TypeError) for a manifest without the fields the Gazebo
+    runner writes, for example a mock run.
+    """
+    policy = dict(manifest["policy"])
+    policy.pop("mode", None)
+    settings = {key: manifest[key] for key in PAIR_SETTINGS}
+    settings["policy"] = policy
+    settings["people"] = (manifest.get("people") or {}).get("walkers")
+    settings["delivery_window_s"] = round(
+        manifest["limit_seconds"] - (manifest["ready_at"] - manifest["started_at"]), 6)
+    return settings
 
 
 def fraction(part, total):
@@ -159,7 +180,6 @@ def calculate(path):
                    person_waits=people.get("waits"))
     for state in ("FAILED", "REJECTED", "CANCELLED"):
         summary["urgent_" + state.lower()] = sum(r["state"] == state for r in urgent)
-    # New columns go after the existing ones, so the existing columns keep their places.
     # These two times also work when not everything is delivered (S4, S6).
     finished = bool(rows) and all(r["state"] in TERMINAL for r in rows)
     summary.update(last_delivery_seconds=(max(r["terminal_at"] for r in delivered) - ready
@@ -217,11 +237,15 @@ def aggregate(summaries):
     return rows
 
 
-def paired_differences(summaries):
+def paired_differences(summaries, settings=None):
     """Adaptive minus fixed_order for each complete pair, then mean, sd and n per setting.
 
+    settings maps a run_id to pair_settings() of its manifest (None when the
+    manifest cannot say, for example a mock run). A pair whose two Gazebo runs
+    differ there is left out, as the runner's pair check would reject it.
     Returns the CSV rows and a note for each pair that was left out.
     """
+    settings = settings or {}
     legs = {}
     for summary in summaries:
         legs.setdefault(summary["pair_id"], []).append(summary)
@@ -235,6 +259,9 @@ def paired_differences(summaries):
         fixed = next(leg for leg in legs[pair_id] if leg["policy"] == "fixed_order")
         adaptive = next(leg for leg in legs[pair_id] if leg["policy"] == "adaptive")
         different = [key for key in PAIR_MATCH if fixed[key] != adaptive[key]]
+        first, second = settings.get(fixed.get("run_id")), settings.get(adaptive.get("run_id"))
+        if not different and first is not None and second is not None:
+            different = [key for key in first if first[key] != second.get(key)]
         if different:
             notes.append(f"Pair {pair_id} left out of paired differences: its runs have "
                          f"different {', '.join(different)}")
@@ -299,7 +326,7 @@ def main():
     paths = sorted(args.input.rglob("run-*/manifest.json"))
     if not paths:
         parser.exit(1, f"No experiment manifests found under {args.input}\n")
-    summaries, requests, excluded = [], [], []
+    summaries, requests, excluded, settings = [], [], [], {}
     for path in paths:
         try:
             manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -318,6 +345,10 @@ def main():
             else:
                 summaries.append(summary)
                 requests.extend(rows)
+                try:
+                    settings[summary["run_id"]] = pair_settings(manifest)
+                except (KeyError, TypeError, AttributeError):
+                    settings[summary["run_id"]] = None  # not a Gazebo pair run: nothing more to check
                 continue
         # One bad run must not stop the summary: record it and carry on.
         excluded.append(excluded_run(path, manifest, reason))
@@ -338,7 +369,7 @@ def main():
     write_csv(args.output / "excluded_runs.csv", EXCLUDED_FIELDS, excluded)
     groups = aggregate(summaries)
     write_csv(args.output / "aggregate.csv", list(groups[0]), groups)
-    differences, notes = paired_differences(summaries)
+    differences, notes = paired_differences(summaries, settings)
     for note in notes:
         print(note, file=sys.stderr)
     write_csv(args.output / "paired_differences.csv",

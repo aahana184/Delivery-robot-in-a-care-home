@@ -6,6 +6,7 @@ every scenario for each seed, one pair after another, carrying on after a failed
 pair. experiments/outputs/batch-<id>.jsonl records how each pair ended.
 """
 import argparse
+import csv
 import json
 import os
 import re
@@ -17,6 +18,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 from uuid import uuid4
 
+from experiments.metrics import pair_settings
 from experiments.scenario_input import PACKAGE, git_provenance, load
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -135,16 +137,11 @@ def verify_pair(root):
         if len(paths) != 1:
             raise RuntimeError(f"Expected one {mode} run manifest in {root}")
         leg = json.loads(paths[0].read_text(encoding="utf-8"))
-        policy = dict(leg["policy"])
-        if policy.pop("mode") != mode or not policy.get("enforce_adaptive_attempt_timeout"):
+        policy = leg["policy"]
+        if policy.get("mode") != mode or not policy.get("enforce_adaptive_attempt_timeout"):
             raise RuntimeError(f"Unexpected paired policy configuration in {paths[0]}")
-        settings = {key: leg[key] for key in ("pair_id", "scenario", "world", "requests", "seed",
-                                               "detector", "tool_versions", "git_revision", "git_dirty", "rendering",
-                                               "robot", "doorway_look_first", "trolley_clear_after_s")}
-        settings["policy"] = policy
-        settings["people"] = (leg.get("people") or {}).get("walkers")
-        settings["delivery_window_s"] = round(leg["limit_seconds"] - (leg["ready_at"] - leg["started_at"]), 6)
-        legs.append(settings)
+        # experiments.metrics applies the same check, so a pair rejected here is never averaged.
+        legs.append(pair_settings(leg))
     for key in legs[0]:
         if legs[0][key] != legs[1][key]:
             raise RuntimeError(f"Paired Gazebo runs have different {key}")
@@ -399,7 +396,21 @@ def run_pair(scenario, data, seed, robot, doorway_look_first=None, *, pair_id=No
     on_stage("metrics")
     subprocess.run([sys.executable, "-m", "experiments.metrics", "--input", str(root),
                     "--output", str(root)], cwd=ROOT, check=True)
+    # Metrics leaves a run it cannot use out and still exits 0, so check its list too.
+    left_out = excluded_runs(root)
+    if left_out:
+        raise RuntimeError("metrics left out " + "; ".join(
+            f"{row['policy'] or row['folder']} run: {row['reason']}" for row in left_out))
     return root
+
+
+def excluded_runs(root):
+    """Rows of the pair's excluded_runs.csv; empty if metrics wrote none."""
+    path = root / "excluded_runs.csv"
+    if not path.exists():
+        return []
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        return list(csv.DictReader(stream))
 
 
 def run_batch(pairs, scenarios, robot, doorway_look_first=None, *, run=run_pair):

@@ -643,9 +643,12 @@ class MissionNode(Node):
             self.exploration_event_offset = len(self.runner.manager.events)
         # Why the latest readiness check said "not ready" (for example a room
         # label too close to a wall), so an operator can see it while exploring.
-        # Empty before the first check and when the latest check passed.
+        # Empty before the first check, when the latest check passed, and once
+        # exploration has ended: the check only runs while exploring, so its
+        # last reason would be out of date (destinations explains the wait then).
         # It is only reported here: no decision reads it.
-        decision = self.last_residual_decision
+        decision = (self.last_residual_decision
+                    if self.controller.phase == 'EXPLORING' else None)
         state = dict(run_id=self.run_id, map_session_id=self.map_session_id,
                      phase=self.controller.phase, exploration_outcome=self.controller.outcome,
                      reason=self.controller.reason, health=health_reason,

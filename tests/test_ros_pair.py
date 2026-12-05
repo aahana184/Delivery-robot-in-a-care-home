@@ -238,8 +238,9 @@ class BatchArgumentTests(unittest.TestCase):
 class FakeGazebo:
     """Patch out Gazebo for main(): legs are recorded calls, outputs go to a temporary folder."""
 
-    def __init__(self, fail=lambda env: False):
+    def __init__(self, fail=lambda env: False, metrics=None):
         self.fail = fail
+        self.metrics = metrics  # called with the pair folder when metrics "runs"
         self.calls = []
 
     def run(self, command, **options):
@@ -247,6 +248,8 @@ class FakeGazebo:
         env = options.get("env") or {}
         if command[0] == "bash" and self.fail(env):
             raise subprocess.CalledProcessError(1, command)
+        if "experiments.metrics" in command and self.metrics:
+            self.metrics(Path(command[command.index("--output") + 1]))
         return subprocess.CompletedProcess(command, 0)
 
     def legs(self):
@@ -332,6 +335,25 @@ class RunnerTests(unittest.TestCase):
                           for mode in ("fixed_order", "adaptive")])
         self.assertIn("3 of 4 pairs ok", printed)
         self.assertIn("failed in adaptive", printed)
+
+    def test_a_pair_whose_run_metrics_left_out_is_not_ok(self):
+        # Metrics exits 0 when it leaves a run out, so the runner reads excluded_runs.csv.
+        def metrics(root):
+            rows = ["folder,pair_id,scenario,policy,reason"]
+            if len(list(gazebo.outputs.glob("pair-*"))) == 2:  # the second pair, s3
+                rows.append("run-x,p,s3,adaptive,Persisted request states do not match the run manifest")
+            (root / "excluded_runs.csv").write_text("﻿" + "\n".join(rows) + "\n", encoding="utf-8")
+
+        gazebo = FakeGazebo(metrics=metrics)
+        with gazebo.patched():
+            with self.assertRaises(SystemExit):
+                ros_pair.main(["--scenario", "s1", "s3", "--seeds", "1"])
+            records = [json.loads(line) for line in
+                       next(gazebo.outputs.glob("batch-*.jsonl")).read_text().splitlines()]
+        self.assertEqual([(r["scenario"], r["status"], r["failed_stage"]) for r in records],
+                         [("s1", "ok", None), ("s3", "failed", "metrics")])
+        self.assertIn("metrics left out adaptive run: Persisted request states do not match the run manifest",
+                      records[1]["error"])
 
     def test_ctrl_c_saves_the_current_pair_and_stops_the_batch(self):
         started = []
