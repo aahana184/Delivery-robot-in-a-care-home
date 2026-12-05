@@ -92,17 +92,58 @@ How the choice is applied:
   `robot:=`: the file decides Nav2's footprint, the robot argument decides what
   is simulated, and nothing reconciles the two.
 
-### Exploration still uses the TurtleBot
+### Exploration with the custom robot
 
-`mission.launch.py` and `label_destination` default to `turtlebot3_burger`
-(`mission_default_robot` in `robots.json`) and do not follow `CAREHOME_ROBOT`.
-Exploration protects the robot with a disc about its centre: 0.22 m for the
-Burger. The custom robot needs 0.42 m to cover its corners when it turns. The
-disc radius is now one value per robot (`exploration_clearance_m`) that reaches
-the authority node, the Transition controller and the mission node from
-`robots.json`; for the TurtleBot nothing changes.
+Since 5 December 2026, `mission.launch.py` and `label_destination` default to the
+custom robot, like every other launch (`mission_default_robot` in `robots.json`).
+They do not follow `CAREHOME_ROBOT`; `robot:=turtlebot3_burger` (or
+`--robot turtlebot3_burger`) selects the TurtleBot. Exploration protects the
+robot with a disc about its centre: 0.22 m for the Burger and 0.42 m for the
+custom robot, which needs that to cover its corners when it turns. The radius is
+one value per robot (`exploration_clearance_m`) that reaches the authority node,
+the Transition controller and the mission node from `robots.json`.
 
-With `robot:=carehome_delivery_robot` exploration does not work yet. Two trials
+**Status on 5 December 2026.** One recorded custom-robot mission handed over and
+delivered all three rooms (1–2 December, older code; see
+[experiments/README.md](../experiments/README.md#recorded-end-to-end-missions)).
+Three missions on 5 December, at commit e388212 in world `care_home`, did not hand
+over. In each, a scripted stand-in for the operator gave the room labels through
+the real `label_destination` tool, which only accepts a label that is valid in the
+live map, at the fixture room poses; the mission then decided for itself.
+
+| Run | Lidar range | Outcome | Labels accepted | Exploration goals (succeeded / failed) | Why no handover |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 3.5 m | TIMEOUT at 1200 s | all three, within 4 min | 9 / 17 | For 16 minutes readiness said `room_2 has no current dual-grid route`. |
+| 2 | 3.5 m | PARTIAL at 741 s | all three | 8 / 29 | Exploration stopped with 383 frontier cells left ("residual frontiers blocked, unchanged or attempt budgets exhausted"); Room 3's stopping disk was never seen clear in both grids. Room 2 and Room 3 interiors were only 36% and 25% mapped. |
+| 3 | 8 m (test only, not committed) | PARTIAL at 546 s | Rooms 1 and 2 | 10 / 9 | Rooms 1 and 2 were 68–76% mapped with full-width doors, but exploration stopped with 570 frontier cells left ("finite candidate preflight work budget exhausted") after 219 candidate goals were rejected for path clearance; Room 3 was 8% mapped. |
+
+Two limits explain this:
+
+- **Doorway route margin.** Readiness needs a 0.445 m disc (0.42 m clearance plus
+  half a cell) to fit along the whole route in both the SLAM map and the
+  costmap. In a 1.20 m door that leaves 0.31 m of slack, so about 0.1 m of map
+  smear on each door jamb is enough to fail it. With a 3.5 m lidar the robot sees
+  almost no along-corridor wall in front of Room 2 (the corridor ends are 6 m
+  away), SLAM's position along the corridor drifts there, and Room 2's doorway was
+  drawn 19–20 free cells wide against 21–22 for the other rooms. The 8 m test run
+  drew all mapped doors at full width.
+- **Exploration path clearance.** Exploration checks each candidate path with a
+  0.52 m disc (clearance plus the 0.1 m tracking allowance), which leaves a 0.16 m
+  lane in a 1.20 m door. Most candidate paths into the rooms fail this, and the
+  finite preflight work budget (`work_limit` in `exploration.py`) runs out before
+  every room is observed.
+
+Lowering the clearance, the tracking allowance or the half-cell term would weaken
+the any-heading safety guarantee, so none of them was changed. What would help:
+a longer-range lidar model for the custom robot (it improved the map in run 3),
+and exploration paths that pass through doorways closer to the centre. Until
+then a full mission with the custom robot hands over only sometimes; the
+TurtleBot completed the chain on 30 November. The paired delivery experiments
+are not affected: they use the custom robot with fixture room coordinates.
+
+The rest of this section is the earlier history.
+
+At the 1 December checkpoint, with `robot:=carehome_delivery_robot` exploration did not work yet. Two trials
 on 1 December 2026 both ended `PARTIAL` about 17 s after `EXPLORING` began,
 before any Nav2 goal was sent and without the robot moving: no frontier had an
 admissible stand-off goal. Widening the stand-off distance from 0.8 m to 1.1 m
