@@ -495,6 +495,11 @@ class MissionNode(Node):
             except RuntimeError as exc:
                 self.controller.stop('handover route evidence unavailable: '+str(exc))
         if self.controller.phase == 'EXPLORING' and healthy:
+            # Record a goal that has just ended BEFORE the survey below, so the
+            # survey and the candidate preflight already see its cooldown and
+            # deferral. Otherwise they could plan that same goal again at once.
+            # runner.tick() further down is still safe: it records nothing twice.
+            self.runner.reconcile()
             # The runner ignores map choices until the reserved goal is terminal.
             # Repeated full-grid floods here starve /clock and sensor callbacks
             # as the map grows. Health/deadline checks still run every tick.
@@ -636,14 +641,24 @@ class MissionNode(Node):
                 self._event('exploration_'+event['event_type'], event['details'],
                             event['request_id'] or '', event['attempt_id'] or '')
             self.exploration_event_offset = len(self.runner.manager.events)
+        # Why the latest readiness check said "not ready" (for example a room
+        # label too close to a wall), so an operator can see it while exploring.
+        # Empty before the first check and when the latest check passed.
+        # It is only reported here: no decision reads it.
+        decision = self.last_residual_decision
         state = dict(run_id=self.run_id, map_session_id=self.map_session_id,
                      phase=self.controller.phase, exploration_outcome=self.controller.outcome,
                      reason=self.controller.reason, health=health_reason,
                      destinations=self.last_validation_error, navigation_quiescent=(
                          (self.runner is None or self.runner.quiescent)
                          and bool(ownership and ownership.quiescent)),
-                     clock_origin=self.origin)
+                     clock_origin=self.origin,
+                     last_readiness_rejection=(decision.reason if decision is not None
+                                               and not decision.ready else ''))
         self.state_pub.publish(String(data=json.dumps(state)))
+        # last_readiness_rejection is left out of this key on purpose. It can
+        # change on every survey, and the mission_state event and log line should
+        # still be sent only when phase, reason, health or destinations change.
         key = (state['phase'], state['reason'], state['health'], state['destinations'])
         if key != self.state_key:
             self.state_key = key

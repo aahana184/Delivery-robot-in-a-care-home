@@ -586,6 +586,39 @@ class ExplorationRunner:
         self.stop()
         return True
 
+    def reconcile(self):
+        """Record the goal that has just ended, if there is one.
+
+        tick() does the same, but the mission node calls tick() only after its
+        frontier survey and candidate preflight. It calls reconcile() before
+        them, so they already see the ended goal's cooldown and deferral and do
+        not plan that same goal again straight away.
+
+        Returns True when it recorded a goal. Each goal is recorded only once,
+        so calling reconcile() again, or tick() afterwards, is safe.
+        """
+        if self.current is None or self.stopped or not self.quiescent:
+            return False
+        now = self.clock()
+        if (self.started_at is not None and now-self.started_at >= self.policy.timeout_s
+                and not self.outcome):
+            # tick() ends the run with TIMEOUT before it records the goal.
+            # Leave this case to tick() so the result stays exactly the same.
+            return False
+        self._record_finished(now)
+        return True
+
+    def _record_finished(self, now):
+        """Tell the policy how the ended goal went. The slot must be quiescent."""
+        from task_manager import RequestState
+        request_id, goal, _sent_at = self.current
+        terminal = self.manager.state_of(request_id)
+        succeeded = terminal == RequestState.DELIVERED
+        self.policy.finished(goal, succeeded, now, defer_unchanged=not (
+            self.evidence_interrupted and terminal == RequestState.FAILED))
+        self.evidence_interrupted = False
+        self.current = None
+
     def tick(self, view, revision):
         from carehome_task_manager.integration import Destination
         from task_manager import DeliveryRequest, PathCost, CostStatus, RequestState
@@ -598,18 +631,14 @@ class ExplorationRunner:
         if self.stopped:
             return
         if self.current is not None:
-            request_id, goal, sent_at = self.current
+            request_id, _goal, sent_at = self.current
             if not self.quiescent:
                 if (now-sent_at >= self.goal_timeout_s
                         and self.manager.state_of(request_id) != RequestState.CANCELLING):
                     self.manager.cancel(request_id)
                 return
-            terminal = self.manager.state_of(request_id)
-            succeeded = terminal == RequestState.DELIVERED
-            self.policy.finished(goal, succeeded, now, defer_unchanged=not (
-                self.evidence_interrupted and terminal == RequestState.FAILED))
-            self.evidence_interrupted = False
-            self.current = None
+            # Same terminal handling as reconcile(), for callers that skip it.
+            self._record_finished(now)
         if not self.navigation.available:
             return
         if view is None:

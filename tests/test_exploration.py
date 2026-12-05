@@ -295,6 +295,75 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(handle.cancel_calls, 1)
         self.assertFalse(self.runner.quiescent)
 
+    @staticmethod
+    def end_goal(client, status):
+        from tests.test_ros_boundary import FakeHandle
+        from types import SimpleNamespace
+        handle = FakeHandle()
+        client.sent[-1][1].set_result(handle)
+        handle.result.set_result(SimpleNamespace(
+            status=status, result=SimpleNamespace(error_code=0, error_msg='')))
+
+    def test_reconcile_records_an_ended_goal_once_so_tick_does_not_repeat_it(self):
+        # Catches the mission surveying again before the ended goal's cooldown exists.
+        self.runner.tick(self.view, 1)
+        goal = self.runner.current[1]
+        self.assertFalse(self.runner.reconcile())  # goal still active: nothing to record
+        self.assertIsNotNone(self.runner.current)
+        self.assertEqual(self.runner.policy.eligible, {})
+        self.end_goal(self.client, 6)
+        self.clock.advance(1)
+        self.assertTrue(self.runner.reconcile())
+        self.assertIsNone(self.runner.current)
+        self.assertEqual(self.runner.policy.eligible[goal.key], 2+self.runner.policy.retry_s)
+        self.assertFalse(self.runner.policy.can_attempt(goal, 2))
+        self.assertFalse(self.runner.reconcile())  # each goal is recorded once
+        self.clock.advance(1)
+        self.runner.tick(None, 2)  # and tick() afterwards does not record it again
+        self.assertEqual(self.runner.policy.eligible[goal.key], 2+self.runner.policy.retry_s)
+
+    def test_reconcile_then_tick_leaves_the_same_state_as_tick_alone(self):
+        from tests.test_ros_boundary import FakeClient
+        from carehome_task_manager.nav2_bridge import Nav2Bridge
+        from task_manager.mocks import ManualClock
+        view = ex.survey(room(), (0.8, 1.0), clearance=0.2, master=room())
+        self.assertTrue(all(g.evidence for g in view.goals))  # deferral is exercised too
+        results = []
+        for use_reconcile in (False, True):
+            clock, client = ManualClock(1), FakeClient()
+            bridge = Nav2Bridge(client, lambda a: a.destination_id, steady_clock=clock)
+            runner = ex.ExplorationRunner(bridge, clock, 'run', 'session', timeout_s=100)
+            bridge.manager = runner.manager
+            runner.tick(view, 1)
+            # A success, a failure and a failure with only transient evidence.
+            for revision, status, interrupted in ((2, 4, False), (3, 6, False), (4, 6, True)):
+                runner.evidence_interrupted = interrupted
+                self.end_goal(client, status)
+                clock.advance(1)
+                if use_reconcile:
+                    self.assertTrue(runner.reconcile())
+                    self.assertFalse(runner.evidence_interrupted)  # used up by this goal
+                runner.tick(view, revision)
+            policy = runner.policy
+            results.append((policy.eligible, policy.deferred, policy.initial_failures,
+                            policy.sensed, policy.attempts, policy.pose_attempts,
+                            policy.total_attempts, policy.deferred_since, runner.last_choice,
+                            runner.evidence_interrupted, len(client.sent),
+                            runner.current and runner.current[1]))
+        self.assertEqual(results[0], results[1])
+
+    def test_reconcile_leaves_run_timeout_and_stopped_runs_to_tick(self):
+        self.assertFalse(self.runner.reconcile())  # nothing sent yet
+        self.runner.tick(self.view, 1)
+        self.end_goal(self.client, 6)
+        self.clock.advance(21)  # past the 20 s run budget
+        self.assertFalse(self.runner.reconcile())
+        self.assertIsNotNone(self.runner.current)
+        self.runner.tick(None, 2)
+        self.assertEqual(self.runner.outcome, 'TIMEOUT')
+        self.assertEqual(self.runner.policy.eligible, {})  # as before: not recorded
+        self.assertFalse(self.runner.reconcile())  # a stopped run records nothing
+
 class FrontierSafetyRegressions(unittest.TestCase):
     def test_goal_advances_close_enough_to_frontier_to_gain_sensor_information(self):
         goal = ex.survey(room(), (0.8, 1.0), clearance=0.2).goals[0]
