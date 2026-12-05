@@ -36,7 +36,8 @@
         0.25
       ],
       "lidar_max_range_m": 8.0,
-      "exploration_clearance_m": 0.42
+      "exploration_clearance_m": 0.42,
+      "exploration_corridor_first": true
     },
     "turtlebot3_burger": {
       "description": "TurtleBot3 Burger, the stand-in used before the custom robot existed. Kept as an option.",

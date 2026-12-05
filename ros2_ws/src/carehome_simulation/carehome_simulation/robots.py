@@ -45,6 +45,8 @@ def load_robots(path=None):
             raise ValueError('%s needs exactly one of footprint_m or radius_m' % name)
         if 'footprint_m' in robot and len(robot['footprint_m']) < 3:
             raise ValueError('%s footprint needs at least three corners' % name)
+        if not isinstance(robot.get('exploration_corridor_first', False), bool):
+            raise ValueError('%s exploration_corridor_first must be true or false' % name)
         reach = robot.get('lidar_max_range_m')
         if reach is not None and (isinstance(reach, bool) or not isinstance(reach, (int, float))
                                   or not 0 < reach < math.inf):

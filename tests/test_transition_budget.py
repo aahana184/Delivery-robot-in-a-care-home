@@ -20,8 +20,7 @@ class RecordedRemainingBudgetTests(unittest.TestCase):
   grids={k:Grid(v['width'],v['height'],v['resolution'],tuple(v['data']),tuple(v['origin'])) for k,v in f.items() if k in ('slam','master')}
   nominal=survey(grids['slam'],f['robot'],master=grids['master'],tracking_allowance=.1,goal_tolerance=.2)
   bounded=survey(grids['slam'],f['robot'],master=grids['master'],tracking_allowance=.1,goal_tolerance=.2,remaining_transition_m=f['remaining_transition_m'])
-  # Frontier stand-offs only; the one look-in added for two narrow targets is not a connection count.
-  self.assertEqual(len([g for g in nominal.goals if not g.look_in]),183)
+  self.assertEqual(len(nominal.goals),183)
   self.assertLessEqual(len(bounded.goals),len(nominal.goals))
   stopped=survey(grids['slam'],f['robot'],master=grids['master'],tracking_allowance=.1,goal_tolerance=.2,remaining_transition_m=.001)
   self.assertEqual(stopped.goals,())

@@ -271,7 +271,7 @@ def _nearest_wide(grid, free, wide, limit):
 def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0,
            master=None, max_approaches=3, tracking_allowance=0.0, start_transition_m=0.5,
            remaining_transition_m=None, start_admission=None, robot_yaw=None,
-           yaw_tolerance=.4, sensing_turn=.1):
+           yaw_tolerance=.4, sensing_turn=.1, corridor_first=False):
     """Four-connected, footprint-eroded free-space reachability; unknown is blocked.
 
     A frontier is a free cell adjacent to unknown. Goals stand back in known free
@@ -357,7 +357,10 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
                 heapq.heappush(queue,(distance+1,other))
     # Corridor first: a target outside `wide` needs a passage narrower than the
     # stopping disc (a room door for the custom robot) and is marked narrow.
-    wide=_wide_cells(grid,goal_safe,distances)
+    # Off unless the robot asks for it (robots.json exploration_corridor_first);
+    # off, there is no wide set, no narrow goal and no look-in: the survey is
+    # exactly as before.
+    wide=_wide_cells(grid,goal_safe,distances) if corridor_first else set()
     unserved,target_cells=[],set()
     remaining, goals = set(frontier), []
     rejected={'slam_endpoint':0,'master_endpoint':0,'route_or_robot_clearance':0,
@@ -499,16 +502,8 @@ class ExplorationPolicy:
         self.blocked_start_since = None
         self.sensed = set()
 
-    def ranked_goals(self, goals):
-        """Wide goals first, then least-attempted regions, shortest safe path within ties.
-
-        Evidence churn must not indefinitely starve an unvisited region. Counts
-        never exclude distinct poses or renew pose/total/preflight budgets.
-        """
-        return sorted(goals,key=lambda g:(g.narrow,self.attempts.get(g.key,0),g.path_length,g.x,g.y))
-
-    def admissible(self, goals, skip=None):
-        """ranked_goals(goals), without narrow goals while a wide goal is still open.
+    def holding(self, goals, skip=None):
+        """True while some wide goal is still open, so narrow goals wait.
 
         A wide goal stays open until its pose or its 0.5 m region reaches
         max_attempts, it is deferred with unchanged evidence or it is sensed; a
@@ -518,13 +513,29 @@ class ExplorationPolicy:
         skip(goal) marks goals the caller cannot try in its current context
         (the preflight negative memo); they hold nothing back.
         """
-        ranked=self.ranked_goals(goals)
-        if any(not g.narrow and self.pose_attempts.get(g.pose_key,0)<self.max_attempts
-               and self.attempts.get(g.key,0)<self.max_attempts and not self._unchanged(g)
-               and not (g.sensing_evidence and g.sensing_evidence in self.sensed)
-               and not (skip and skip(g)) for g in ranked):
-            return [g for g in ranked if not g.narrow]
-        return ranked
+        return any(not g.narrow and self.pose_attempts.get(g.pose_key,0)<self.max_attempts
+                   and self.attempts.get(g.key,0)<self.max_attempts and not self._unchanged(g)
+                   and not (g.sensing_evidence and g.sensing_evidence in self.sensed)
+                   and not (skip and skip(g)) for g in goals)
+
+    def ranked_goals(self, goals, skip=None):
+        """Least-attempted regions first, shortest safe path within ties; while a
+        wide goal is open (holding), wide goals come before narrow ones.
+
+        Once no wide goal is open, narrow goals compete on attempts like any
+        other, so a wide goal re-created at fresh poses in an exhausted region
+        cannot starve them. Evidence churn must not indefinitely starve an
+        unvisited region. Counts never exclude distinct poses or renew
+        pose/total/preflight budgets.
+        """
+        hold=self.holding(goals,skip)
+        return sorted(goals,key=lambda g:(g.narrow and hold,self.attempts.get(g.key,0),
+                                          g.path_length,g.x,g.y))
+
+    def admissible(self, goals, skip=None):
+        """ranked_goals(goals), without narrow goals while a wide goal is open."""
+        ranked=self.ranked_goals(goals,skip)
+        return [g for g in ranked if not g.narrow] if self.holding(goals,skip) else ranked
 
     def choose(self, view, now, revision):
         if self.started is None:

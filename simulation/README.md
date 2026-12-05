@@ -169,17 +169,18 @@ For the custom robot those are the corridor goals; goals inside the 1.2 m-door
 rooms are marked `narrow` and held back while a corridor goal can still be
 tried. The hold ends once each corridor goal has been tried with no map change
 near it since, or its pose or 0.5 m region has used its 3 attempts; a cooldown
-does not end it. Each frontier with no corridor-side stand-off also gets a
+does not end it. Once it has ended, room goals rank on attempts and path length
+like any other goal, so a corridor goal that keeps reappearing at a new pose in
+a used-up region cannot keep them waiting. Each frontier with no corridor-side stand-off also gets a
 `look_in` goal: the nearest corridor-side stopping position, facing the frontier,
 so the room is observed through its door (at most six per survey, 0.5 m apart).
 Look-ins are ordinary stand-offs in the same stopping-disc and route sets, and
 preflight and every path check are unchanged. On the run 3 grids, from the
 corridor, this gives 32 corridor goals, 64 room goals and look-ins at all three
 room doors; 4-connected lattice paths to the look-ins pass the unchanged
-`validate_planning_path` check (`tests/test_corridor_first.py`). The TurtleBot's
-0.42 m disc fits the doors, so on the care-home layout its goals and their order
-are unchanged; it is affected only where known free space narrows below about
-0.9 m (a tight furniture gap or a partly observed area).
+`validate_planning_path` check (`tests/test_corridor_first.py`). This is a
+per-robot setting, `exploration_corridor_first` in `robots.json`: on for the
+custom robot, off for the TurtleBot, whose exploration is exactly as before.
 
 The rest of this section is the earlier history.
 

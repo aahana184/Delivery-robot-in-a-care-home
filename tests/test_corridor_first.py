@@ -23,7 +23,7 @@ from carehome_navigation import exploration as ex
 from carehome_navigation.preflight import CandidatePreflight
 from tests.test_care_home_layout import collision_boxes
 
-CUSTOM = dict(clearance=.42, goal_tolerance=.2, tracking_allowance=.1)
+CUSTOM = dict(clearance=.42, goal_tolerance=.2, tracking_allowance=.1, corridor_first=True)
 TURTLEBOT = dict(clearance=.22, goal_tolerance=.2, tracking_allowance=.1)
 
 
@@ -246,7 +246,8 @@ class AdmissibleTests(unittest.TestCase):
             if attempt < 2:
                 self.assertEqual(p.choose(view, now+1, 10+attempt).status, 'WAIT')  # held
         self.assertEqual(p.pose_attempts[wide.pose_key], 3)
-        self.assertEqual(p.admissible(view.goals), [wide, narrow])
+        # Released: the narrow goal now ranks on attempts like any other goal.
+        self.assertEqual(p.admissible(view.goals), [narrow, wide])
         self.assertEqual(p.choose(view, 12, 20).goal, narrow)
 
     def test_releases_narrow_goals_once_the_wide_goal_is_deferred_unchanged(self):
@@ -271,15 +272,32 @@ class AdmissibleTests(unittest.TestCase):
         self.assertEqual(p.admissible([narrow, wide]), [wide])
         p.attempts[wide.key] = 3
         self.assertEqual(p.pose_attempts.get(wide.pose_key, 0), 0)
-        self.assertEqual(p.admissible([narrow, wide]), [wide, narrow])
+        self.assertEqual(p.admissible([narrow, wide]), [narrow, wide])
+
+    def test_wide_goal_recreated_in_an_exhausted_region_cannot_starve_narrow_goals(self):
+        # Review case: a look-in that moves one cell per survey inside a region
+        # already tried max_attempts times kept winning every choice.
+        p = ex.ExplorationPolicy(timeout_s=1000, retry_s=3)
+        narrow = ex.FrontierGoal(1., 1., 0., 1., narrow=True)
+        chosen = []
+        for step in range(6):
+            fresh = ex.FrontierGoal(3. + .05*(step % 3), 1., 0., 5., look_in=True)  # same 0.5 m region
+            outcome = p.choose(ex.Survey(10, (fresh, narrow), True), 10.*step, step)
+            if outcome.goal is None:
+                continue
+            chosen.append(outcome.goal)
+            p.finished(outcome.goal, False, 10.*step)
+        self.assertIn(narrow, chosen)
+        self.assertLessEqual(sum(g.look_in for g in chosen), p.max_attempts)
 
     def test_sensed_or_skipped_wide_goals_hold_nothing(self):
         p = ex.ExplorationPolicy()
         wide, narrow = self.goals()
         sensed = ex.FrontierGoal(3., 1., 0., 5., sensing_evidence='s')
         p.sensed.add('s')
-        self.assertEqual(p.admissible([narrow, sensed]), [sensed, narrow])
-        self.assertEqual(p.admissible([narrow, wide], skip=lambda g: g is wide), [wide, narrow])
+        # Nothing holds, so the shorter narrow path ranks first, as before this change.
+        self.assertEqual(p.admissible([narrow, sensed]), [narrow, sensed])
+        self.assertEqual(p.admissible([narrow, wide], skip=lambda g: g is wide), [narrow, wide])
         self.assertEqual(p.admissible([narrow]), [narrow])
 
 
@@ -412,6 +430,45 @@ class RecordedRun3LookInTests(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
         self.assertEqual(r.stdout.count('passes'), len(self.look_ins))
 
+
+
+class PerRobotSwitchTests(unittest.TestCase):
+    """Corridor first is on for the custom robot only; off, the survey is as before."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parents[1]
+        simulation = str(cls.root / 'ros2_ws/src/carehome_simulation')
+        if simulation not in sys.path:
+            sys.path.insert(0, simulation)
+
+    def test_robot_list_and_launch_turn_it_on_for_the_custom_robot_only(self):
+        from carehome_simulation import robots
+        self.assertIs(robots.robot_profile('carehome_delivery_robot').get('exploration_corridor_first'), True)
+        self.assertFalse(robots.robot_profile('turtlebot3_burger').get('exploration_corridor_first', False))
+        launch = (self.root / 'ros2_ws/src/carehome_navigation/launch/mission.launch.py').read_text()
+        self.assertIn("'corridor_first': bool(robot.get('exploration_corridor_first', False))", launch)
+        node = (self.root / 'ros2_ws/src/carehome_navigation/carehome_navigation/mission_node.py').read_text()
+        self.assertIn("self.declare_parameter('corridor_first', False)", node)
+        self.assertEqual(node.count('corridor_first=self.corridor_first'), 2)  # both survey calls
+
+    def test_switch_off_gives_the_survey_without_corridor_first(self):
+        grid = corridor_with_rooms()
+        off = ex.survey(grid, ROBOT, master=grid, **dict(CUSTOM, corridor_first=False))
+        self.assertEqual(off, before_this_change(grid, ROBOT, master=grid, **CUSTOM))
+        self.assertFalse(any(g.narrow or g.look_in for g in off.goals))
+        on = ex.survey(grid, ROBOT, master=grid, **CUSTOM)
+        self.assertTrue(any(g.narrow for g in on.goals) and any(g.look_in for g in on.goals))
+
+    def test_robot_list_rejects_a_non_boolean_switch(self):
+        from carehome_simulation import robots
+        data = json.loads((self.root / 'ros2_ws/src/carehome_simulation/config/robots.json').read_text())
+        data['robots']['turtlebot3_burger']['exploration_corridor_first'] = 'yes'
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'robots.json'
+            path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, 'exploration_corridor_first'):
+                robots.load_robots(path)
 
 if __name__ == '__main__':
     unittest.main()

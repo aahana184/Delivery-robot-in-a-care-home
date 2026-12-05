@@ -859,15 +859,19 @@ needs a heading change larger than the configured yaw tolerance plus SLAM's
 minimum travel heading. Successful sensing cannot repeat under unchanged local
 map evidence; existing pose/work budgets and cooldowns remain authoritative.
 
-Corridor first. `wide` is the 4-connected part of the reachable stopping-disc
+Corridor first (only for robots with `exploration_corridor_first` true in
+`robots.json`, passed to the mission node as `corridor_first`; today the custom
+robot). `wide` is the 4-connected part of the reachable stopping-disc
 cells (clearance plus stop tolerance, clear in both grids) joined to the ones
 nearest the robot. A target outside it is `narrow`: reaching it needs a gap
 narrower than the stopping disc. Only when some target is narrow, each frontier
 cluster without a wide target gets a `look_in` goal at the wide cell nearest to
 it through known free space (within 6 m), facing it; at most six per survey,
 0.5 m apart, serving the most frontier cells, never on a target or within the
-stop tolerance of the robot. `ranked_goals` orders by (`narrow`, region attempts,
-path length, x, y). `admissible()`, used by `choose()` and candidate preflight,
+stop tolerance of the robot. While a wide goal is still open (`holding`),
+`ranked_goals` orders by (`narrow`, region attempts, path length, x, y);
+otherwise by (region attempts, path length, x, y), as without corridor first.
+`admissible()`, used by `choose()` and candidate preflight,
 drops narrow goals while a wide goal is still open (its pose and its 0.5 m region
 below `max_attempts`, not deferred with unchanged evidence, not sensed, and for
 preflight not rejected in the current context); a cooldown does not release it.
