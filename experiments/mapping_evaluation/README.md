@@ -535,6 +535,10 @@ cell boundaries.
 The mapping completeness, occupancy agreement and
 dimension accuracy scripts were updated to use this
 function. All affected results were regenerated.
+(Since 5 December 2026 the completeness and occupancy
+scripts use `aligned_cells` from the same file instead;
+see "Corrections of 5 December 2026" below. The dimension
+accuracy script still uses this function.)
 
 Regression testing confirmed that no cells were skipped
 or duplicated along either axis of the tested reference
@@ -597,20 +601,29 @@ locations did not change.
 `occupancy_agreement.py` and `mapping_completeness.py` had
 two problems:
 
-- An obstacle included both of its edges (`>=` and `<=`).
-  When cell centres fall exactly on wall faces, as they do
-  in X for this map, a 15 cm wall became four cells thick
-  instead of three.
 - The scripts built their own reference grid and looked up
   the SLAM value under each reference cell. In X that grid
   sat half a cell away from the SLAM cells, so the ground
   truth and the SLAM value being compared belonged to
-  points 2.5 cm apart.
+  points 2.5 cm apart. This is the problem that changed the
+  results.
+- An obstacle included both of its edges (`>=` and `<=`).
+  On the old reference grid this did not change any count:
+  the cell centres sat 2.5 cm away from the wall faces in
+  X, and every obstacle covered the same cells with either
+  edge rule. It becomes a real problem once the SLAM map's
+  own cells are used (explained below the table).
 
 Both scripts now score the SLAM map on its own cells, at
 each cell's own centre (`aligned_cells` in `grid_utils.py`),
 and use the shared obstacle rule from
-`autonomous_mapping_evaluation/ground_truth_grid.py`.
+`autonomous_mapping_evaluation/ground_truth_grid.py`. In
+that rule the lower edge of an obstacle counts as inside
+and the upper edge as outside. The rule also rounds away
+floating-point noise first. On the old grid that noise made
+`room_2_3_partition` (15 cm) four cells thick and
+`nurse_kitchen_partition` (15 cm) two cells thick in the
+occupancy script; both are now three cells thick.
 
 | Metric | Before | Now |
 |---|---:|---:|
@@ -626,17 +639,47 @@ and use the shared obstacle rule from
 | Observed floor area | 27.59 m² | 27.65 m² |
 | Mapping completeness | 26.33% | 26.39% |
 
-The earlier 100% recall was an effect of the inclusive
-edges, not a real result. The reference floor area
-(104.76 m²), the number of evaluated cells (11,464) and the
-number of unknown cells (38,720) did not change.
+Every change in this table comes from scoring the SLAM map
+on its own cells instead of on a reference grid half a cell
+off. That includes the recall: the earlier 100% became
+97.78% because 9 wall cells that the map shows as free are
+now counted as missed. The reference floor area
+(104.76 m², 41,904 cells), the number of evaluated cells
+(11,464) and the number of unknown cells (38,720) did not
+change.
+
+Two extra reruns on the same committed files were used to
+check which fix caused the change. Their output is not
+committed.
+
+- Old reference grid, with only the edge rule changed:
+  the numbers stayed exactly as in the "Before" column
+  (429 / 550 / 0 / 10,485 and 26.33% completeness). So the
+  edge rule on its own changed nothing.
+- SLAM map's own cells, but still with both edges included:
+  the 9 missed cells already appear. So the missed cells
+  come from the half-cell fix.
+
+The new edge rule is still needed. On the SLAM map's own
+cells the cell centres sit exactly on the wall faces in X.
+With both edges included, a 15 cm wall would be four cells
+thick instead of three. The second rerun above showed what
+that does: 613 true positives and 366 false positives
+instead of 396 and 583, and a reference floor of 40,900
+cells instead of 41,904. With the lower edge inside and the
+upper edge outside, every 15 cm wall is exactly three cells
+thick.
 
 ### Self-tests now run with the project tests
 
 `test_mapping_accuracy.py` and `test_grid_utils.py` are plain
 scripts, so the project's test command never ran them.
 `tests/test_mapping_evaluation.py` now runs both and adds
-tests for the new grid helpers.
+tests for the new grid helpers. It also runs
+`occupancy_agreement.py`, `mapping_completeness.py` and
+`dimension_accuracy.py` on the committed map and checks
+that they write the same CSV files as the ones committed
+in `results/`.
 
 ### What was not changed
 

@@ -5,13 +5,21 @@ That folder has two self-test scripts (test_grid_utils.py and
 test_mapping_accuracy.py). They are plain scripts made of asserts, so
 "python3 -m unittest discover -s tests" never ran them. This file runs
 them, and adds tests for the grid helpers the evaluation scripts use.
+
+It also runs the three evaluation scripts themselves on the committed
+preliminary map and checks that they still write the committed
+numbers. Those tests need PyYAML, Pillow and Matplotlib and are
+skipped when one of them is missing.
 """
 
 import contextlib
 import csv
 import io
+import os
 import runpy
+import subprocess
 import sys
+import tempfile
 import unittest
 import importlib.util
 from pathlib import Path
@@ -297,6 +305,176 @@ class TestCommittedResults(unittest.TestCase):
             m["Mean SLAM width (m)"] - m["Mean actual width (m)"],
             m["Mean signed error (cm)"] / 100,
             places=4
+        )
+
+
+SCRIPT_MODULES = ("yaml", "PIL", "matplotlib")
+
+MISSING_SCRIPT_MODULES = [
+    name for name in SCRIPT_MODULES
+    if importlib.util.find_spec(name) is None
+]
+
+
+@unittest.skipIf(
+    MISSING_SCRIPT_MODULES,
+    "evaluation scripts need: " + ", ".join(MISSING_SCRIPT_MODULES)
+)
+class TestScriptsOnCommittedMap(unittest.TestCase):
+    """
+    Run the evaluation scripts on the committed preliminary map.
+
+    The helper tests above cannot see a mistake made inside a script,
+    for example passing shifted coordinates to a helper. These tests
+    run each script from start to finish with its default map and
+    offsets, and compare what it writes with the committed results.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+
+        cls.temp_dir = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp_dir.cleanup)
+
+        cls.output_dir = Path(cls.temp_dir.name).resolve()
+
+    def run_script(self, filename):
+        """Run one script and return the folder it wrote into."""
+
+        environment = dict(os.environ)
+
+        # Draw the figures without opening a window
+        environment["MPLBACKEND"] = "Agg"
+
+        # An absolute --output path is used as it is, so nothing is
+        # written into the repository.
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(MAPPING_DIR / filename),
+                "--output",
+                str(self.output_dir)
+            ],
+            capture_output=True,
+            text=True,
+            env=environment,
+            cwd=str(self.output_dir)
+        )
+
+        self.assertEqual(
+            result.returncode, 0,
+            f"{filename} failed:\n{result.stderr}"
+        )
+
+        return self.output_dir
+
+    def read_metrics(self, filename):
+
+        with open(self.output_dir / filename) as file:
+            return {
+                row["Metric"]: float(row["Value"])
+                for row in csv.DictReader(file)
+            }
+
+    def assert_same_as_committed(self, filename):
+        """The generated CSV must hold the committed values."""
+
+        def read_rows(path):
+            with open(path, newline="") as file:
+                return list(csv.reader(file))
+
+        generated = read_rows(self.output_dir / filename)
+        committed = read_rows(MAPPING_DIR / "results" / filename)
+
+        self.assertEqual(
+            len(generated), len(committed),
+            f"{filename} has a different number of rows"
+        )
+
+        for new_row, old_row in zip(generated, committed):
+
+            self.assertEqual(len(new_row), len(old_row), filename)
+
+            for new_value, old_value in zip(new_row, old_row):
+
+                # Numbers are compared as numbers, so a different
+                # last digit on another computer is not a failure.
+                try:
+                    new_number = float(new_value)
+                    old_number = float(old_value)
+                except ValueError:
+                    self.assertEqual(
+                        new_value, old_value,
+                        f"{filename}: {new_row} != {old_row}"
+                    )
+                else:
+                    self.assertAlmostEqual(
+                        new_number, old_number,
+                        places=6,
+                        msg=f"{filename}: {new_row} != {old_row}"
+                    )
+
+    def test_occupancy_agreement_script(self):
+
+        self.run_script("occupancy_agreement.py")
+
+        m = self.read_metrics("occupancy_agreement_metrics.csv")
+
+        # The numbers quoted in the README
+        self.assertEqual(m["True positive cells"], 396)
+        self.assertEqual(m["False positive cells"], 583)
+        self.assertEqual(m["False negative cells"], 9)
+        self.assertEqual(m["True negative cells"], 10476)
+        self.assertEqual(m["Unknown cells excluded"], 38720)
+        self.assertAlmostEqual(
+            m["Occupied-space recall (%)"], 97.7778, places=4
+        )
+        self.assertAlmostEqual(
+            m["Occupied-space IoU"], 0.4008, places=4
+        )
+
+        self.assert_same_as_committed(
+            "occupancy_agreement_metrics.csv"
+        )
+
+    def test_mapping_completeness_script(self):
+
+        self.run_script("mapping_completeness.py")
+
+        m = self.read_metrics("mapping_completeness_metrics.csv")
+
+        self.assertAlmostEqual(
+            m["Total reference floor area (m2)"], 104.76, places=4
+        )
+        self.assertAlmostEqual(
+            m["Observed floor area (m2)"], 27.6475, places=4
+        )
+        self.assertAlmostEqual(
+            m["Mapping completeness (%)"], 26.3913, places=4
+        )
+
+        self.assert_same_as_committed(
+            "mapping_completeness_metrics.csv"
+        )
+
+    def test_dimension_accuracy_script(self):
+
+        self.run_script("dimension_accuracy.py")
+
+        m = self.read_metrics("dimension_accuracy_metrics.csv")
+
+        self.assertEqual(m["Eligible measurement locations"], 26)
+        self.assertEqual(m["Successful measurements"], 13)
+        self.assertAlmostEqual(m["Mean SLAM width (m)"], 2.35, places=4)
+        self.assertAlmostEqual(
+            m["Mean signed error (cm)"], -5.0, places=4
+        )
+
+        self.assert_same_as_committed(
+            "dimension_accuracy_metrics.csv"
+        )
+        self.assert_same_as_committed(
+            "corridor_width_measurements.csv"
         )
 
 
