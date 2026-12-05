@@ -30,6 +30,73 @@ def safe_divide(numerator, denominator):
     return numerator / denominator
 
 
+def confusion_counts(ground_truth_occupied, slam_values):
+    """
+    Count how the SLAM cells agree with the ground truth.
+
+    `slam_values` uses the ROS occupancy values: 100 occupied,
+    0 free, -1 unknown. Unknown cells are counted separately and
+    are not part of TP, FP, FN or TN.
+
+    Returns (TP, FP, FN, TN, unknown).
+    """
+
+    ground_truth_occupied = np.asarray(ground_truth_occupied, dtype=bool)
+    slam_values = np.asarray(slam_values)
+
+    if ground_truth_occupied.shape != slam_values.shape:
+        raise ValueError("Ground truth and SLAM cells differ in shape")
+
+    ground_truth_free = ~ground_truth_occupied
+
+    slam_occupied = slam_values == 100
+    slam_free = slam_values == 0
+    slam_unknown = slam_values == -1
+
+    TP = int(np.sum(ground_truth_occupied & slam_occupied))
+    FP = int(np.sum(ground_truth_free & slam_occupied))
+    FN = int(np.sum(ground_truth_occupied & slam_free))
+    TN = int(np.sum(ground_truth_free & slam_free))
+
+    unknown = int(np.sum(slam_unknown))
+
+    assert TP + FP + FN + TN == np.sum(~slam_unknown)
+
+    return TP, FP, FN, TN, unknown
+
+
+def agreement_metrics(TP, FP, FN, TN, unknown):
+    """Turn the confusion counts into the reported agreement metrics."""
+
+    total_known = TP + FP + FN + TN
+
+    occupied_iou = safe_divide(
+        TP, TP + FP + FN
+    )
+
+    free_iou = safe_divide(
+        TN, TN + FP + FN
+    )
+
+    return {
+        "True positive cells": TP,
+        "False positive cells": FP,
+        "False negative cells": FN,
+        "True negative cells": TN,
+        "Total evaluated cells": total_known,
+        "Unknown cells excluded": unknown,
+        "Occupied-space IoU": occupied_iou,
+        "Free-space IoU": free_iou,
+        "Mean IoU": (occupied_iou + free_iou) / 2,
+        "Classification accuracy (%)":
+            safe_divide(TP + TN, total_known) * 100,
+        "Occupied-space precision (%)":
+            safe_divide(TP, TP + FP) * 100,
+        "Occupied-space recall (%)":
+            safe_divide(TP, TP + FN) * 100
+    }
+
+
 def main():
 
     result = load_map(
@@ -93,67 +160,17 @@ def main():
         X, Y, geometry
     )
 
-    ground_truth_free = ~ground_truth_occupied
-
     # Use original SLAM cell values without resampling
 
     slam_values = result["grid"][inside]
 
-    slam_occupied = slam_values == 100
-    slam_free = slam_values == 0
-    slam_unknown = slam_values == -1
-
-    # Calculate classification agreement
-
-    TP = int(np.sum(
-        ground_truth_occupied & slam_occupied
-    ))
-
-    FP = int(np.sum(
-        ground_truth_free & slam_occupied
-    ))
-
-    FN = int(np.sum(
-        ground_truth_occupied & slam_free
-    ))
-
-    TN = int(np.sum(
-        ground_truth_free & slam_free
-    ))
-
-    total_known = TP + FP + FN + TN
-    unknown = int(np.sum(slam_unknown))
-
-    assert total_known == np.sum(~slam_unknown)
-    assert total_known + unknown == X.size
-
-    # Calculate evaluation metrics
-
-    occupied_iou = safe_divide(
-        TP, TP + FP + FN
+    TP, FP, FN, TN, unknown = confusion_counts(
+        ground_truth_occupied, slam_values
     )
 
-    free_iou = safe_divide(
-        TN, TN + FP + FN
-    )
+    assert TP + FP + FN + TN + unknown == X.size
 
-    metrics = {
-        "True positive cells": TP,
-        "False positive cells": FP,
-        "False negative cells": FN,
-        "True negative cells": TN,
-        "Total evaluated cells": total_known,
-        "Unknown cells excluded": unknown,
-        "Occupied-space IoU": occupied_iou,
-        "Free-space IoU": free_iou,
-        "Mean IoU": (occupied_iou + free_iou) / 2,
-        "Classification accuracy (%)":
-            safe_divide(TP + TN, total_known) * 100,
-        "Occupied-space precision (%)":
-            safe_divide(TP, TP + FP) * 100,
-        "Occupied-space recall (%)":
-            safe_divide(TP, TP + FN) * 100
-    }
+    metrics = agreement_metrics(TP, FP, FN, TN, unknown)
 
     RESULTS_DIR.mkdir(exist_ok=True)
 

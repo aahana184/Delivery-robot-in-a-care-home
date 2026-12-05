@@ -61,6 +61,39 @@ def distance_to_surface(x, y, obj):
     )
 
 
+def summarise_errors(errors_cm):
+    """
+    Summarise the per-cell errors (in cm) into the reported metrics.
+
+    Each error is the distance from one mapped occupied cell to the
+    nearest true surface. The small tolerance keeps a cell that is
+    exactly 5.0 cm away inside the "within 5 cm" group despite
+    floating-point rounding.
+    """
+
+    errors_cm = np.asarray(errors_cm, dtype=float)
+
+    if errors_cm.size == 0:
+        raise ValueError("No occupied cells found")
+
+    tolerance = 1e-6
+
+    return {
+        "Occupied cells": len(errors_cm),
+        "Mean absolute error (cm)": np.mean(errors_cm),
+        "Median error (cm)": np.median(errors_cm),
+        "RMSE (cm)": np.sqrt(np.mean(errors_cm**2)),
+        "Standard deviation (cm)": np.std(errors_cm),
+        "Maximum error (cm)": np.max(errors_cm),
+        "Within 5 cm (%)":
+            np.mean(errors_cm <= 5 + tolerance) * 100,
+        "Within 10 cm (%)":
+            np.mean(errors_cm <= 10 + tolerance) * 100,
+        "Within 15 cm (%)":
+            np.mean(errors_cm <= 15 + tolerance) * 100
+    }
+
+
 def main():
 
     result = load_map(
@@ -122,22 +155,7 @@ def main():
     nearest_indices = np.argmin(all_distances, axis=0)
     errors_cm = np.min(all_distances, axis=0) * 100
 
-    tolerance = 1e-6
-
-    metrics = {
-        "Occupied cells": len(errors_cm),
-        "Mean absolute error (cm)": np.mean(errors_cm),
-        "Median error (cm)": np.median(errors_cm),
-        "RMSE (cm)": np.sqrt(np.mean(errors_cm**2)),
-        "Standard deviation (cm)": np.std(errors_cm),
-        "Maximum error (cm)": np.max(errors_cm),
-        "Within 5 cm (%)":
-            np.mean(errors_cm <= 5 + tolerance) * 100,
-        "Within 10 cm (%)":
-            np.mean(errors_cm <= 10 + tolerance) * 100,
-        "Within 15 cm (%)":
-            np.mean(errors_cm <= 15 + tolerance) * 100
-    }
+    metrics = summarise_errors(errors_cm)
 
     RESULTS_DIR.mkdir(exist_ok=True)
 

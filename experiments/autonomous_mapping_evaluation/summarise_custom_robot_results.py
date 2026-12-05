@@ -1,6 +1,9 @@
+import argparse
 import csv
 import json
 from pathlib import Path
+
+from recording_info import add_robot_argument, resolve_robot_name
 
 BASE_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = BASE_DIR / "results"
@@ -23,7 +26,64 @@ def load_metrics(filename):
         }
 
 
+# Keys that may hold the time (in seconds) of a navigation result.
+EVENT_TIME_KEYS = ("timestamp", "receipt_time_s", "time")
+
+# Nav2 action result codes.
+STATUS_SUCCEEDED = 4
+STATUS_CANCELLED = 5
+STATUS_ABORTED = 6
+
+
+def event_time(event):
+    """Return the time of one navigation result event in seconds."""
+
+    for key in EVENT_TIME_KEYS:
+
+        if event.get(key) is not None:
+            return float(event[key])
+
+    raise ValueError(
+        "A navigation result has no timestamp, so it cannot be "
+        "placed inside or outside the exploration phase."
+    )
+
+
+def exploration_statuses(events, start_time, end_time):
+    """
+    Return the result codes of the goals that finished during
+    exploration, and how many results were left out.
+
+    The audit lists every navigation result of the whole mission,
+    including the delivery that follows exploration. Only results
+    with start_time <= time <= end_time belong to exploration.
+    """
+
+    if end_time <= start_time:
+        raise ValueError("Invalid exploration interval.")
+
+    statuses = []
+    excluded = 0
+
+    for event in events:
+
+        if start_time <= event_time(event) <= end_time:
+            statuses.append(event["details"]["status"])
+        else:
+            excluded += 1
+
+    return statuses, excluded
+
+
 def main():
+
+    parser = argparse.ArgumentParser(
+        description="Combine the custom robot evaluation results."
+    )
+
+    add_robot_argument(parser)
+
+    args = parser.parse_args()
 
     with open(
         RESULTS_DIR / "custom_robot_mapping_completeness.csv"
@@ -55,12 +115,14 @@ def main():
         (RUN_DIR / "offline-mission-audit.json").read_text()
     )
 
-    events = audit["terminal_results"]
+    # Count only the goals that finished during exploration. The
+    # window is the same one the efficiency script measured.
 
-    statuses = [
-        event["details"]["status"]
-        for event in events
-    ]
+    statuses, excluded = exploration_statuses(
+        audit["terminal_results"],
+        efficiency["Exploration start (s)"],
+        efficiency["Exploration end (s)"]
+    )
 
     initial = float(
         coverage[0]["mapping_completeness_pct"]
@@ -86,7 +148,11 @@ def main():
 
     # Recording information
 
-    add("Recording", "Robot", completeness["robot"])
+    robot = completeness.get("robot") or resolve_robot_name(
+        RUN_DIR, args.robot
+    )
+
+    add("Recording", "Robot", robot)
     add("Recording", "Mission", completeness["recording"])
     add("Recording", "Number of evaluated missions", 1)
 
@@ -143,15 +209,35 @@ def main():
     # Exploration navigation outcomes
 
     add("Exploration outcome", "Navigation attempts", len(statuses))
-    add("Exploration outcome", "Succeeded", statuses.count(4))
-    add("Exploration outcome", "Aborted", statuses.count(6))
-    add("Exploration outcome", "Cancelled", statuses.count(5))
+    add(
+        "Exploration outcome",
+        "Succeeded",
+        statuses.count(STATUS_SUCCEEDED)
+    )
+
+    add(
+        "Exploration outcome",
+        "Aborted",
+        statuses.count(STATUS_ABORTED)
+    )
+
+    add(
+        "Exploration outcome",
+        "Cancelled",
+        statuses.count(STATUS_CANCELLED)
+    )
+
+    add(
+        "Exploration outcome",
+        "Results outside exploration (not counted)",
+        excluded
+    )
 
     if statuses:
         add(
             "Exploration outcome",
             "Navigation success rate",
-            statuses.count(4) / len(statuses) * 100,
+            statuses.count(STATUS_SUCCEEDED) / len(statuses) * 100,
             "%"
         )
 

@@ -1,7 +1,9 @@
+import argparse
 import csv
 from pathlib import Path
 
 from load_maps import load_map
+from recording_info import add_robot_argument, resolve_robot_name
 from mapping_completeness import (
     create_reference_grid,
     evaluate_coverage
@@ -20,6 +22,14 @@ RUN_DIR = (
 
 def main():
 
+    parser = argparse.ArgumentParser(
+        description="Mapping completeness of the custom robot mission."
+    )
+
+    add_robot_argument(parser)
+
+    args = parser.parse_args()
+
     result = load_map(
         RUN_DIR,
         map_filename="extracted_exploration_map.json",
@@ -32,7 +42,9 @@ def main():
         result, X, Y, reference_free
     )
 
-    metrics["robot"] = "carehome_delivery_robot"
+    # The robot name comes from the recording when it is stored
+    # there, otherwise from --robot.
+    metrics["robot"] = resolve_robot_name(RUN_DIR, args.robot)
 
     RESULTS_DIR.mkdir(exist_ok=True)
 

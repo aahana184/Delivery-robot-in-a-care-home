@@ -10,6 +10,9 @@ import matplotlib.pyplot as plt
 BASE_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = BASE_DIR / "results"
 
+# The coverage CSV holds one recorded mission only.
+RUN_NAME = "fresh-mission-1"
+
 with open(
     RESULTS_DIR / "custom_robot_coverage_over_time.csv"
 ) as file:
@@ -56,10 +59,12 @@ ax.scatter(
     zorder=5
 )
 
+# Put the starting value below the curve so the line does not
+# run through the text.
 ax.annotate(
     f"{coverage[0]:.2f}%",
     (time[0], coverage[0]),
-    xytext=(8, 10),
+    xytext=(10, -18),
     textcoords="offset points"
 )
 
@@ -73,7 +78,10 @@ ax.annotate(
 
 ax.set_xlabel("Elapsed exploration time (s)")
 ax.set_ylabel("Reference floor coverage (%)")
-ax.set_title("Autonomous Exploration: Mapping Coverage Over Time")
+ax.set_title(
+    "Autonomous Exploration: Mapping Coverage Over Time\n"
+    f"{RUN_NAME} (single mission, n = 1)"
+)
 
 ax.set_ylim(0, 105)
 ax.set_xlim(left=0)

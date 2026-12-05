@@ -1,9 +1,12 @@
+import argparse
 import json
 from pathlib import Path
 
 import rosbag2_py
 from rclpy.serialization import deserialize_message
 from nav_msgs.msg import OccupancyGrid
+
+from recording_info import add_robot_argument, resolve_robot_name
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -12,6 +15,23 @@ RUN_DIR = (
     / "outputs"
     / "custom_robot_evaluation"
     / "fresh-mission-1"
+)
+
+parser = argparse.ArgumentParser(
+    description="Extract the final exploration map from the recording."
+)
+
+add_robot_argument(parser)
+
+args = parser.parse_args()
+
+# The robot name comes from the recording's audit files when they
+# store it, otherwise from --robot. The map this script writes is
+# not consulted, so an old output cannot decide the name.
+robot = resolve_robot_name(
+    RUN_DIR,
+    args.robot,
+    files=("offline-mission-audit.json", "audit.json", "manifest.json")
 )
 
 audit = json.loads(
@@ -62,7 +82,7 @@ msg = selected
 origin = msg.info.origin
 
 result = {
-    "robot": "carehome_delivery_robot",
+    "robot": robot,
     "exploration_endpoint_s": endpoint,
     "receipt_time_s": selected_time / 1e9,
     "header": {
