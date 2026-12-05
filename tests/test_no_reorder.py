@@ -37,7 +37,7 @@ class NoReorderTest(unittest.TestCase):
     def test_blocked_room_fails_even_in_order(self):
         report = evaluate(delivered('s2-r1', 's2-r2', 's2-r3'), s2_requests(), ['room_1'])
         self.assertFalse(report['passed'])
-        self.assertIn('room_1 was reported blocked', report['problems'][0])
+        report = evaulate(delivered('s2-r1', 's2-r2', 's2-r3'), s2_requests(), ['room_1'])        self.assertIn('room_1 was reported blocked', report['problems'][0])
 
     def test_repeated_statuses_count_once(self):
         statuses = delivered('s2-r1') + delivered('s2-r1', 's2-r2', 's2-r3')
