@@ -49,7 +49,24 @@ class RecoveryCheckNodeTests(unittest.TestCase):
             scenario_path('s3', str(S3_FILE.with_name('missing.json')))
 
     def test_timeout_parameter_is_read(self):
-        self.assertEqual(self.node.timeout_s, 1500.0)
+        self.assertEqual(self.node.timeout_s, 3600.0)
+        self.assertEqual(self.node.request_timeout_s, 900)
+
+    def test_run_limit_uses_the_latest_status_or_ownership_time(self):
+        limit = GRANT + 900 + 60
+        self.assertIsNone(self.node.latest_run_time())
+        self.assertFalse(self.node.run_limit_passed())
+        self.status('s3-r1', 'ACTIVE', limit - 1)
+        self.assertFalse(self.node.run_limit_passed())
+        self.status('s3-r1', 'ACTIVE', limit + 1, run_id='old-run')  # another run: ignored
+        self.assertFalse(self.node.run_limit_passed())
+        self.node._on_ownership(SimpleNamespace(run_id='run-1', timestamp=limit + 1))
+        self.assertEqual(self.node.latest_run_time(), limit + 1)
+        self.assertTrue(self.node.run_limit_passed())
+        self.assertIn('run-time limit', self.node.run_limit_text())
+        report = self.node.report(timed_out=True)
+        self.assertFalse(report['passed'])
+        self.assertTrue(any('run-time limit' in p for p in report['problems']))
 
     def test_recovered_run_passes(self):
         self.status('s3-r1', 'ACTIVE', 15.0)
@@ -64,6 +81,8 @@ class RecoveryCheckNodeTests(unittest.TestCase):
         report = self.node.report(timed_out=False)
         self.assertTrue(report['passed'], report['problems'])
         self.assertEqual(report['blocked_requests']['s3-r1']['attempts_after_removal'], 1)
+        self.assertTrue(report['room_2_postponed'])
+        self.assertEqual(report['delivery_order'], ['s3-r2', 's3-r3', 's3-r1'])
 
     def test_room2_failure_fails_and_a_rejected_goal_counts_as_finished(self):
         self.status('s3-r1', 'ACTIVE', 15.0)

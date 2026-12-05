@@ -36,7 +36,7 @@ def durable_qos(depth):
                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
 
-def resolve_scenario_path(scenario,scenario_file):
+def resolve_scenario_path(scenario, scenario_file):
     if scenario_file:
         path = Path(scenario_file)
     elif scenario:
@@ -66,7 +66,7 @@ class RequestSender(Node):
         require_sim_time = self.declare_parameter('require_sim_time', True).value
         if require_sim_time and not self.get_parameter('use_sim_time').value:
             raise RuntimeError('run with use_sim_time:=true so request times match the '
-                               ' simulation clock (require_sim_time:=false for wall-clock mocks)')
+                               'simulation clock (require_sim_time:=false for wall-clock mocks)')
         self.gz_world = self.declare_parameter('gz_world', 'carehome').value
         self.trolley_model = self.declare_parameter('trolley_model', 'doorway_trolley').value
 
@@ -92,6 +92,7 @@ class RequestSender(Node):
         self.trolley_failed = False
         self.trolley_attempts = 0
         self.trolley_retry_at = None
+        self.trolley_remove_state = {}
         self.fatal = None
         self.published = set()
 
@@ -163,6 +164,7 @@ class RequestSender(Node):
         self.trolley_failed = False
         self.trolley_attempts = 0
         self.trolley_retry_at = None
+        self.trolley_remove_state = {}
         self.fatal = None
 
     def run_now(self):
@@ -192,11 +194,9 @@ class RequestSender(Node):
                 if self.exit_when_done:
                     self.fatal = message
                 return False
-                                
-                return False
             granted_at = owner.timestamp
             self.get_logger().warning(
-                f'no grant event for {owner.ownership_id}; anchoring to ownership'
+                f'no grant event for {owner.ownership_id}; anchoring to ownership '
                 f'timestamp {granted_at:.1f} s, which may be later than the grant')
         late_by = now - granted_at
         if late_by > LATE_START_WARN_S and any(r.send_at_s > 0 for r in self.scenario.requests):
@@ -243,12 +243,12 @@ class RequestSender(Node):
         if self.trolley_retry_at is not None and now < self.trolley_retry_at:
             return
         self.trolley_attempts += 1
-        ok, detail = remove_model(self.gz_world, self.trolley_model)
+        ok, detail = remove_model(self.gz_world, self.trolley_model, self.trolley_remove_state)
         if ok:
             self.trolley_cleared = True
             self.get_logger().info(
                 f'removed {self.trolley_model} from world {self.gz_world} at run time {now:.1f} s '
-                f'({self.clear_after:.0f} s after the grant)')
+                f'({now - self.schedule.started_at:.0f} s after the grant)')
             return
         if self.trolley_attempts < TROLLEY_ATTEMPTS:
             self.trolley_retry_at = now + TROLLEY_RETRY_S
@@ -288,7 +288,7 @@ class RequestSender(Node):
         if self.rejected:
             self.get_logger().error(f'rejected by the task manager: {sorted(self.rejected)}')
             return 1
-        missing = self.our_ids - self.acknowledged 
+        missing = self.our_ids - self.acknowledged
         if missing:
             self.get_logger().error(f'no reply from the task manager for: {sorted(missing)}')
             return 1
@@ -306,7 +306,7 @@ def main(args=None):
         while rclpy.ok() and not (node.exit_when_done and (node.ready_to_exit() or node.fatal)):
             rclpy.spin_once(node, timeout_sec=0.1)
         if node.exit_when_done:
-            code =  2 if node.fatal else node.outcome()
+            code = 2 if node.fatal else node.outcome()
     except (ValueError, RuntimeError, OSError) as error:
         print(f'request_sender: {error}', file=sys.stderr)
         code = 2

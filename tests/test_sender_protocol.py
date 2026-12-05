@@ -15,7 +15,8 @@ class SenderProtocolTests(unittest.TestCase):
         node.ownership = SimpleNamespace(run_id='new-run')
         node.our_ids = {'s3-r1'}
         node.published, node.acknowledged, node.rejected = set(), set(), set()
-        node.get_logger = lambda: Mock()
+        node.logger = Mock()
+        node.get_logger = lambda: node.logger
         root = Path(__file__).resolve().parents[1]
         node.schedule = RequestSchedule(load_scenario(root / 'ros2_ws/src/carehome_task_manager/config/scenarios/s3.json').requests)
         node.schedule.start(20.)
@@ -23,6 +24,7 @@ class SenderProtocolTests(unittest.TestCase):
         node.trolley_cleared = node.trolley_failed = False
         node.trolley_attempts = 0
         node.trolley_retry_at = None
+        node.trolley_remove_state = {}
         node.gz_world, node.trolley_model = 'carehome', 'doorway_trolley'
         return node
 
@@ -49,7 +51,7 @@ class SenderProtocolTests(unittest.TestCase):
             remove.assert_not_called()
             node._clear_trolley_if_due(200.)
             node._clear_trolley_if_due(205.)
-            remove.assert_called_once_with('carehome', 'doorway_trolley')
+            remove.assert_called_once_with('carehome', 'doorway_trolley', node.trolley_remove_state)
             self.assertEqual(node.trolley_attempts, 1)
             self.assertTrue(node.trolley_cleared)
             self.assertFalse(node.trolley_failed)
@@ -63,3 +65,14 @@ class SenderProtocolTests(unittest.TestCase):
             self.assertEqual(node.trolley_attempts, 3)
             self.assertTrue(node.trolley_failed)
             self.assertTrue(node.trolley_cleared)  # scheduling finished, outcome() reports failure
+
+    def test_success_log_gives_the_real_delay_after_a_retry(self):
+        node = self.sender()
+        results = [(False, 'listing unavailable'), (True, 'gone')]
+        with patch('carehome_task_manager.request_sender.remove_model', side_effect=results):
+            node._clear_trolley_if_due(200.)
+            node._clear_trolley_if_due(206.)
+        self.assertTrue(node.trolley_cleared)
+        text = node.logger.info.call_args[0][0]
+        self.assertIn('(186 s after the grant)', text)
+        self.assertNotIn('(180 s', text)

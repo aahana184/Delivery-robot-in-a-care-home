@@ -5,9 +5,13 @@ before readiness is granted: the grant time comes from the task manager's event
 history, which keeps only the latest 100 events and is soon filled by navigation
 feedback, so a check started late can miss the grant and report a failure.
 
-It waits until every scenario request has a final state (or timeout_s wall
-seconds pass), prints a JSON report and exits 0 (passed), 1 (failed) or
-2 (configuration error, or the check itself stopped with an error).
+It waits until every scenario request has a final state, prints a JSON report
+and exits 0 (passed), 1 (failed) or 2 (configuration error, or the check itself
+stopped with an error). The main time limit is run-clock (simulation) time: the
+grant time + the scenario's request_timeout_s + a 60 s margin, judged by the
+latest status or ownership time seen. This stays right when the simulation runs
+slower than real time. timeout_s (wall-clock seconds) is only a safety net for a
+simulation that has stopped completely.
 """
 import json
 import sys
@@ -21,7 +25,8 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
-from carehome_task_manager.recovery import all_finished, evaluate
+from carehome_task_manager.recovery import (RUN_LIMIT_MARGIN_S, all_finished, evaluate,
+                                            past_run_limit, run_time_limit)
 from carehome_task_manager.request_schedule import load_scenario
 
 
@@ -47,7 +52,7 @@ class RecoveryCheck(Node):
         scenario = self.declare_parameter('scenario', 's3').value
         scenario_file = self.declare_parameter('scenario_file', '').value
         self.blocked_room = self.declare_parameter('blocked_room', 'room_2').value
-        self.timeout_s = float(self.declare_parameter('timeout_s', 1500.0).value)
+        self.timeout_s = float(self.declare_parameter('timeout_s', 3600.0).value)
 
         self.scenario = load_scenario(scenario_path(scenario, scenario_file))
         self.clear_after = self.scenario.metadata.get('trolley_clear_after_s')
@@ -58,7 +63,10 @@ class RecoveryCheck(Node):
             raise ValueError(f'no request in {self.scenario.name} goes to {self.blocked_room}')
         self.our_ids = set(r.request_id for r in self.scenario.requests)
 
+        self.request_timeout_s = self.scenario.metadata.get('request_timeout_s')
+
         self.run_id = None
+        self.ownership_time = None
         self.grants = {}
         self.statuses = []
         self.create_subscription(NavigationOwnership, 'delivery/ownership',
@@ -69,12 +77,18 @@ class RecoveryCheck(Node):
                                 self._on_status, durable_qos(100))
         self.get_logger().info(
             f'checking {self.scenario.name}: {self.blocked_room} must be delivered after the trolley '
-            f'removal ({self.clear_after:.0f} s after the grant); waiting up to {self.timeout_s:.0f} s')
+            f'removal ({self.clear_after:.0f} s after the grant); waiting for the run-time limit '
+            f'(grant + {self.request_timeout_s} s + {RUN_LIMIT_MARGIN_S:.0f} s), with a '
+            f'wall-clock safety net of {self.timeout_s:.0f} s')
 
     def _on_ownership(self, message):
         if self.run_id is not None and message.run_id != self.run_id:
             self.get_logger().warning(f'run changed to {message.run_id}; checking the new run')
+            self.ownership_time = None
         self.run_id = message.run_id
+        timestamp = getattr(message, 'timestamp', None)
+        if timestamp is not None:
+            self.ownership_time = max(timestamp, self.ownership_time or timestamp)
 
     def _on_event(self, message):
         if message.source != 'task_manager' or message.event_type != 'ownership_changed':
@@ -103,6 +117,24 @@ class RecoveryCheck(Node):
             return False
         return all_finished(self.run_statuses(), self.scenario.requests)
 
+    def latest_run_time(self):
+        """Newest run-clock time seen for the current run, or None."""
+        times = [t for _, _, t, _ in self.run_statuses()]
+        if self.ownership_time is not None:
+            times.append(self.ownership_time)
+        return max(times) if times else None
+
+    def run_limit_passed(self):
+        """True once the run-clock time limit (grant + request timeout + margin) is over."""
+        return past_run_limit(self.grants.get(self.run_id), self.request_timeout_s,
+                              self.latest_run_time())
+
+    def run_limit_text(self):
+        limit = run_time_limit(self.grants.get(self.run_id), self.request_timeout_s)
+        if limit is not None and self.run_limit_passed():
+            return f'the run-time limit of {limit:.0f} s'
+        return f'the wall-clock safety net of {self.timeout_s:.0f} s'
+
     def report(self, timed_out):
         report = evaluate(self.run_statuses(), self.scenario.requests, self.blocked_room,
                           self.grants.get(self.run_id), float(self.clear_after))
@@ -111,7 +143,7 @@ class RecoveryCheck(Node):
         if self.run_id is None:
             report['problems'].insert(0, 'never received delivery ownership from the task manager')
         if timed_out:
-            report['problems'].append(f'not all requests finished within {self.timeout_s:.0f} s')
+            report['problems'].append(f'not all requests finished within {self.run_limit_text()}')
         report['passed'] = not report['problems']
         return report
 
@@ -122,8 +154,9 @@ def main(args=None):
     code = 1
     try:
         node = RecoveryCheck()
-        deadline = time.monotonic() + node.timeout_s
-        while rclpy.ok() and not node.finished() and time.monotonic() < deadline:
+        backstop = time.monotonic() + node.timeout_s
+        while rclpy.ok() and not node.finished() and time.monotonic() < backstop \
+                and not node.run_limit_passed():
             rclpy.spin_once(node, timeout_sec=0.1)
         report = node.report(timed_out=not node.finished())
         print(json.dumps(report, sort_keys=True), flush=True)
@@ -148,6 +181,6 @@ def main(args=None):
             rclpy.shutdown()
     sys.exit(code)
 
-    
+
 if __name__ == '__main__':
     main()

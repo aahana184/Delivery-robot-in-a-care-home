@@ -18,35 +18,51 @@ def model_names():
     """Names of the models in the running world.
 
     Raises RuntimeError if gz cannot list them (for example the simulator is
-    unreachable), so a failed call is never mistaken for an empty world.
+    unreachable or the call times out), so a failed call is never mistaken for
+    an empty world.
     """
-    result = subprocess.run(['gz', 'model', '--list'], capture_output=True, text=True,
-                            timeout=LIST_TIMEOUT_S)
+    try:
+        result = subprocess.run(['gz', 'model', '--list'], capture_output=True, text=True,
+                                timeout=LIST_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f'gz model --list gave no answer within {LIST_TIMEOUT_S} s')
     output = (result.stdout + result.stderr).strip()
     if result.returncode != 0 or 'timed out' in output or 'failed' in output.lower():
         raise RuntimeError(output or f'gz model --list exited with code {result.returncode}')
-    return {line.strip()[2:].strip()for line in result.stdout.splitlines() 
+    return {line.strip()[2:].strip() for line in result.stdout.splitlines()
             if line.strip().startswith('- ')}
 
 
-def remove_model(world, model):
-    """Return (ok, detail), ok is True only if the model existed and is now gone.
-    
-    Gazebo's remove service answers 'data: true' even for a model does 
+def remove_model(world, model, state=None):
+    """Return (ok, detail). ok is True only if the model is now gone.
+
+    Gazebo's remove service answers 'data: true' even for a model that does
     not exist, so the world is checked before and after the call.
+
+    state is an optional dict that the caller keeps between retries. When the
+    remove call has answered 'data: true', remove_model sets
+    state['remove_call_ok'] = True. If the 'is it gone?' checks could not
+    confirm the removal, the caller retries with the same dict. The model may
+    be gone by then, and that counts as success because the earlier call
+    worked. Without state, a missing model is always a failure.
     """
+    if state is None:
+        state = {}
     try:
         try:
             names = model_names()
         except RuntimeError as error:
             return False, f'could not list models in world {world}: {error}'
         if model not in names:
+            if state.get('remove_call_ok'):
+                return True, f'{model} is already gone from world {world} after an earlier remove call'
             return False, f'model {model} not found in world {world}'
         result = subprocess.run(remove_model_command(world, model), capture_output=True,
                                 text=True, timeout=GZ_TIMEOUT_MS / 1000 + 2)
         output = (result.stdout + result.stderr).strip()
         if result.returncode != 0 or 'data: true' not in output:
             return False, output or 'remove service gave no reply'
+        state['remove_call_ok'] = True
         last_error = None
         for _ in range(GONE_CHECKS):
             try:
@@ -59,5 +75,3 @@ def remove_model(world, model):
         return False, last_error
     except (OSError, subprocess.TimeoutExpired) as error:
         return False, str(error)
-
-    
