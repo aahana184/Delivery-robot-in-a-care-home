@@ -199,7 +199,8 @@ class CandidatePreflight:
         # alone cannot reopen it. Positive checks are never cached or reused.
         # Narrow goals wait while a wide goal is open and not rejected here.
         memo=lambda goal:(context,goal.pose_key,goal.evidence,goal.start_evidence,self.stopping_allowance)
-        for goal in policy.admissible(view.goals,skip=lambda goal:memo(goal) in self.rejected):
+        skip=lambda goal:memo(goal) in self.rejected
+        for goal in policy.admissible(view.goals,skip=skip):
             key=memo(goal)
             if not policy.can_attempt(goal,policy_now) or key in self.rejected:continue
             if self.work>=policy.work_limit:raise RuntimeError('finite candidate preflight work budget exhausted')
@@ -207,4 +208,7 @@ class CandidatePreflight:
             self.work+=1
             self.pending=(goal,key,'goal',self._watch(self.planner.send_goal_async(self.plan_goal(goal))),steady)
             return None
-        return replace(view,goals=())
+        # Nothing to try now. Say whether room goals were held for a cooling corridor
+        # goal, so choose() waits instead of running down its PARTIAL window.
+        held=any(g.narrow for g in view.goals) and policy.holding(view.goals,skip=skip)
+        return replace(view,goals=(),held=held)

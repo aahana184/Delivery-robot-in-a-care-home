@@ -871,6 +871,9 @@ it through known free space (within 6 m), facing it; at most six per survey,
 stop tolerance of the robot. While a wide goal is still open (`holding`),
 `ranked_goals` orders by (`narrow`, region attempts, path length, x, y);
 otherwise by (region attempts, path length, x, y), as without corridor first.
+When preflight finds nothing to try because narrow goals are held for a wide
+goal that is cooling down, it returns the survey with `held` set, and `choose()`
+answers WAIT without starting its PARTIAL window.
 `admissible()`, used by `choose()` and candidate preflight,
 drops narrow goals while a wide goal is still open (its pose and its 0.5 m region
 below `max_attempts`, not deferred with unchanged evidence, not sensed, and for

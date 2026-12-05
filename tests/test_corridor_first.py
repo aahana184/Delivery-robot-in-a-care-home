@@ -361,6 +361,26 @@ class PreflightOrderTests(unittest.TestCase):
         policy.eligible[wide.pose_key] = 20.
         result, calls = self.run_gate(True, policy, ex.Survey(10, (narrow, wide), True, True))
         self.assertEqual((calls, result.goals), ([], ()))
+        self.assertTrue(result.held)  # tells choose() this is a hold, not "nothing passes"
+        # Without a narrow goal, or once the wide goal is rejected here, nothing is held.
+        result, _ = self.run_gate(True, policy, ex.Survey(10, (wide,), True, True))
+        self.assertFalse(result.held)
+
+    def test_hold_does_not_run_down_the_partial_window(self):
+        # Review case: a wide goal W fails at t=10 and cools until 25 while a room
+        # goal N waits. The hold used to start choose()'s 15 s PARTIAL timer, so N
+        # got one preflight context after the hold and the mission ended PARTIAL.
+        policy = ex.ExplorationPolicy(timeout_s=1000, retry_s=15)
+        wide = ex.FrontierGoal(3., 1., 0., 5., 'w', start_evidence='s')
+        policy.finished(wide, False, 10.)
+        for now in range(11, 26):
+            choice = policy.choose(ex.Survey(10, (), True, True, held=True), float(now), now)
+            self.assertEqual(choice.status, 'WAIT')
+        self.assertIsNone(policy.deferred_since)
+        # Hold over, N rejected in this context: the 15 s window only starts now.
+        for now in range(26, 41):
+            self.assertEqual(policy.choose(ex.Survey(10, (), True, True), float(now), now).status, 'WAIT')
+        self.assertEqual(policy.choose(ex.Survey(10, (), True, True), 41., 41).status, 'PARTIAL')
 
 
 class RecordedRun3LookInTests(unittest.TestCase):

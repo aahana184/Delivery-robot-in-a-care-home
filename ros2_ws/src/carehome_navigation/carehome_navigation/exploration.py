@@ -159,6 +159,9 @@ class Survey:
     dual_grid: bool = False
     rejections: tuple = ()
     blocked_start: str = ''
+    # Preflight held narrow (room) goals back for a wide goal that is cooling
+    # down: waiting, not "nothing left to try" (corridor first only).
+    held: bool = False
 
 
 def _subcell_goals(grid, master, position, associations, distances, *,
@@ -581,6 +584,15 @@ class ExplorationPolicy:
                 self.deferred_since=None
                 return Choice('GOAL', 'reachable frontier in known free space', goal)
         if view.dual_grid:
+            if getattr(view,'held',False):
+                # Room goals wait for a corridor goal that is cooling down. That
+                # wait must not run down the PARTIAL window below, or the room
+                # goals would get one preflight context once the hold ends. The
+                # hold is bounded: the corridor goal is tried after its cooldown
+                # (at most retry_s) or runs out of attempts, and timeout_s bounds
+                # the run.
+                self.deferred_since=None
+                return Choice('WAIT','corridor goal cooling down; room goals held until it is tried')
             if any(self.deferred.get(g.pose_key)!=g.evidence or (
                     (initial:=self.initial_failures.get(g.pose_key)) and
                     initial[0]==g.evidence and initial[1]!=g.start_evidence)
