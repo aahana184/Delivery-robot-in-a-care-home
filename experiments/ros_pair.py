@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from xml.etree import ElementTree
 from uuid import uuid4
@@ -16,6 +17,10 @@ TERMINAL = {"DELIVERED", "FAILED", "CANCELLED", "REJECTED"}
 
 # Allow the admission timer, Nav2 cancellation and terminal status to settle.
 TERMINAL_GRACE_S = 15
+# S3: look for the trolley every 2 s of run time after its scheduled removal.
+GZ_POLL_S = 2
+# S3: end the leg only after this many failed `gz model --list` calls in a row.
+GZ_FAILURE_LIMIT = 5
 
 
 def trolley_present():
@@ -25,6 +30,62 @@ def trolley_present():
     if result.returncode or "carehome_robot" not in models:
         raise RuntimeError(f"Could not verify Gazebo model list: {result.stderr.strip() or result.stdout.strip()}")
     return "doorway_trolley" in models
+
+
+class TrolleyWatch:
+    """Check whether the S3 doorway trolley is still in Gazebo.
+
+    A failed or slow `gz model --list` call (an error, an odd model list or the
+    10 s timeout) gives the answer "unknown" (None) instead of ending the leg; the
+    next poll simply asks again. Only GZ_FAILURE_LIMIT failed calls in a row end
+    the leg, so one slow call cannot throw away a long S3 run.
+    """
+
+    def __init__(self, check=None, limit=GZ_FAILURE_LIMIT, period_s=GZ_POLL_S):
+        self.check = check or trolley_present
+        self.limit = limit
+        self.period_s = period_s
+        self.next_check_at = None  # run time of the next poll; None means no poll is due
+        self.failures_in_a_row = 0
+        self.failed_checks = 0  # every failed call in this leg, saved in the manifest
+        self.last_error = None
+
+    def present(self):
+        """True if the trolley is there, False if it is gone, None if gz did not answer."""
+        try:
+            answer = self.check()
+        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+            self.failures_in_a_row += 1
+            self.failed_checks += 1
+            self.last_error = f"{type(error).__name__}: {error}"
+            if self.failures_in_a_row >= self.limit:
+                raise RuntimeError(f"gz model --list failed {self.failures_in_a_row} times in a row; "
+                                   f"last error: {self.last_error}") from error
+            return None
+        self.failures_in_a_row = 0
+        return answer
+
+    def poll(self, now):
+        """Check once a poll is due; return the run time the trolley was first seen gone, else None.
+
+        now() gives the current run time. After a "still there" or "unknown" answer
+        the next poll is due period_s later; after "gone" no more polls are due.
+        """
+        if self.next_check_at is None or now() < self.next_check_at:
+            return None
+        if self.present() is False:
+            self.next_check_at = None
+            return now()
+        self.next_check_at = now() + self.period_s
+        return None
+
+    def wait_for_answer(self, pause):
+        """Ask until gz answers True or False, calling pause() after each failed call."""
+        while True:
+            answer = self.present()
+            if answer is not None:
+                return answer
+            pause()
 
 
 def read_people(path):
@@ -156,7 +217,14 @@ def run_single():
         if data["world"] == "care_home_people":
             node.spin_until(lambda: (read_people(people_file) or {}).get("placed"), 60, "S2 people walker")
         clear_after = data.get("trolley_clear_after_s")
-        if clear_after is not None and not trolley_present():
+        watch = TrolleyWatch() if clear_after is not None else None
+
+        def pause():
+            # Keep ROS callbacks running while waiting to ask gz again.
+            until = time.monotonic() + GZ_POLL_S
+            node.spin_until(lambda: time.monotonic() >= until, GZ_POLL_S + 5, "the next gz model check")
+
+        if watch is not None and not watch.wait_for_answer(pause):
             raise RuntimeError("Expected the S3 doorway trolley before the readiness grant")
         grant = SetDeliveryReadiness.Request()
         g = grant.readiness
@@ -187,18 +255,18 @@ def run_single():
                         rendering=os.environ.get("CAREHOME_GZ_RENDERING", "egl"))
         def save(reason):
             manifest["first_status_after_ready_s"] = {key: t - start for key, t in first_status_at.items()}
+            if watch is not None:
+                manifest.update(trolley_check_failures=watch.failed_checks,
+                                trolley_check_last_error=watch.last_error)
             manifest.update(stop_reason=reason, stopped_at=now(), final_states=states)
             manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         save("running")
-        next_model_check = start + clear_after if clear_after is not None else None
+        if watch is not None:
+            watch.next_check_at = start + clear_after
         def finished():
-            nonlocal next_model_check
-            if next_model_check is not None and now() >= next_model_check:
-                if trolley_present():
-                    next_model_check = now() + 2
-                else:
-                    manifest["trolley_absent_at"] = now()
-                    next_model_check = None
+            absent_at = watch.poll(now) if watch is not None else None
+            if absent_at is not None:
+                manifest["trolley_absent_at"] = absent_at
             if owners[0].run_id != owner.run_id:
                 raise RuntimeError("Delivery stack restarted during the pair")
             sender_status = sender.poll()
@@ -220,7 +288,8 @@ def run_single():
             if data["world"] == "care_home_people":
                 manifest["people"] = check_people(read_people(people_file), owner.run_id)
             if clear_after is not None:
-                if "trolley_absent_at" not in manifest and sender.poll() == 0 and not trolley_present():
+                if ("trolley_absent_at" not in manifest and sender.poll() == 0
+                        and not watch.wait_for_answer(pause)):
                     # Every request can finish before the removal; the sender then exits
                     # between two 2 s checks, so look once more instead of discarding the leg.
                     manifest["trolley_absent_at"] = now()

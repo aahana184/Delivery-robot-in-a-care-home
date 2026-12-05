@@ -1,15 +1,18 @@
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ros2_ws/src/carehome_task_manager"))
 
 from carehome_task_manager.nav2_bridge import classify_delivery_failure  # noqa: E402
-from experiments.ros_pair import read_run_start, verify_pair  # noqa: E402
+from experiments import ros_pair  # noqa: E402
+from experiments.ros_pair import TrolleyWatch, read_run_start, trolley_present, verify_pair  # noqa: E402
 from task_manager.policy import FailureReason  # noqa: E402
 
 
@@ -95,3 +98,92 @@ class Nav2FailureMappingTests(unittest.TestCase):
         self.assertEqual(GoalStatus.STATUS_ABORTED, self.ABORTED)
         self.assertEqual(FollowPath.Result.PATIENCE_EXCEEDED, self.PATIENCE_EXCEEDED)
         self.assertEqual(ComputePathToPose.Result.NO_VALID_PATH, self.NO_VALID_PATH)
+
+
+def fake_check(*answers):
+    """A gz check that gives these answers in turn; an exception in the list is raised."""
+    remaining = list(answers)
+    calls = []
+
+    def check():
+        calls.append(len(calls) + 1)
+        answer = remaining.pop(0)
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    return check, calls
+
+
+def gz_list(*models, returncode=0, stderr=""):
+    output = "".join(f"- {model}\n" for model in models)
+    return subprocess.CompletedProcess(["gz", "model", "--list"], returncode, output, stderr)
+
+
+class TrolleyWatchTests(unittest.TestCase):
+    def test_trolley_present_reads_the_gz_model_list(self):
+        with patch.object(ros_pair.subprocess, "run", return_value=gz_list("carehome_robot", "doorway_trolley")):
+            self.assertTrue(trolley_present())
+        with patch.object(ros_pair.subprocess, "run", return_value=gz_list("carehome_robot", "ground_plane")):
+            self.assertFalse(trolley_present())
+        for result in (gz_list("doorway_trolley"), gz_list(returncode=1, stderr="no world")):
+            with patch.object(ros_pair.subprocess, "run", return_value=result):
+                with self.assertRaisesRegex(RuntimeError, "Could not verify"):
+                    trolley_present()
+
+    def test_a_slow_gz_call_is_unknown_instead_of_ending_the_leg(self):
+        slow = subprocess.TimeoutExpired(["gz", "model", "--list"], 10)
+        with patch.object(ros_pair.subprocess, "run", side_effect=[slow, gz_list("carehome_robot")]):
+            watch = TrolleyWatch()
+            self.assertIsNone(watch.present())
+            self.assertFalse(watch.present())
+        self.assertEqual((watch.failed_checks, watch.failures_in_a_row), (1, 0))
+        self.assertIn("TimeoutExpired", watch.last_error)
+
+    def test_a_failed_poll_is_retried_at_the_next_poll(self):
+        check, calls = fake_check(subprocess.TimeoutExpired("gz", 10), True, RuntimeError("no robot"), False)
+        watch = TrolleyWatch(check)
+        watch.next_check_at = 180
+        clock = [179.0]
+
+        def poll_at(t):
+            clock[0] = t
+            return watch.poll(lambda: clock[0])
+
+        self.assertIsNone(poll_at(179.0))  # not due yet: gz is not called
+        self.assertEqual(calls, [])
+        self.assertIsNone(poll_at(180.0))  # slow call: unknown, look again in 2 s
+        self.assertEqual(watch.next_check_at, 182.0)
+        self.assertIsNone(poll_at(181.0))
+        self.assertEqual(len(calls), 1)
+        self.assertIsNone(poll_at(182.0))  # still there
+        self.assertIsNone(poll_at(184.0))  # failed call: unknown again
+        self.assertEqual(poll_at(186.0), 186.0)  # gone: the time is returned once
+        self.assertIsNone(poll_at(300.0))
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(watch.failed_checks, 2)
+        self.assertIn("no robot", watch.last_error)
+
+    def test_only_five_failed_calls_in_a_row_end_the_leg(self):
+        errors = [OSError("gz not found"), subprocess.TimeoutExpired("gz", 10), RuntimeError("odd list")]
+        check, _ = fake_check(*errors, OSError("again"), True, *errors, OSError("again"), OSError("fifth"))
+        watch = TrolleyWatch(check)
+        for _ in range(4):
+            self.assertIsNone(watch.present())
+        self.assertTrue(watch.present())  # an answer starts the count again
+        for _ in range(4):
+            self.assertIsNone(watch.present())
+        with self.assertRaisesRegex(RuntimeError, "failed 5 times in a row.*fifth"):
+            watch.present()
+        self.assertEqual(watch.failed_checks, 9)
+
+    def test_wait_for_answer_pauses_between_failed_calls(self):
+        check, calls = fake_check(RuntimeError("busy"), subprocess.TimeoutExpired("gz", 10), True)
+        pause = Mock()
+        self.assertTrue(TrolleyWatch(check).wait_for_answer(pause))
+        self.assertEqual((len(calls), pause.call_count), (3, 2))
+        check, _ = fake_check(*[RuntimeError("down")] * 5)
+        pause = Mock()
+        with self.assertRaisesRegex(RuntimeError, "5 times in a row"):
+            TrolleyWatch(check).wait_for_answer(pause)
+        self.assertEqual(pause.call_count, 4)
