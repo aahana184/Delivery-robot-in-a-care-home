@@ -495,6 +495,11 @@ class MissionNode(Node):
             except RuntimeError as exc:
                 self.controller.stop('handover route evidence unavailable: '+str(exc))
         if self.controller.phase == 'EXPLORING' and healthy:
+            # Record a goal that has just ended BEFORE the survey below, so the
+            # survey and the candidate preflight already see its cooldown and
+            # deferral. Otherwise they could plan that same goal again at once.
+            # runner.tick() further down is still safe: it records nothing twice.
+            self.runner.reconcile()
             # The runner ignores map choices until the reserved goal is terminal.
             # Repeated full-grid floods here starve /clock and sensor callbacks
             # as the map grows. Health/deadline checks still run every tick.
