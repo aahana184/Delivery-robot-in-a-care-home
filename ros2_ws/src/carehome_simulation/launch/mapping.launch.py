@@ -15,7 +15,7 @@ def generate_launch_description():
     share=Path(get_package_share_directory('carehome_simulation'))
     slam=Path(get_package_share_directory('slam_toolbox'))
     return LaunchDescription([
-        DeclareLaunchArgument('world',default_value='care_home',choices=['care_home','care_home_blocked']),
+        DeclareLaunchArgument('world',default_value='care_home',choices=['care_home','care_home_blocked', 'care_home_all_blocked']),
         DeclareLaunchArgument('robot',default_value=default_robot(),choices=robot_names()),
         DeclareLaunchArgument('gui',default_value='false'),
         DeclareLaunchArgument('rviz',default_value='true'),

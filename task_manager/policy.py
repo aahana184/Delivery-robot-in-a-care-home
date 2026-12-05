@@ -11,11 +11,14 @@ class PolicyConfig:
     retry_cooldown_s: float = 20.0
     max_attempts: int = 3
     request_timeout_s: float = 300.0
+    attempt_timeout_s: float = 180.0
+    enforce_adaptive_attempt_timeout: bool = False
 
     def __post_init__(self):
-        if self.mode not in ('adaptive', 'baseline'):
-            raise ValueError('policy mode must be adaptive or baseline')
-        for value in (self.blockage_threshold_s, self.retry_cooldown_s, self.request_timeout_s):
+        if self.mode not in ('adaptive', 'baseline', 'fixed_order'):
+            raise ValueError('policy mode must be adaptive, baseline or fixed_order')
+        for value in (self.blockage_threshold_s, self.retry_cooldown_s,
+                      self.request_timeout_s, self.attempt_timeout_s):
             if not nonnegative_number(value) or value <= 0:
                 raise ValueError('policy durations must be positive finite seconds')
         if type(self.max_attempts) is not int or self.max_attempts < 1:

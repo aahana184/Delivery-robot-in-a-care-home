@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import uuid
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from carehome_interfaces.msg import (
 )
 from carehome_interfaces.srv import SetDeliveryReadiness
 from task_manager import DeliveryRequest as CoreRequest
+from task_manager.experiment_logger import ExperimentLogger
 from task_manager.policy import (PolicyConfig, BlockageObservation as CoreObservation,
                                  BlockageStatus)
 
@@ -45,7 +47,11 @@ class DeliveryTaskManagerNode(Node):
         if any(isinstance(t, bool) or not math.isfinite(t) or t <= 0
                for t in (response_timeout, result_timeout)):
             raise ValueError("transport timeouts must be positive finite seconds")
+        self.event_logger = ExperimentLogger.optional(
+            os.environ.get("CAREHOME_LOG_DIR"), self.get_logger().warning)
         policy = PolicyConfig(
+            enforce_adaptive_attempt_timeout=self.declare_parameter("enforce_adaptive_attempt_timeout", False).value,
+            attempt_timeout_s=self.declare_parameter("attempt_timeout_s", 180.0).value,
             mode=self.declare_parameter("policy_mode", "baseline").value,
             blockage_threshold_s=self.declare_parameter("blockage_threshold_s", 20.0).value,
             retry_cooldown_s=self.declare_parameter("retry_cooldown_s", 20.0).value,
@@ -69,6 +75,8 @@ class DeliveryTaskManagerNode(Node):
         self._client = ActionClient(self, NavigateToPose, action_name)
         self.bridge = Nav2Bridge(
             self._client, self._make_goal, audit=self._audit, changed=self._flush,
+            policy_mode=policy.mode,
+            retry_patience_exceeded=policy.enforce_adaptive_attempt_timeout,
             fault=self._fault, response_timeout=response_timeout, result_timeout=result_timeout)
         self.session = DeliverySession(self.bridge, self.destinations, self._elapsed, run_id,
                                        policy=policy, lease_s=lease_s)
@@ -80,6 +88,7 @@ class DeliveryTaskManagerNode(Node):
             BlockageObservation, "delivery/blockage", self._on_blockage, 100)
         self._readiness_service = self.create_service(
             SetDeliveryReadiness, "delivery/set_readiness", self._on_readiness)
+        self.create_service(Trigger, 'delivery/experiment_log_status', self._experiment_log_status)
         self.create_service(Trigger, 'delivery/reload_destinations', self._reload_destinations)
         # Discovery/transport monitoring uses steady time even if simulation pauses.
         self._timer = self.create_timer(0.1, self._tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
@@ -220,6 +229,12 @@ class DeliveryTaskManagerNode(Node):
             "attempt_id": attempt.attempt_id if attempt else None, "details": details,
         })
 
+    def _experiment_log_status(self, request, response):
+        response.success = self.event_logger is not None and self.event_logger.error is None
+        response.message = (str(self.event_logger.error or "") if self.event_logger is not None
+                            else "experiment logging is disabled")
+        return response
+
     def _publish_event(self, event):
         message = DecisionEvent()
         for key in ("schema_version", "run_id", "source", "sequence", "event_type"):
@@ -229,6 +244,8 @@ class DeliveryTaskManagerNode(Node):
         message.attempt_id = event["attempt_id"] or ""
         message.details_json = json.dumps(event["details"], allow_nan=False, sort_keys=True)
         self._event_pub.publish(message)
+        if self.event_logger is not None:
+            self.event_logger.write_event(event)
 
     def _publish_status(self, request, state, attempt_id, reason, timestamp):
         message = DeliveryStatus()

@@ -42,3 +42,9 @@ Desktop.ini
 /experiments/results/
 /experiments/rosbags/
 /simulation/outputs/
+
+# Generated localisation evaluation outputs
+/experiments/localisation_evaluation/data/
+# Large sample-level evaluation outputs
+/experiments/localisation_evaluation/results/**/trajectory_metrics.csv
+/experiments/localisation_evaluation/results/**/*.tmp

@@ -1,28 +1,29 @@
 """Asynchronous Nav2 client logic; the node injects ROS message construction."""
 
+from functools import partial
 import time
 
 from task_manager import NavigationOutcome, FailureReason
 
 
-def classify_delivery_failure(status, code, message):
-    """Retry only an explicit terminal Jazzy planner NO_VALID_PATH (208).
-
-    Numeric code is nav2_msgs/ComputePathToPose.Result.NO_VALID_PATH; the
-    NavigateToPose result carries it but exposes no matching named constant.
-    Error prose, generic aborts and safety/configuration errors are not evidence
-    of a recoverable blocked route. Explicit caller classifiers retain control.
-    """
-    return (FailureReason.NO_PATH if status == 6 and code == 208
-            else FailureReason.UNKNOWN)
+def classify_delivery_failure(status, code, message, *, mode="adaptive", retry_patience_exceeded=False):
+    """Map typed Jazzy NavigateToPose aborts to delivery retry reasons."""
+    if status == 6:  # action_msgs/GoalStatus.STATUS_ABORTED
+        if code == 208:  # ComputePathToPose.Result.NO_VALID_PATH
+            return FailureReason.NO_PATH
+        if (mode == "fixed_order" or retry_patience_exceeded) and code == 104:  # FollowPath.Result.PATIENCE_EXCEEDED
+            return FailureReason.NAVIGATION_TIMEOUT
+    return FailureReason.UNKNOWN
 
 
 class Nav2Bridge:
     def __init__(self, client, make_goal, *, audit=lambda *args: None,
                  changed=lambda: None, fault=lambda message: None,
                  steady_clock=time.monotonic, response_timeout=30.0, result_timeout=120.0,
-                 classify_failure=classify_delivery_failure):
-        self.classify_failure = classify_failure
+                 classify_failure=None, policy_mode="adaptive", retry_patience_exceeded=False):
+        self.classify_failure = (partial(classify_delivery_failure, mode=policy_mode,
+                                         retry_patience_exceeded=retry_patience_exceeded)
+                                 if classify_failure is None else classify_failure)
         self.client = client
         self.make_goal = make_goal
         self.audit = audit

@@ -1,0 +1,57 @@
+Category,Metric,Value,Unit
+Recording,Robot,carehome_delivery_robot,
+Recording,Mission,fresh-mission-1,
+Recording,Number of evaluated missions,1,
+Mapping completeness,Reference floor area,104.76,m2
+Mapping completeness,Observed floor area,76.5425,m2
+Mapping completeness,Unexplored floor area,28.2175,m2
+Mapping completeness,Mapping completeness,73.0646,%
+Mapping completeness,Correctly mapped free space,70.6663,%
+Mapping completeness,Falsely occupied floor space,2.3983,%
+Mapping accuracy,Occupied cells,1865.0,
+Mapping accuracy,Mean absolute error (cm),6.3727,
+Mapping accuracy,Median error (cm),2.6649,
+Mapping accuracy,RMSE (cm),9.1545,
+Mapping accuracy,Standard deviation (cm),6.5722,
+Mapping accuracy,Maximum error (cm),27.7749,
+Mapping accuracy,Within 5 cm (%),59.0885,
+Mapping accuracy,Within 10 cm (%),84.504,
+Mapping accuracy,Within 15 cm (%),89.3298,
+Occupancy agreement,True positive cells,812.0,
+Occupancy agreement,False positive cells,1053.0,
+Occupancy agreement,False negative cells,257.0,
+Occupancy agreement,True negative cells,29564.0,
+Occupancy agreement,Total evaluated cells,31686.0,
+Occupancy agreement,Unknown cells excluded,6945.0,
+Occupancy agreement,Occupied-space IoU,0.3827,
+Occupancy agreement,Free-space IoU,0.9576,
+Occupancy agreement,Mean IoU,0.6701,
+Occupancy agreement,Classification accuracy (%),95.8657,
+Occupancy agreement,Occupied-space precision (%),43.5389,
+Occupancy agreement,Occupied-space recall (%),75.9588,
+Exploration efficiency,Exploration start (s),15.9,
+Exploration efficiency,Exploration end (s),365.542,
+Exploration efficiency,Exploration duration (s),349.642,
+Exploration efficiency,Exploration duration (min),5.8274,
+Exploration efficiency,Cumulative distance travelled (m),29.0833,
+Exploration efficiency,Net displacement (m),1.6278,
+Exploration efficiency,Mean translational speed (m/s),0.0832,
+Exploration efficiency,Recorded exploration pose samples,10284.0,
+Exploration efficiency,Maximum ground-truth sample gap (s),0.034,
+Coverage progression,Initial coverage,17.132,%
+Coverage progression,Final coverage,73.0646,%
+Coverage progression,Coverage improvement,55.9326,percentage points
+Coverage progression,Map observations,353,
+Exploration outcome,Navigation attempts,26,
+Exploration outcome,Succeeded,8,
+Exploration outcome,Aborted,17,
+Exploration outcome,Cancelled,1,
+Exploration outcome,Navigation success rate,30.7692,%
+Exploration readiness,Outcome,READY_FOR_DELIVERY_WITH_RESIDUALS,
+Exploration readiness,Termination reason,observed destinations have current known-free routes; remaining exploration is explicitly unresolved,
+Exploration readiness,Coverage complete,False,
+Exploration readiness,Residual frontier cells,356,
+Exploration readiness,Residual unknown area reported by mission,17.3625,m2
+Exploration readiness,Further useful exploration may remain,True,
+Exploration readiness,Required destinations,"room_1, room_2, room_3",
+Exploration readiness,Unknown space traversable,False,

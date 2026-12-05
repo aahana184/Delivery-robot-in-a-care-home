@@ -1,0 +1,2 @@
+recording,reference_floor_m2,observed_floor_m2,unexplored_floor_m2,mapping_completeness_pct,correctly_free_pct,falsely_occupied_pct,robot
+fresh-mission-1,104.76,76.5425,28.2175,73.0646,70.6663,2.3983,carehome_delivery_robot

@@ -58,14 +58,14 @@ def generate_launch_description():
                        name='mission_tf_ownership', output='screen',
                        parameters=[{'use_sim_time': True, 'publish_records': True}])
     return LaunchDescription([
-        DeclareLaunchArgument('world', default_value='care_home', choices=['care_home', 'care_home_blocked']),
+        DeclareLaunchArgument('world', default_value='care_home', choices=['care_home', 'care_home_blocked', 'care_home_all_blocked']),
         # Retain the demonstrated TurtleBot default; select the custom robot
         # explicitly for the validated bounded-bootstrap mission.
         DeclareLaunchArgument('robot', default_value=mission_default_robot(), choices=robot_names()),
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('destinations_file', default_value='/tmp/carehome_live_destinations.json'),
-        DeclareLaunchArgument('policy_mode', default_value='adaptive', choices=['adaptive', 'baseline']),
+        DeclareLaunchArgument('policy_mode', default_value='adaptive', choices=['adaptive', 'baseline', 'fixed_order']),
         DeclareLaunchArgument('exploration_timeout_s', default_value='1200.0'),
         DeclareLaunchArgument('frontier_timeout_s', default_value='90.0'),
         DeclareLaunchArgument('clearance_m', default_value='',

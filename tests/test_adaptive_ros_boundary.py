@@ -23,7 +23,7 @@ class AdaptiveBoundaryTests(unittest.TestCase):
     def test_timeout_maintained_even_without_action_server_or_readiness(self):
         self.manager.add(DeliveryRequest('r','missing',3,0))
         self.client.ready=False
-        self.clock.advance(300)
+        self.clock.advance(self.manager.policy.request_timeout_s)
         self.session.dispatch()
         self.assertEqual(self.manager.state_of('r'),RequestState.FAILED)
         self.assertEqual(self.client.sent,[])
@@ -98,13 +98,13 @@ class ExplicitNoPathBoundaryTests(unittest.TestCase):
     def test_no_path_does_not_renew_request_deadline(self):
         self.session.dispatch();self.complete()
         self.assertEqual(self.manager.state_of('urgent'),RequestState.POSTPONED)
-        self.clock.advance(300);self.assertIsNone(self.session.dispatch())
+        self.clock.advance(self.manager.policy.request_timeout_s);self.assertIsNone(self.session.dispatch())
         self.assertEqual(self.manager.state_of('urgent'),RequestState.FAILED)
         self.assertEqual(len(self.client.sent),1)
 
     def test_ambiguous_and_safety_errors_are_not_relabelled_by_error_text(self):
         # Jazzy untyped abort0, TF202, START_OCCUPIED205 and GOAL_OCCUPIED206.
-        for code in (0,102,105,106,107,200,201,202,203,204,205,206,207,999):
+        for code in (0,102,104,105,106,107,200,201,202,203,204,205,206,207,999):
             with self.subTest(code=code):
                 self.setUp();self.session.dispatch();self.complete(code=code,message='blocked/no path')
                 self.assertEqual(self.manager.state_of('urgent'),RequestState.FAILED)
