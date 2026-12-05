@@ -64,8 +64,10 @@ def default_robot(path=None):
 def mission_default_robot(path=None):
     """Robot the exploration mission and its labelling tool use unless told otherwise.
 
-    Exploration's safety disc has only been validated for this robot, so the mission
-    does not follow CAREHOME_ROBOT; pass robot:= to try another one.
+    This is the custom delivery robot, like default_robot. It is a separate key
+    because exploration's safety disc is set per robot (exploration_clearance_m),
+    and the mission does not follow CAREHOME_ROBOT: pass robot:= to use another one,
+    for example turtlebot3_burger.
     """
     return load_robots(path)['mission_default_robot']
 

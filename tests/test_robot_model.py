@@ -193,7 +193,7 @@ class RobotAwareChecksTests(unittest.TestCase):
         self.assertEqual(robots.robot_profile(BURGER)['exploration_clearance_m'], 0.22)
 
     def test_mission_and_its_label_tool_share_one_default_robot(self):
-        self.assertEqual(robots.mission_default_robot(), BURGER)
+        self.assertEqual(robots.mission_default_robot(), CUSTOM)
         mission = (ROOT / 'ros2_ws/src/carehome_navigation/launch/mission.launch.py').read_text()
         self.assertIn("DeclareLaunchArgument('robot', default_value=mission_default_robot()", mission)
         label = (ROOT / 'ros2_ws/src/carehome_navigation/carehome_navigation/label_destination.py').read_text()
