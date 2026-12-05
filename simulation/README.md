@@ -199,7 +199,12 @@ Earlier the same day, without these changes, none of three missions handed over.
 Handover is earlier than in the 1–2 December run (657 s) because the rooms are
 seen from their doors; unexplored corners remain, as the readiness rule allows.
 This is four runs in one world with scripted labels: a success rate, not a
-guarantee. The timer fix described above came after these four runs.
+guarantee. The timer fix described above came after these four runs; two more
+missions on the final commit c47f156, which includes it, also handed over (at 285 s
+and 239 s) and delivered 3/3, so six of six in all. On the same code a TurtleBot
+mission still handed over and delivered 3/3, and the paired delivery runs S1, S2,
+S3, S4 and S7 (seed 1, custom robot) all completed with every delivery inside its
+room.
 
 The rest of this section is the earlier history.
 
