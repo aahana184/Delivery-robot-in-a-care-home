@@ -10,8 +10,12 @@ and exits 0 (passed), 1 (failed) or 2 (configuration error, or the check itself
 stopped with an error). The main time limit is run-clock (simulation) time: the
 grant time + the scenario's request_timeout_s + a 60 s margin, judged by the
 latest status or ownership time seen. This stays right when the simulation runs
-slower than real time. timeout_s (wall-clock seconds) is only a safety net for a
-simulation that has stopped completely.
+slower than real time. timeout_s (wall-clock seconds) is a stall timer: it counts
+the wall-clock time since the run clock last moved forward (the task manager
+publishes ownership every run-clock second), so it only ends the check when no
+new simulation time has arrived for that long. The wait for readiness and for
+mission exploration is covered too, and a slow but running simulation is never
+cut off.
 """
 import json
 import sys
@@ -64,6 +68,8 @@ class RecoveryCheck(Node):
         self.our_ids = set(r.request_id for r in self.scenario.requests)
 
         self.request_timeout_s = self.scenario.metadata.get('request_timeout_s')
+        self.progress_seen = None  # newest run-clock time seen so far
+        self.progress_wall = time.monotonic()  # wall-clock time when it last moved forward
 
         self.run_id = None
         self.ownership_time = None
@@ -79,12 +85,14 @@ class RecoveryCheck(Node):
             f'checking {self.scenario.name}: {self.blocked_room} must be delivered after the trolley '
             f'removal ({self.clear_after:.0f} s after the grant); waiting for the run-time limit '
             f'(grant + {self.request_timeout_s} s + {RUN_LIMIT_MARGIN_S:.0f} s), with a '
-            f'wall-clock safety net of {self.timeout_s:.0f} s')
+            f'stall timer of {self.timeout_s:.0f} wall-clock s without new run-clock time')
 
     def _on_ownership(self, message):
         if self.run_id is not None and message.run_id != self.run_id:
             self.get_logger().warning(f'run changed to {message.run_id}; checking the new run')
             self.ownership_time = None
+            self.progress_seen = None
+            self.progress_wall = time.monotonic()
         self.run_id = message.run_id
         timestamp = getattr(message, 'timestamp', None)
         if timestamp is not None:
@@ -129,11 +137,27 @@ class RecoveryCheck(Node):
         return past_run_limit(self.grants.get(self.run_id), self.request_timeout_s,
                               self.latest_run_time())
 
+    def stalled(self, now):
+        """True when the run clock has not moved forward for timeout_s wall-clock seconds.
+
+        now is time.monotonic(). Every time latest_run_time() grows, the timer
+        starts again, so only a stopped simulation ends the check this way.
+        """
+        latest = self.latest_run_time()
+        if latest is not None and (self.progress_seen is None or latest > self.progress_seen):
+            self.progress_seen = latest
+            self.progress_wall = now
+        return now - self.progress_wall >= self.timeout_s
+
+    def keep_waiting(self, now):
+        """True while the check should go on waiting for the run to finish."""
+        return not self.finished() and not self.run_limit_passed() and not self.stalled(now)
+
     def run_limit_text(self):
         limit = run_time_limit(self.grants.get(self.run_id), self.request_timeout_s)
         if limit is not None and self.run_limit_passed():
             return f'the run-time limit of {limit:.0f} s'
-        return f'the wall-clock safety net of {self.timeout_s:.0f} s'
+        return f'{self.timeout_s:.0f} wall-clock s without new run-clock time'
 
     def report(self, timed_out):
         report = evaluate(self.run_statuses(), self.scenario.requests, self.blocked_room,
@@ -154,9 +178,7 @@ def main(args=None):
     code = 1
     try:
         node = RecoveryCheck()
-        backstop = time.monotonic() + node.timeout_s
-        while rclpy.ok() and not node.finished() and time.monotonic() < backstop \
-                and not node.run_limit_passed():
+        while rclpy.ok() and node.keep_waiting(time.monotonic()):
             rclpy.spin_once(node, timeout_sec=0.1)
         report = node.report(timed_out=not node.finished())
         print(json.dumps(report, sort_keys=True), flush=True)

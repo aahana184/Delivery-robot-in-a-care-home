@@ -76,3 +76,28 @@ class SenderProtocolTests(unittest.TestCase):
         text = node.logger.info.call_args[0][0]
         self.assertIn('(186 s after the grant)', text)
         self.assertNotIn('(180 s', text)
+
+    def test_one_remove_state_is_kept_across_retries_and_cleared_on_restart(self):
+        node = self.sender()
+        seen = []
+
+        def fake_remove(world, model, state):
+            seen.append(state)
+            if len(seen) == 1:
+                state['remove_call_ok'] = True
+                return False, 'unconfirmed'
+            return state.get('remove_call_ok', False), 'gone'
+
+        with patch('carehome_task_manager.request_sender.remove_model', side_effect=fake_remove):
+            node._clear_trolley_if_due(200.)
+            node._clear_trolley_if_due(206.)
+        self.assertEqual(len(seen), 2)
+        self.assertIs(seen[0], seen[1])
+        self.assertIs(seen[0], node.trolley_remove_state)
+        self.assertTrue(node.trolley_cleared)
+        self.assertFalse(node.trolley_failed)
+        old_state = node.trolley_remove_state
+        node.logged = set()  # _restart clears it
+        node._restart('x')
+        self.assertEqual(node.trolley_remove_state, {})
+        self.assertIsNot(node.trolley_remove_state, old_state)

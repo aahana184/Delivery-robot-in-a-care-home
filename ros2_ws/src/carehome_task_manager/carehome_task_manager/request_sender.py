@@ -1,7 +1,7 @@
 """Request sender: publishes a scenario's delivery requests on schedule.
 
 Run with use_sim_time:=true. Waits for delivery readiness, then publishes each
-request send_at_s after the grant. Scenarios are normally run through the 
+request send_at_s after the grant. Scenarios are normally run through the
 experiment runner (experiments/ros_pair.py), which grants readiness, applies the
 scenario's request_timeout_s to the task manager and starts this node.
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import rclpy
 from ament_index_python.packages import get_package_share_directory
-from carehome_interfaces.msg import (DecisionEvent, DeliveryRequest, DeliveryStatus, 
+from carehome_interfaces.msg import (DecisionEvent, DeliveryRequest, DeliveryStatus,
                                      NavigationOwnership)
 
 from rclpy.executors import ExternalShutdownException
@@ -97,7 +97,7 @@ class RequestSender(Node):
         self.published = set()
 
         self.publisher = self.create_publisher(DeliveryRequest, 'delivery/requests', 100)
-        self.create_subscription(NavigationOwnership, 'delivery/ownership', 
+        self.create_subscription(NavigationOwnership, 'delivery/ownership',
                                  self._on_ownership, durable_qos(1))
         self.create_subscription(DecisionEvent, 'delivery/events',
                                  self._on_event, durable_qos(100))
@@ -110,7 +110,7 @@ class RequestSender(Node):
             f'world {self.scenario.metadata.get("world", "unspecified")}, '
             f'request_timeout_s {self.scenario.metadata.get("request_timeout_s", "unspecified")} '
             '(check these match the launched world and task manager); waiting for delivery readiness')
-       
+
 
     @staticmethod
     def run_identity(message):
@@ -148,7 +148,7 @@ class RequestSender(Node):
         elif message.state in ('DELIVERED', 'FAILED', 'CANCELLED'):
             self.get_logger().info(
                 f'{message.request_id} finished: {message.state} ({message.reason})')
-            
+
     def _restart(self, reason):
         self.get_logger().warning(f'{reason}; discarding the current schedule')
         self.schedule.reset()
@@ -209,7 +209,7 @@ class RequestSender(Node):
             f'grant {owner.ownership_id} for run {owner.run_id} made at run time '
             f'{granted_at:.1f} s; starting schedule')
         return True
-        
+
     def _tick(self):
         if self.ownership is None:
             return
@@ -296,7 +296,7 @@ class RequestSender(Node):
             return 1
         return 0
 
-        
+
 def main(args=None):
     rclpy.init(args=args)
     node = None

@@ -1,4 +1,4 @@
-""""S3 recovery verdict: was the blocked room delivered after the trolley was removed?
+"""S3 recovery verdict: was the blocked room delivered after the trolley was removed?
 
 No ROS imports, so the rules can be unit-tested. The ROS node in
 s3_recovery_check.py collects the task manager's delivery statuses and the
@@ -38,8 +38,10 @@ def run_time_limit(grant_time, request_timeout_s, margin_s=RUN_LIMIT_MARGIN_S):
     """Run-clock time after which the check stops waiting, or None if unknown.
 
     The task manager gives every request request_timeout_s seconds, counted
-    from the grant, so a healthy run is over by grant + request_timeout_s. The
-    margin allows for the last status arriving a little late.
+    from when it accepts the request. In S3 that is the grant, because every
+    request is sent at send_at_s 0. So a healthy run is over by
+    grant + request_timeout_s. The margin allows for the last status arriving
+    a little late.
     """
     if grant_time is None or request_timeout_s is None:
         return None
