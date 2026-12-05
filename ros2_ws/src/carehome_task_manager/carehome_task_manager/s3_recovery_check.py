@@ -1,12 +1,13 @@
 """S3 recovery check: passes only if Room 2 is delivered after the trolley is removed.
 
 Observes a running S3 delivery; it sends no requests and grants nothing. Start it
-alongside the S3 run. It may start before or after the grant: statuses and
-events are transient-local, so recent history is replayed.
+before readiness is granted: the grant time comes from the task manager's event
+history, which keeps only the latest 100 events and is soon filled by navigation
+feedback, so a check started late can miss the grant and report a failure.
 
 It waits until every scenario request has a final state (or timeout_s wall
 seconds pass), prints a JSON report and exits 0 (passed), 1 (failed) or
-2 (configuration error).
+2 (configuration error, or the check itself stopped with an error).
 """
 import json
 import sys
@@ -37,7 +38,7 @@ def scenario_path(scenario, scenario_file):
         path = share / 'config' / 'scenarios' / f'{scenario}.json'
     if not path.is_file():
         raise ValueError(f'scenario file not found: {path}')
-        return Path
+    return path
 
 
 class RecoveryCheck(Node):
@@ -46,7 +47,7 @@ class RecoveryCheck(Node):
         scenario = self.declare_parameter('scenario', 's3').value
         scenario_file = self.declare_parameter('scenario_file', '').value
         self.blocked_room = self.declare_parameter('blocked_room', 'room_2').value
-        self.tiemout_s = float(self.declare_parameter('timeout_s', 1500.0).value)
+        self.timeout_s = float(self.declare_parameter('timeout_s', 1500.0).value)
 
         self.scenario = load_scenario(scenario_path(scenario, scenario_file))
         self.clear_after = self.scenario.metadata.get('trolley_clear_after_s')
@@ -86,7 +87,7 @@ class RecoveryCheck(Node):
             self.grants[message.run_id] = message.timestamp
 
     def _on_status(self, message):
-        if message.requst_id in self.our_ids:
+        if message.request_id in self.our_ids:
             self.statuses.append((message.run_id, message.request_id, message.state,
                                 message.timestamp, message.reason))
 
@@ -95,6 +96,7 @@ class RecoveryCheck(Node):
         for run, rid, state, t, reason in self.statuses:
             if run == self.run_id:
                 result.append((rid, state, t, reason))
+        return result
 
     def finished(self):
         if self.run_id is None:
@@ -118,7 +120,7 @@ def main(args=None):
     rclpy.init(args=args)
     node = None
     code = 1
-    try: 
+    try:
         node = RecoveryCheck()
         deadline = time.monotonic() + node.timeout_s
         while rclpy.ok() and not node.finished() and time.monotonic() < deadline:
@@ -128,7 +130,7 @@ def main(args=None):
         if report['passed']:
             node.get_logger().info('S3 recovery check PASSED')
             code = 0
-        else: 
+        else:
             node.get_logger().error('S3 recovery check FAILED: ' + '; '.join(report['problems']))
             code = 1
     except (ValueError, OSError) as error:
@@ -136,6 +138,9 @@ def main(args=None):
         code = 2
     except (KeyboardInterrupt, ExternalShutdownException):
         code = 1
+    except Exception as error:  # a crash must never look like a recovery FAIL (exit 1)
+        print(f's3_recovery_check stopped with an error: {error!r}', file=sys.stderr)
+        code = 2
     finally:
         if node is not None:
             node.destroy_node()

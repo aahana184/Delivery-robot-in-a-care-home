@@ -8,7 +8,7 @@ All times are run-clock seconds (relative to NavigationOwnership.clock_origin),
 the same clock the task manager stamps statuses and events with.
 """
 
-TERMINAL = ('DELIVERED', 'FAILED', 'CANCELLED', 'ADMISSION_REJECTED')
+TERMINAL = ('DELIVERED', 'FAILED', 'CANCELLED', 'REJECTED', 'ADMISSION_REJECTED')
 
 
 def last_states(statuses):
@@ -56,7 +56,7 @@ def evaluate(statuses, requests, blocked_room, grant_time, clear_after):
             ended = state[0] or 'with no status'
             reason = f' ({state[2]})' if state[2] else ''
             problems.append(f'{request.request_id} ({request.destination_id}) ended {ended}{reason}, '
-                        '   not DELIVERED')
+                        'not DELIVERED')
 
     blocked_report = {}
     for request in blocked:
