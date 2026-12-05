@@ -1,10 +1,16 @@
 import importlib.util
 import json
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from experiments.ros_pair import read_run_start, verify_pair
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "ros2_ws/src/carehome_task_manager"))
+
+from carehome_task_manager.nav2_bridge import classify_delivery_failure  # noqa: E402
+from experiments.ros_pair import read_run_start, verify_pair  # noqa: E402
+from task_manager.policy import FailureReason  # noqa: E402
 
 
 class RosPairTests(unittest.TestCase):
@@ -42,15 +48,50 @@ class RosPairTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, "different"):
                         verify_pair(root)
 
-    @unittest.skipUnless(importlib.util.find_spec("carehome_interfaces") and
-                         importlib.util.find_spec("nav2_msgs"), "requires built Jazzy overlay")
-    def test_real_s6_controller_patience_abort_is_retryable(self):
-        from carehome_task_manager.nav2_bridge import classify_delivery_failure
-        from task_manager.policy import FailureReason
 
-        self.assertEqual(classify_delivery_failure(6, 104, "", mode="fixed_order"), FailureReason.NAVIGATION_TIMEOUT)
+class Nav2FailureMappingTests(unittest.TestCase):
+    """classify_delivery_failure is plain Python, so these checks run without ROS."""
+
+    ABORTED, PATIENCE_EXCEEDED, NO_VALID_PATH = 6, 104, 208
+    MODES = ("fixed_order", "adaptive", "baseline")
+
+    def test_no_valid_path_abort_is_a_retryable_no_path_in_every_mode(self):
+        for mode in self.MODES:
+            for patience in (False, True):
+                with self.subTest(mode=mode, retry_patience_exceeded=patience):
+                    self.assertEqual(classify_delivery_failure(
+                        self.ABORTED, self.NO_VALID_PATH, "", mode=mode, retry_patience_exceeded=patience),
+                        FailureReason.NO_PATH)
+
+    def test_controller_patience_abort_is_retryable_for_fixed_order_and_paired_runs(self):
+        def classify(**options):
+            return classify_delivery_failure(self.ABORTED, self.PATIENCE_EXCEEDED, "", **options)
+
+        self.assertEqual(classify(mode="fixed_order"), FailureReason.NAVIGATION_TIMEOUT)
+        # Paired runs set retry_patience_exceeded, so adaptive retries the same abort as fixed_order.
+        self.assertEqual(classify(mode="adaptive", retry_patience_exceeded=True), FailureReason.NAVIGATION_TIMEOUT)
+        self.assertEqual(classify(mode="baseline", retry_patience_exceeded=True), FailureReason.NAVIGATION_TIMEOUT)
+        # Outside paired runs adaptive keeps an unclassified controller abort.
+        self.assertEqual(classify(mode="adaptive"), FailureReason.UNKNOWN)
         self.assertEqual(classify_delivery_failure(6, 104, "controller timeout"), FailureReason.UNKNOWN)
-        self.assertEqual(classify_delivery_failure(6, 208, ""), FailureReason.NO_PATH)
-        self.assertEqual(classify_delivery_failure(5, 208, ""), FailureReason.UNKNOWN)
-        self.assertEqual(classify_delivery_failure(4, 104, ""), FailureReason.UNKNOWN)
-        self.assertEqual(classify_delivery_failure(6, 101, "patience exceeded"), FailureReason.UNKNOWN)
+        self.assertTrue(FailureReason.NAVIGATION_TIMEOUT.retryable)
+        self.assertFalse(FailureReason.UNKNOWN.retryable)
+
+    def test_other_statuses_codes_and_messages_are_unknown(self):
+        for status, code in ((5, 208), (4, 104), (4, 208), (6, 0), (6, 101), (6, 105), (6, 207)):
+            for mode in self.MODES:
+                for patience in (False, True):
+                    with self.subTest(status=status, code=code, mode=mode, retry_patience_exceeded=patience):
+                        self.assertEqual(classify_delivery_failure(
+                            status, code, "patience exceeded", mode=mode, retry_patience_exceeded=patience),
+                            FailureReason.UNKNOWN)
+
+    @unittest.skipUnless(importlib.util.find_spec("action_msgs") and importlib.util.find_spec("nav2_msgs"),
+                         "requires the ROS 2 Jazzy action_msgs and nav2_msgs packages")
+    def test_mapping_uses_the_installed_nav2_codes(self):
+        from action_msgs.msg import GoalStatus
+        from nav2_msgs.action import ComputePathToPose, FollowPath
+
+        self.assertEqual(GoalStatus.STATUS_ABORTED, self.ABORTED)
+        self.assertEqual(FollowPath.Result.PATIENCE_EXCEEDED, self.PATIENCE_EXCEEDED)
+        self.assertEqual(ComputePathToPose.Result.NO_VALID_PATH, self.NO_VALID_PATH)
