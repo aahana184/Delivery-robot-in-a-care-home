@@ -328,6 +328,73 @@ Durations use run-clock seconds; simulation pauses do not advance them. Keep wal
 runtime separate. Reset means a new run. Whole-run time includes exploration from
 run start; log delivery-ready time separately. Never mix clock domains.
 
+### Files written by `experiments.metrics`
+
+`python3 -m experiments.metrics` reads every run with a pair ID under `--input`
+(default `experiments/outputs/`) and writes these files to `--output` (default
+`experiments/results/`):
+
+- `summary.csv`: one row per valid run. `requests.csv`: one row per request.
+- `excluded_runs.csv`: one row per run left out (`folder`, `pair_id`, `scenario`,
+  `policy`, `reason`). A run is left out if it is still running, was aborted, had a
+  logging error, ended with request states that differ from its manifest, or has a
+  manifest or event log that cannot be read. Each exclusion is also printed. The
+  command fails (exit code 1) only when no valid run is left.
+- `aggregate.csv`: repeats of one setting summarised.
+- `paired_differences.csv`: adaptive minus fixed_order for each complete pair,
+  followed by the mean, sd and n of those differences for each setting.
+
+If one run of a pair is left out, the other run stays in `summary.csv` and
+`aggregate.csv` but not in `paired_differences.csv`. Older output folders still
+work: a manifest without `robot`, `world`, `seed`, `people` or
+`room_2_delivered_after_removal` gives empty cells.
+
+New `summary.csv` columns come after the existing ones, which are unchanged.
+Counts include only events up to the run's cutoff, like the other metrics.
+
+| Column | Meaning |
+| --- | --- |
+| `last_delivery_seconds` | Readiness to the last `DELIVERED` request, even if other requests failed (S4, S6); empty if nothing was delivered. |
+| `all_terminal_seconds` | Readiness to the moment the last request became `DELIVERED`, `FAILED`, `REJECTED` or `CANCELLED`; empty if any request never finished. |
+| `postponements` | Number of `request_postponed` events (adaptive only; fixed order retries the same request instead). |
+| `cancellations` | Number of `cancellation_requested` events: navigation goals the controller asked to stop (attempt limit, persistent blockage, request deadline, lost readiness or a user cancel). |
+| `goals_submitted` | Number of `goal_submitted` events: navigation attempts, retries included. |
+| `staff_alerts` | Number of `staff_alert` events from the task manager and from its ROS adapter. |
+| `delivery_order` | Rooms in the order they were delivered, joined with `>` (for example `room_2>room_1>room_3`); empty if nothing was delivered. |
+| `served_in_priority_order` | `True` if nothing was postponed and each delivered request, when first sent to navigation, came first by priority (high to low), then creation time, then request ID, among the delivered requests already admitted; empty if nothing was delivered. |
+| `s3_room_2_after_removal` | `True` only if every value of the manifest's `room_2_delivered_after_removal` is true; empty when the manifest does not have it (other scenarios, the mock and older runs). |
+
+S2 ("short blocks should not cause reordering") passes when
+`served_in_priority_order` is `True`. A request admitted after another request was
+sent to navigation does not count against it, so the late urgent request in S5 is
+not reordering. Path cost is not used: two requests with the same priority and
+creation time are compared by request ID, although the controllers break that tie
+by path cost first.
+
+`aggregate.csv` has one row per `scenario`, `policy`, `backend`, `robot` and
+`doorway_look_first`. The backend keeps mock and Gazebo runs apart. Each `<metric>`
+is one of `success_rate`, `delivery_completion_seconds`, `last_delivery_seconds`,
+`urgent_mean_delay_seconds` and `closest_person_centre_m`. Empty values are skipped.
+
+| Column | Meaning |
+| --- | --- |
+| `n` | Number of valid runs in the group. |
+| `<metric>_n` | How many of those runs had a value for the metric. |
+| `<metric>_mean` | Mean of those values. |
+| `<metric>_sd` | Sample standard deviation (divides by n − 1); empty with fewer than two values. |
+| `<metric>_min`, `<metric>_max` | Smallest and largest value. |
+
+`paired_differences.csv` uses the same five metrics. A pair counts only when both
+runs are valid and recorded the same scenario, backend, world, robot, doorway
+setting and seed; every pair left out is printed with the reason.
+
+| Column | Meaning |
+| --- | --- |
+| `row_type` | `pair` for one pair; the `mean`, `sd` and `n` rows after a setting's pairs summarise those pairs. |
+| `scenario`, `backend`, `robot`, `doorway_look_first` | The setting the pair was run with. |
+| `pair_id` | The pair; empty on `mean`, `sd` and `n` rows. |
+| `<metric>_difference` | Adaptive minus fixed_order; empty if either run has no value. On `n` rows, the number of pairs that had a difference. |
+
 ## Reproducibility
 
 Run manifests record run/controller IDs, complete policy/Nav2 configuration,
@@ -346,7 +413,11 @@ fabricate results.
 
 From the repository root, run `python3 -m experiments.run_pair --scenario blocked-room-2`,
 then `python3 -m experiments.metrics`. Each invocation creates a pair under
-`experiments/outputs/pair-<id>/`. Metrics summarises logs with a pair ID.
+`experiments/outputs/pair-<id>/`. Metrics summarises logs with a pair ID; it
+lists runs it cannot use in `excluded_runs.csv` and carries on (see [Metrics](#metrics)).
+For repeats, run the same pair command several times, then run
+`python3 -m experiments.metrics` once: `aggregate.csv` summarises the repeats and
+`paired_differences.csv` compares the two runs of each pair.
 Run a Gazebo pair in the built Jazzy workspace with
 `python3 -m experiments.ros_pair --scenario s1`. Supported scenarios are S1,
 S2 (walking people), S3 (temporary trolley removal), S4, S5 and S6. Each leg starts its own Gazebo and Nav2 stack with the same `--seed` (default 1).
@@ -356,7 +427,8 @@ On a VM whose headless EGL renderer fails to initialise LiDAR, use
 For S3 the Gazebo runner enables `doorway_look_first` for both legs. Override it
 with `--no-doorway-look-first`. Each manifest records the robot, navigation
 setting, scheduled removal and first confirmed absence of the trolley. Check
-`room_2_delivered_after_removal` for the recovery outcome. A Gazebo checkout
+`room_2_delivered_after_removal` for the recovery outcome (`summary.csv` reports it
+as `s3_room_2_after_removal`). A Gazebo checkout
 with the pending S3 scenario refuses to start. The mock models the scheduled
 removal and has no map persistence.
 
@@ -364,7 +436,9 @@ The runner allows 15 s after the scenario deadline to observe terminal responses
 The request deadline itself stays the same. Compare delivery phases using
 `delivery_completion_seconds` (readiness to last delivery). The existing
 `run_completion_seconds` includes startup. Both require all requests to be
-delivered. Outside a Git checkout the revision and dirty flag are null.
+delivered. When not everything can be delivered (S4, S6), compare
+`last_delivery_seconds` and `all_terminal_seconds` instead. Outside a Git
+checkout the revision and dirty flag are null.
 
 Both policies in a pair enforce the same provisional 180 s limit per submission.
 Adaptive can also cancel earlier on persistent blockage evidence. A
