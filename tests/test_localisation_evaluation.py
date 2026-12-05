@@ -22,4 +22,12 @@ else:
             / "experiments/localisation_evaluation")
     )
 
-    from test_evaluate_trajectory import TestTrajectoryEvaluation
+    from test_evaluate_trajectory import (  # noqa: F401
+        TestEventTimeMatching,
+        TestRecorderWarnings,
+        TestRobotChoice,
+        TestRobotFootprintAndClearance,
+        TestRobotMismatch,
+        TestTrajectoryEvaluation,
+        TestTrialSummary
+    )

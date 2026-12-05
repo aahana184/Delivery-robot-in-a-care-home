@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from shapely.geometry import box, Point, LineString
 from shapely.affinity import rotate, translate
-from robot_footprint import get_default_robot, get_robot_footprint
+from robot_footprint import resolve_robot, get_robot_footprint
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -21,6 +21,10 @@ GROUND_TRUTH_FILE = (
 # Convert SLAM map coordinates into Gazebo world coordinates
 OFFSET_X = -3.1
 OFFSET_Y = -4.0
+
+# A typed start or end time may differ from the recorded event by up to
+# this many seconds (people copy times by hand from the log).
+EVENT_TIME_TOLERANCE_S = 0.5
 
 # Robot collision footprint in metres
 ROBOT_X_MIN = -0.102
@@ -291,6 +295,111 @@ def summarise_results(results):
     return summary
 
 
+def load_navigation_events(data_dir):
+    """Read navigation_events.jsonl, or return None if the file is missing."""
+    events_file = data_dir / "navigation_events.jsonl"
+
+    if not events_file.exists():
+        return None
+
+    with events_file.open() as file:
+        return [json.loads(line) for line in file if line.strip()]
+
+
+def _format_times(times):
+    return ", ".join(f"{t:.3f}" for t in times) if times else "none"
+
+
+def find_goal(events, start_time, tolerance=EVENT_TIME_TOLERANCE_S):
+    """Find the goal whose recorded start time is nearest to start_time.
+
+    Returns (goal_id, goal_stamp). Raises ValueError if no goal starts
+    within the tolerance, or if two different goals share that time.
+    """
+    stamps = sorted({event["goal_stamp"] for event in events})
+
+    if not stamps:
+        raise ValueError(
+            "No navigation goals were recorded, so the start time "
+            "cannot be matched."
+        )
+
+    nearest = min(stamps, key=lambda stamp: abs(stamp - start_time))
+
+    if abs(nearest - start_time) > tolerance:
+        close = sorted(stamps, key=lambda stamp: abs(stamp - start_time))[:3]
+        raise ValueError(
+            f"Start time {start_time:.3f} s does not match any recorded "
+            f"goal (allowed difference {tolerance} s). "
+            f"Nearest goal start times: {_format_times(sorted(close))}."
+        )
+
+    goal_ids = {
+        event["goal_id"] for event in events
+        if event["goal_stamp"] == nearest
+    }
+
+    if len(goal_ids) != 1:
+        raise ValueError(
+            f"{len(goal_ids)} different goals share the start time "
+            f"{nearest:.3f} s, so the goal is ambiguous."
+        )
+
+    return next(iter(goal_ids)), nearest
+
+
+def find_terminal_event(events, goal_id, end_time,
+                        tolerance=EVENT_TIME_TOLERANCE_S):
+    """Find the finishing status (succeeded, canceled, aborted) of a goal.
+
+    Returns the event nearest to end_time, or None if the goal never
+    finished. Raises ValueError if it finished, but not near end_time.
+    """
+    terminal = [
+        event for event in events
+        if event["goal_id"] == goal_id and event["status"] in (4, 5, 6)
+    ]
+
+    if not terminal:
+        return None
+
+    nearest = min(
+        terminal,
+        key=lambda event: abs(event["received_sim_time"] - end_time)
+    )
+
+    if abs(nearest["received_sim_time"] - end_time) > tolerance:
+        times = sorted(event["received_sim_time"] for event in terminal)
+        raise ValueError(
+            f"End time {end_time:.3f} s does not match when the goal "
+            f"finished (allowed difference {tolerance} s). "
+            f"Recorded finish times: {_format_times(times)}."
+        )
+
+    return nearest
+
+
+def snap_times_to_events(data_dir, start_time, end_time):
+    """Replace typed start and end times with the recorded event times.
+
+    If there is no events file, or the goal never finished, the typed
+    times are returned unchanged. Raises ValueError for a time that is
+    not close to any recorded event.
+    """
+    events = load_navigation_events(data_dir)
+
+    if events is None:
+        return start_time, end_time
+
+    goal_id, goal_stamp = find_goal(events, start_time)
+    terminal = find_terminal_event(events, goal_id, end_time)
+
+    if terminal is None:
+        return goal_stamp, end_time
+
+    return goal_stamp, terminal["received_sim_time"]
+
+
 def evaluate_navigation_outcome(data_dir, results,
                                 start_time, end_time, room):
 
@@ -302,42 +411,16 @@ def evaluate_navigation_outcome(data_dir, results,
         "inside_room": None
     }
 
-    events_file = data_dir / "navigation_events.jsonl"
+    events = load_navigation_events(data_dir)
 
-    if not events_file.exists():
+    if events is None:
         return outcome
 
-    with events_file.open() as file:
-        events = [json.loads(line) for line in file if line.strip()]
+    goal_id, _ = find_goal(events, start_time)
+    terminal = find_terminal_event(events, goal_id, end_time)
 
-    goal_ids = {
-        event["goal_id"]
-        for event in events
-        if math.isclose(
-            event["goal_stamp"], start_time,
-            rel_tol=0, abs_tol=0.001
-        )
-    }
-
-    if len(goal_ids) != 1:
+    if terminal is None:
         return outcome
-
-    goal_id = next(iter(goal_ids))
-
-    terminal_events = [
-        event for event in events
-        if event["goal_id"] == goal_id
-        and event["status"] in (4, 5, 6)
-        and start_time <= event["received_sim_time"] <= end_time + 0.001
-    ]
-
-    if not terminal_events:
-        return outcome
-
-    terminal = max(
-        terminal_events,
-        key=lambda event: event["received_sim_time"]
-    )
 
     outcome["navigation_status"] = {
         4: "SUCCEEDED",
@@ -397,6 +480,27 @@ def evaluate_navigation_outcome(data_dir, results,
     return outcome
 
 
+def check_robot_matches(data_dir, robot):
+    """Refuse to evaluate a recording made with a different robot."""
+    metadata_file = data_dir / "metadata.json"
+
+    if not metadata_file.exists():
+        raise ValueError(
+            "Recording metadata is missing. "
+            "Robot identity cannot be verified."
+        )
+
+    with metadata_file.open() as file:
+        metadata = json.load(file)
+
+    if metadata.get("robot") != robot:
+        raise ValueError(
+            f"Robot mismatch: recording uses "
+            f"{metadata.get('robot')}, "
+            f"but evaluation requested {robot}."
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Evaluate robot navigation performance"
@@ -410,7 +514,9 @@ def main():
             "carehome_delivery_robot",
             "turtlebot3_burger"
         ],
-        default=get_default_robot()
+        default=None,
+        help="Robot of the recording. If not given, CAREHOME_ROBOT is "
+             "used, then the default in robots.json."
     )
     parser.add_argument(
         "--room",
@@ -425,24 +531,25 @@ def main():
     if args.end_time <= args.start_time:
         raise ValueError("End time must be after start time")
 
+    robot, _ = resolve_robot(args.robot)
+
     data_dir = BASE_DIR / "data" / args.trial
-    metadata_file = data_dir / "metadata.json"
+    check_robot_matches(data_dir, robot)
 
-    if not metadata_file.exists():
-        raise ValueError(
-            "Recording metadata is missing. "
-            "Robot identity cannot be verified."
+    try:
+        start_time, end_time = snap_times_to_events(
+            data_dir, args.start_time, args.end_time
+        )
+    except ValueError as error:
+        raise SystemExit(f"Error: {error}")
+
+    if (start_time, end_time) != (args.start_time, args.end_time):
+        print(
+            f"Using recorded event times: start {start_time:.3f} s "
+            f"(typed {args.start_time:.3f}), end {end_time:.3f} s "
+            f"(typed {args.end_time:.3f})"
         )
 
-    with metadata_file.open() as file:
-        metadata = json.load(file)
-
-    if metadata.get("robot") != args.robot:
-        raise ValueError(
-            f"Robot mismatch: recording uses "
-            f"{metadata.get('robot')}, "
-            f"but evaluation requested {args.robot}."
-        )
     results_dir = BASE_DIR / "results" / args.trial
 
     rows = load_trajectory(
@@ -454,31 +561,31 @@ def main():
     )
 
     obstacles = load_obstacles()
-    footprint = get_robot_footprint(args.robot)
+    footprint = get_robot_footprint(robot)
 
     results = evaluate_samples(
         rows,
         plans,
         obstacles,
-        args.start_time,
-        args.end_time,
+        start_time,
+        end_time,
         footprint
     )
 
     summary = summarise_results(results)
-    summary["robot"] = args.robot
+    summary["robot"] = robot
 
     summary.update(evaluate_navigation_outcome(
         data_dir,
         results,
-        args.start_time,
-        args.end_time,
+        start_time,
+        end_time,
         args.room
     ))
 
-    summary["start_time_s"] = args.start_time
-    summary["end_time_s"] = args.end_time
-    summary["duration_s"] = args.end_time - args.start_time
+    summary["start_time_s"] = start_time
+    summary["end_time_s"] = end_time
+    summary["duration_s"] = end_time - start_time
 
     results_dir.mkdir(parents=True, exist_ok=True)
 
