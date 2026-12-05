@@ -25,7 +25,7 @@ def generate_launch_description():
     arg = LaunchConfiguration
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='care_home_blocked',
-                              choices=['care_home', 'care_home_blocked', 'care_home_all_blocked']),
+                              choices=['care_home', 'care_home_blocked', 'care_home_all_blocked', 'care_home_people']),
         DeclareLaunchArgument('robot', default_value=default_robot(), choices=robot_names()),
         DeclareLaunchArgument('doorway_look_first', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('gui', default_value='false'),

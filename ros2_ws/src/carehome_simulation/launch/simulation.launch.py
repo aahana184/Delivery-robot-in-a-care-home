@@ -63,7 +63,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("gui", default_value="false"),
         DeclareLaunchArgument("world", default_value="minimal_room",
-                             choices=["minimal_room", "care_home", "care_home_blocked", "care_home_all_blocked"]),
+                             choices=["minimal_room", "care_home", "care_home_blocked", "care_home_all_blocked", "care_home_people"]),
         DeclareLaunchArgument("robot", default_value=default_robot(), choices=robot_names(),
                               description="Robot model to simulate (config/robots.json)"),
         OpaqueFunction(function=launch_simulation),

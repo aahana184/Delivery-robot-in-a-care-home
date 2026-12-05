@@ -129,10 +129,9 @@ class ShippedScenariosTest(unittest.TestCase):
                 parsed = load_scenario(SCENARIOS / f'{name}.json', known_destinations=ROOMS)
                 self.assertEqual(parsed.name, name)
 
-    def test_unbuilt_scenarios_are_marked_pending(self):
-        self.assertIn('pending', load_scenario(SCENARIOS / 's2.json').metadata)
-        for name in ('s1', 's3', 's4', 's5', 's6'):
-            self.assertNotIn('pending', load_scenario(SCENARIOS / f'{name}.json').metadata)
+    def test_no_scenario_is_pending(self):
+        for i in range(1, 7):
+            self.assertNotIn('pending', load_scenario(SCENARIOS / f's{i}.json').metadata)
 
     def test_s3_clears_the_trolley_after_three_minutes(self):
         parsed = load_scenario(SCENARIOS / 's3.json', known_destinations=ROOMS)

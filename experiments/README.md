@@ -249,6 +249,10 @@ labels. Record physical arrival independently alongside delivery events; the
 runner does not yet automate that evidence. Retain bags and exact configurations
 for evaluation, including the original readiness epoch and obstacle timing.
 
+Aahana's S3 removal trigger is in the request sender (it removes the trolley 180 s
+after the grant), `s3_recovery_check` checks a by-hand S3 run, and the S2 people
+world is `care_home_people`, moved by `people_walker`.
+
 ## Recorded custom-robot result and limits
 
 One fixed-config fresh mission on 1 December 2026 reached
@@ -381,8 +385,8 @@ Scenario files live in ros2_ws/src/carehome_task_manager/config/scenarios/ (S1 t
 Scenarios:
 
 - S1, world care_home: clear run; adaptive and baseline should match.
-- S2, world care_home_people: walking people (PENDING world not built yet).
-- S3, world care_home_blocked: temporary blockage; the sender removes the Room 2 trolley from Gazebo 180 s after the grant, confirms it is gone with gz model --list, and retries a failed removal up to 3 times (parameters gz_world, default carehome, and trolley_model, default doorway_trolley). The sender must run with the simulator's GZ_PARTITION, or the gz call cannot reach it, and it refuses to start S3 if it missed the grant event. Record S3 with the navigation launch setting doorway_look_first:=true (off by default), e.g. ros2 launch carehome_navigation delivery_navigation.launch.py world:=care_home_blocked doorway_look_first:=true; without it SLAM keeps the old trolley cells and retries still see Room 2 as blocked. The paired runner records verified absence and the subsequent Room 2 delivery outcome.
+- S2, world care_home_people: two people walk the corridor in opposite directions at 0.4 m/s; short blocks should not cause reordering. Start ros2 run carehome_task_manager people_walker alongside the run, in the simulator's GZ_PARTITION. The experiment runner does not run S2 yet.
+- S3, world care_home_blocked: temporary blockage; the sender removes the Room 2 trolley from Gazebo 180 s after the grant, confirms it is gone with gz model --list, and makes up to 3 removal attempts (parameters gz_world, default carehome, and trolley_model, default doorway_trolley). The sender must run with the simulator's GZ_PARTITION, or the gz call cannot reach it, and it refuses to start S3 if it missed the grant event. Record S3 with the navigation launch setting doorway_look_first:=true (off by default), e.g. ros2 launch carehome_navigation delivery_navigation.launch.py world:=care_home_blocked doorway_look_first:=true; without it SLAM keeps the old trolley cells and retries still see Room 2 as blocked. The paired runner records verified absence and the subsequent Room 2 delivery outcome. For a by-hand run, check the result with ros2 run carehome_task_manager s3_recovery_check --ros-args -p use_sim_time:=true, started before readiness is granted: it passes only if every request is delivered and Room 2 is delivered after the removal (exit 0 pass, 1 fail, 2 configuration error).
 - S4, world care_home_blocked: urgent Room 2 blocked for the whole run.
 - S5, world care_home: urgent request arrives 30 s in (a control, because both controllers pick the same order).
 - S6, world care_home_all_blocked: all three doorways blocked for the whole run, so nothing can be delivered. Fixed order retries the selected request up to its attempt budget. Both policies enforce the per-request deadline.
