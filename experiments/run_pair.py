@@ -6,7 +6,7 @@ import platform
 from collections import deque
 from pathlib import Path
 
-from experiments.scenario_input import BLOCKED_ROOMS, ROOM_COSTS, git_provenance, load
+from experiments.scenario_input import BLOCKED_ROOMS, ROOM_COSTS, SCENARIO_NAMES, git_provenance, load
 from dataclasses import asdict, replace
 from uuid import uuid4
 
@@ -120,7 +120,10 @@ def run(pair_id, scenario, mode, policy, scenario_input=None, *, output=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scenario", choices=[*SCENARIOS, "s1", "s2", "s3", "s4", "s5", "s6"], default="blocked-room-2")
+    parser.add_argument("--scenario", choices=[*SCENARIOS, *SCENARIO_NAMES], default="blocked-room-2",
+                        help="a legacy control (clear, blocked-room-2) or a numbered scenario; s3_60 and "
+                             "s3_300 are S3 with the trolley removed after 60 s and 300 s, s7 is an "
+                             "urgent request behind a blocked lower-priority room")
     parser.add_argument("--scenario-zip", type=Path, help="Aahana branch archive (before merge)")
     parser.add_argument("--attempt-timeout-s", type=float, default=PolicyConfig().attempt_timeout_s)
     parser.add_argument("--output", type=Path, help="directory for paired logs")

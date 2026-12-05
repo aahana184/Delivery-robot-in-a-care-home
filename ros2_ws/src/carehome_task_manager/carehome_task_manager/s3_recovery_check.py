@@ -16,6 +16,13 @@ publishes ownership every run-clock second), so it only ends the check when no
 new simulation time has arrived for that long. The wait for readiness and for
 mission exploration is covered too, and a slow but running simulation is never
 cut off.
+
+Parameters: scenario (default s3) names the scenario file to check against. Any
+scenario with a trolley_clear_after_s value works, so use scenario:=s3_60 or
+scenario:=s3_300 for the runs with the trolley removed after 60 s or 300 s; the
+removal time, the requests and request_timeout_s are all read from that file.
+scenario_file gives the file's path directly instead. blocked_room (default
+room_2) is the room behind the trolley.
 """
 import json
 import sys
@@ -53,6 +60,7 @@ def scenario_path(scenario, scenario_file):
 class RecoveryCheck(Node):
     def __init__(self):
         super().__init__('s3_recovery_check')
+        # s3, s3_60, s3_300 or any other scenario with a trolley_clear_after_s value.
         scenario = self.declare_parameter('scenario', 's3').value
         scenario_file = self.declare_parameter('scenario_file', '').value
         self.blocked_room = self.declare_parameter('blocked_room', 'room_2').value

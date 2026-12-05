@@ -119,5 +119,54 @@ class AllFinishedTest(unittest.TestCase):
         self.assertFalse(all_finished([(ROOM2, 'ACTIVE', 1.0, '')], S3.requests))
 
 
+class RemovalTimeVariantsTest(unittest.TestCase):
+    """s3_60 and s3_300 are judged like s3, each with its own removal time."""
+
+    SCENARIOS = ROOT / 'ros2_ws/src/carehome_task_manager/config/scenarios'
+
+    def statuses(self, scenario, room2_at):
+        result = []
+        for request in scenario.requests:
+            at = room2_at if request.destination_id == 'room_2' else GRANT + 50
+            result.append((request.request_id, 'ACTIVE', GRANT + 5, ''))
+            result.append((request.request_id, 'DELIVERED', at, ''))
+        return result
+
+    def test_variants_carry_their_removal_time_and_the_s3_requests(self):
+        for name, clear in (('s3_60', 60), ('s3_300', 300)):
+            with self.subTest(scenario=name):
+                scenario = load_scenario(self.SCENARIOS / f'{name}.json')
+                self.assertEqual(scenario.name, name)
+                self.assertEqual(scenario.metadata['trolley_clear_after_s'], clear)
+                self.assertEqual(scenario.metadata['request_timeout_s'], S3.metadata['request_timeout_s'])
+                self.assertEqual(scenario.metadata['world'], S3.metadata['world'])
+                self.assertEqual([(r.destination_id, r.priority, r.send_at_s) for r in scenario.requests],
+                                 [(r.destination_id, r.priority, r.send_at_s) for r in S3.requests])
+                self.assertNotIn('pending', scenario.metadata)
+
+    def test_room_2_must_be_delivered_after_each_variants_own_removal(self):
+        for name, clear in (('s3_60', 60.0), ('s3_300', 300.0)):
+            scenario = load_scenario(self.SCENARIOS / f'{name}.json')
+            with self.subTest(scenario=name):
+                after = evaluate(self.statuses(scenario, GRANT + clear + 40), scenario.requests,
+                                 'room_2', GRANT, clear)
+                self.assertTrue(after['passed'], after['problems'])
+                self.assertEqual(after['removal_time'], GRANT + clear)
+                before = evaluate(self.statuses(scenario, GRANT + clear - 1), scenario.requests,
+                                  'room_2', GRANT, clear)
+                self.assertFalse(before['passed'])
+                self.assertTrue(any('before the trolley removal' in p for p in before['problems']))
+
+    def test_a_delivery_between_the_two_removal_times_passes_only_the_early_variant(self):
+        early = load_scenario(self.SCENARIOS / 's3_60.json')
+        late = load_scenario(self.SCENARIOS / 's3_300.json')
+        at = GRANT + 200
+        self.assertTrue(evaluate(self.statuses(early, at), early.requests, 'room_2', GRANT, 60.0)['passed'])
+        self.assertFalse(evaluate(self.statuses(late, at), late.requests, 'room_2', GRANT, 300.0)['passed'])
+
+    def test_s7_has_no_trolley_removal_for_the_recovery_check(self):
+        self.assertNotIn('trolley_clear_after_s', load_scenario(self.SCENARIOS / 's7.json').metadata)
+
+
 if __name__ == '__main__':
     unittest.main()
