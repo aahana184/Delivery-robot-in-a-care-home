@@ -79,7 +79,10 @@ class RecoveryCheckNodeTests(unittest.TestCase):
 
     def test_stall_timer_restarts_whenever_the_run_clock_moves(self):
         node = self.node
-        start = node.progress_wall
+        # A whole-number start keeps start + limit - start exactly limit. With a
+        # real time.monotonic() value the sum can round down a hair, and the test
+        # then failed whenever the clock was just below a power of two.
+        node.progress_wall = start = 1000.0
         limit = node.timeout_s
         self.assertFalse(node.stalled(start + limit - 1))
         self.assertTrue(node.stalled(start + limit))
@@ -94,7 +97,7 @@ class RecoveryCheckNodeTests(unittest.TestCase):
 
     def test_keep_waiting_stops_when_finished_past_the_limit_or_stalled(self):
         node = self.node
-        start = node.progress_wall
+        node.progress_wall = start = 1000.0  # exact sums; see the stall timer test
         self.assertTrue(node.keep_waiting(start + 1))
         self.assertFalse(node.keep_waiting(start + node.timeout_s))
         node._on_ownership(SimpleNamespace(run_id='run-1', timestamp=GRANT + 900 + 61))
