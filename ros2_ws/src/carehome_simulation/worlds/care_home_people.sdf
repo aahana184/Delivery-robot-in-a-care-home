@@ -38,6 +38,11 @@
     <include>
       <uri>model://care_home</uri>
     </include>
+    <!-- Two walking people for S2, moved by people_walker (carehome_task_manager).
+         They have a visual and no collision: the GPU lidar sees visuals, and a
+         person that is moved by setting its pose would otherwise shove the robot or
+         be knocked away. people_walker records the closest robot-person distance
+         and makes a person wait while the robot is just ahead of them. -->
     <model name="person_1">
       <pose>-0.5 -5 0.85 0 0 0</pose>
       <link name="body">
@@ -49,9 +54,6 @@
             <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
           </inertia>
         </inertial>
-        <collision name="collision">
-          <geometry><cylinder><radius>0.25</radius><length>1.7</length></cylinder></geometry>
-        </collision>
         <visual name="visual">
           <geometry><cylinder><radius>0.25</radius><length>1.7</length></cylinder></geometry>
           <material><ambient>0.2 0.4 0.8 1</ambient><diffuse>0.2 0.4 0.8 1</diffuse></material>
@@ -59,7 +61,7 @@
       </link>
     </model>
     <model name="person_2">
-      <pose>0.5 5 0.85 0 0 0</pose>
+      <pose>0.5 2.6 0.85 0 0 0</pose>
       <link name="body">
         <gravity>false</gravity>
         <inertial>
@@ -69,9 +71,6 @@
             <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
           </inertia>
         </inertial>
-        <collision name="collision">
-          <geometry><cylinder><radius>0.25</radius><length>1.7</length></cylinder></geometry>
-        </collision>
         <visual name="visual">
           <geometry><cylinder><radius>0.25</radius><length>1.7</length></cylinder></geometry>
           <material><ambient>0.8 0.4 0.2 1</ambient><diffuse>0.8 0.4 0.2 1</diffuse></material>

@@ -94,6 +94,10 @@ def calculate(path):
                    urgent_success_rate=fraction(len(delays), len(urgent)),
                    urgent_mean_delay_seconds=mean(delays) if delays else None,
                    urgent_nonterminal=sum(r["state"] not in TERMINAL for r in urgent))
+    people = manifest.get("people") or {}
+    summary.update(closest_person_centre_m=people.get("closest_centre_m"),
+                   closest_person_clearance_m=people.get("closest_clearance_m"),
+                   person_waits=people.get("waits"))
     for state in ("FAILED", "REJECTED", "CANCELLED"):
         summary["urgent_" + state.lower()] = sum(r["state"] == state for r in urgent)
     return summary, rows

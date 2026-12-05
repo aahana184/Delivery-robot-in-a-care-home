@@ -5,18 +5,36 @@ test-fixture room poses in config/carehome_destinations.json and reads the
 detector's evidence on `delivery/blockage`. It starts with no readiness grant
 and no requests: a mission controller (or a test) must grant DELIVERY ownership
 and publish requests. Exploration is not part of this launch.
+
+With world:=care_home_people it also starts people_walker, which walks the two S2
+people once readiness is granted. If CAREHOME_LOG_DIR is set, the walker keeps a
+summary (including the closest robot-person distance) in people.json there.
 """
+import os
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
-from carehome_simulation.robots import default_robot, robot_names
+from carehome_simulation.robots import circumscribed_radius, default_robot, robot_names, robot_profile
+
+
+def people_walker(context):
+    """The S2 people walker, only for the people world."""
+    if LaunchConfiguration('world').perform(context) != 'care_home_people':
+        return []
+    robot = robot_profile(LaunchConfiguration('robot').perform(context))
+    log_dir = os.environ.get('CAREHOME_LOG_DIR', '')
+    return [Node(package='carehome_task_manager', executable='people_walker',
+                 name='people_walker', output='screen',
+                 parameters=[{'use_sim_time': True,
+                              'robot_radius_m': circumscribed_radius(robot),
+                              'summary_file': str(Path(log_dir) / 'people.json') if log_dir else ''}])]
 
 
 def generate_launch_description():
@@ -71,4 +89,5 @@ def generate_launch_description():
                  'destinations_file': destinations,
                  'no_progress_s': ParameterValue(arg('no_progress_s'), value_type=float),
              }]),
+        OpaqueFunction(function=people_walker),
     ])

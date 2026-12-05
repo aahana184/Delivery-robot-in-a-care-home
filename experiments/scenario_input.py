@@ -9,7 +9,9 @@ from task_manager.models import DeliveryRequest
 
 PACKAGE = Path("ros2_ws/src/carehome_task_manager")
 ROOM_COSTS = {"room_2": 10, "room_1": 2, "room_3": 5}
-BLOCKED_ROOMS = {"care_home": (), "care_home_blocked": ("room_2",),
+# Rooms the mock treats as blocked in each world. The mock cannot model the S2
+# walking people, so a mock S2 pair behaves like S1; only Gazebo S2 has people.
+BLOCKED_ROOMS = {"care_home": (), "care_home_people": (), "care_home_blocked": ("room_2",),
                  "care_home_all_blocked": tuple(ROOM_COSTS)}
 
 
