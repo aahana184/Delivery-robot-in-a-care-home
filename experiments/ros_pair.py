@@ -4,10 +4,17 @@ One command runs one pair (a fixed_order leg and an adaptive leg with the same
 settings). Give several scenarios or seeds (such as --seeds 1-5) to run a batch:
 every scenario for each seed, one pair after another, carrying on after a failed
 pair. experiments/outputs/batch-<id>.jsonl records how each pair ended.
+
+The runner refuses to start while the checkout has uncommitted changes, so every
+manifest names a commit that really holds the code that ran; --allow-dirty turns
+this off. --launch-arg NAME:=VALUE (repeatable) adds a launch argument to both
+legs and is saved in each manifest as launch_args. Each leg's launch.log and
+result.jsonl are kept in the pair folder, under <leg>/navigation-check.
 """
 import argparse
 import csv
 import json
+import math
 import os
 import re
 import subprocess
@@ -19,11 +26,16 @@ from xml.etree import ElementTree
 from uuid import uuid4
 
 from experiments.metrics import pair_settings
-from experiments.scenario_input import PACKAGE, git_provenance, load
+from experiments.scenario_input import PACKAGE, SCENARIO_NAMES, git_provenance, has_trolley, load
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUTS = ROOT / "experiments/outputs"
-SCENARIOS = ("s1", "s2", "s3", "s4", "s5", "s6")
+SCENARIOS = SCENARIO_NAMES
+# Launch arguments the runner sets itself for every leg; --launch-arg may not repeat them.
+RUNNER_LAUNCH_ARGS = ("world", "gui", "rviz", "policy_mode", "request_timeout_s", "robot",
+                      "doorway_look_first", "enforce_adaptive_attempt_timeout")
+# run_pair hands the extra launch arguments to each leg's run_single in this variable (JSON).
+LAUNCH_ARGS_ENV = "PAIR_LAUNCH_ARGS"
 TERMINAL = {"DELIVERED", "FAILED", "CANCELLED", "REJECTED"}
 
 
@@ -100,6 +112,69 @@ class TrolleyWatch:
             pause()
 
 
+def map_origin_in_world(truth, mapped):
+    """Where the SLAM map frame sits in the simulator world, as (x, y, yaw).
+
+    truth is the robot's ground-truth world pose (x, y, yaw) and mapped its pose
+    in the map frame at the same moment. Room goals are map-frame points; this
+    is what turns them into world points next to the ground-truth pose.
+    """
+    yaw = truth[2] - mapped[2]
+    cos_yaw, sin_yaw = math.cos(yaw), math.sin(yaw)
+    return (truth[0] - (mapped[0] * cos_yaw - mapped[1] * sin_yaw),
+            truth[1] - (mapped[0] * sin_yaw + mapped[1] * cos_yaw), yaw)
+
+
+class Arrivals:
+    """Where the robot really was each time a request was first reported DELIVERED.
+
+    goals maps a room to its map-frame goal {"x", "y"} (the destinations file the
+    delivery stack uses). inside(room, x, y) says whether a world point lies in
+    the room (True, False, or None when the room has no bounds). origin is the
+    map frame's world pose from map_origin_in_world(); until it is known nothing
+    is recorded.
+
+    Each record holds the room, the run-clock time, the ground-truth world
+    position (x, y), the room goal moved into the same world frame (goal_x,
+    goal_y), their distance error_m and inside_room.
+
+    delivered() never raises: the first problem is kept in self.error (saved in
+    the manifest as arrivals_error) and that request simply has no entry, which
+    the metrics read as "not checked".
+    """
+
+    def __init__(self, goals, inside, origin=None):
+        self.goals = goals
+        self.inside = inside
+        self.origin = origin
+        self.records = {}
+        self.error = None
+
+    def delivered(self, request_id, room, at, pose):
+        """Record one arrival; pose is the latest ground-truth (x, y) or None if not seen yet."""
+        if request_id in self.records:
+            return
+        try:
+            if pose is None or self.origin is None:
+                return
+            x, y = float(pose[0]), float(pose[1])
+            goal = self.goals[room]
+            ox, oy, yaw = self.origin
+            goal_x = ox + goal["x"] * math.cos(yaw) - goal["y"] * math.sin(yaw)
+            goal_y = oy + goal["x"] * math.sin(yaw) + goal["y"] * math.cos(yaw)
+            values = (x, y, goal_x, goal_y, float(at))
+            if not all(math.isfinite(value) for value in values):
+                raise ValueError(f"pose, goal or time is not a finite number: {values}")
+            inside = self.inside(room, x, y)
+            self.records[request_id] = dict(
+                room=room, at=float(at), x=round(x, 3), y=round(y, 3),
+                goal_x=round(goal_x, 3), goal_y=round(goal_y, 3),
+                error_m=round(math.hypot(x - goal_x, y - goal_y), 3),
+                inside_room=None if inside is None else bool(inside))
+        except Exception as error:  # evaluation only: it must never end a run
+            self.error = self.error or f"{request_id}: {type(error).__name__}: {error}"
+
+
 def read_people(path):
     """The S2 people walker's latest summary (see people_walker.py), or None."""
     try:
@@ -142,7 +217,8 @@ def verify_pair(root):
             raise RuntimeError(f"Unexpected paired policy configuration in {paths[0]}")
         # experiments.metrics applies the same check, so a pair rejected here never
         # counts in paired_differences.csv (its runs stay in summary.csv and aggregate.csv).
-        legs.append(pair_settings(leg))
+        # A manifest written before launch_args existed had none.
+        legs.append(dict(pair_settings(leg), launch_args=leg.get("launch_args") or {}))
     for key in legs[0]:
         if legs[0][key] != legs[1][key]:
             raise RuntimeError(f"Paired Gazebo runs have different {key}")
@@ -154,6 +230,7 @@ def run_single():
     from carehome_interfaces.msg import DeliveryStatus, NavigationOwnership
     from carehome_interfaces.srv import SetDeliveryReadiness
     from carehome_navigation.navigate_to_room import RoomNavigator
+    from carehome_navigation.room_goal import inside_room
     from carehome_task_manager.request_sender import durable_qos
     from rclpy.parameter_client import AsyncParameterClient
     from rclpy.time import Time
@@ -165,6 +242,18 @@ def run_single():
     mode = os.environ["PAIR_MODE"]
     pair_id = os.environ["PAIR_ID"]
     logs = Path(os.environ["CAREHOME_LOG_DIR"])
+    launch_args = json.loads(os.environ.get(LAUNCH_ARGS_ENV) or "{}")
+    rooms = {r.request_id: r.destination_id for r in requests}
+    try:
+        # Goals: the destinations file delivery_navigation.launch.py gives the stack.
+        # Room bounds: the evaluation-only world bounds in room_goals.json.
+        config = Path(get_package_share_directory("carehome_navigation")) / "config"
+        goals = json.loads((config / "carehome_destinations.json").read_text(encoding="utf-8"))["destinations"]
+        bounds = json.loads((config / "room_goals.json").read_text(encoding="utf-8"))
+        arrivals = Arrivals(goals, lambda room, x, y: inside_room(bounds, room, x, y))
+    except Exception as error:  # evaluation only: run without arrival checks
+        arrivals = Arrivals({}, lambda room, x, y: None)
+        arrivals.error = f"setup: {type(error).__name__}: {error}"
     rclpy.init()
     node = RoomNavigator("navigate_to_pose")
     owners = []
@@ -179,6 +268,10 @@ def run_single():
             states[message.request_id] = message.state
             if message.state == "DELIVERED":
                 delivered_at.setdefault(message.request_id, message.timestamp)
+                # The latest cached ground-truth pose; never wait inside this callback.
+                truth = node.truth
+                arrivals.delivered(message.request_id, rooms[message.request_id], message.timestamp,
+                                   None if truth is None else (truth.x, truth.y))
             first_status_at.setdefault(message.request_id, message.timestamp)
 
     node.create_subscription(NavigationOwnership, "delivery/ownership", on_owner, durable_qos(1))
@@ -234,6 +327,18 @@ def run_single():
 
         if watch is not None and not watch.wait_for_answer(pause):
             raise RuntimeError("Expected the S3 doorway trolley before the readiness grant")
+        try:
+            # Evaluation only: fix the map frame in the world while the robot still stands
+            # at its start, so later arrivals can be compared with the map-frame room goals.
+            truth = node.truth_now()
+            if truth is not None:
+                t = node.tf.lookup_transform("map", "base_footprint", Time()).transform
+                q = t.rotation
+                map_yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+                arrivals.origin = map_origin_in_world((truth.x, truth.y, node.truth_yaw),
+                                                      (t.translation.x, t.translation.y, map_yaw))
+        except Exception as error:
+            arrivals.error = arrivals.error or f"map origin: {type(error).__name__}: {error}"
         grant = SetDeliveryReadiness.Request()
         g = grant.readiness
         g.run_id = owner.run_id
@@ -260,12 +365,21 @@ def run_single():
         manifest.update(seed=int(os.environ["CAREHOME_GZ_SEED"]), detector=detector_config,
                         tool_versions=versions, ros_distro=os.environ.get("ROS_DISTRO"),
                         **git_provenance(ROOT),
-                        rendering=os.environ.get("CAREHOME_GZ_RENDERING", "egl"))
+                        rendering=os.environ.get("CAREHOME_GZ_RENDERING", "egl"),
+                        launch_args=launch_args)
         def save(reason):
             manifest["first_status_after_ready_s"] = {key: t - start for key, t in first_status_at.items()}
             if watch is not None:
                 manifest.update(trolley_check_failures=watch.failed_checks,
                                 trolley_check_last_error=watch.last_error)
+            # Ground-truth pose at each first DELIVERED status (see Arrivals). A request
+            # without an entry was not checked.
+            manifest["arrivals"] = arrivals.records
+            if arrivals.origin is not None:
+                manifest["arrival_map_origin_world"] = dict(zip(("x", "y", "yaw"),
+                                                                (round(v, 4) for v in arrivals.origin)))
+            if arrivals.error is not None:
+                manifest["arrivals_error"] = arrivals.error
             manifest.update(stop_reason=reason, stopped_at=now(), final_states=states)
             manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         save("running")
@@ -336,13 +450,38 @@ def seed_range(text):
     return list(range(first, last + 1))
 
 
+def launch_arg(text):
+    """One --launch-arg item, NAME:=VALUE, as (name, value)."""
+    match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*):=([A-Za-z0-9_.,/:+-]+)", text)
+    if not match:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not NAME:=VALUE (letters, digits and _ . , / : + - only, no spaces)")
+    if match[1] in RUNNER_LAUNCH_ARGS:
+        raise argparse.ArgumentTypeError(f"{match[1]} is set by the runner itself and cannot be a --launch-arg")
+    return match[1], match[2]
+
+
+def launch_args_text(launch_args):
+    """Extra launch arguments as launch words, such as "a:=1 b:=2" (empty when none)."""
+    return " ".join(f"{name}:={value}" for name, value in launch_args.items())
+
+
 def parse_args(argv=None):
     """Read the command line. args.pairs lists (seed, scenario) in the order they run."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", nargs="+", choices=SCENARIOS, default=["s1"],
-                        help="one or more scenarios (default s1)")
+                        help="one or more scenarios (default s1); s3_60 and s3_300 are S3 with the "
+                             "trolley removed after 60 s and 300 s, s7 is an urgent request behind a "
+                             "blocked lower-priority room")
     parser.add_argument("--doorway-look-first", action=argparse.BooleanOptionalAction, default=None,
-                        help="use the doorway navigation behaviour tree (default on for S3)")
+                        help="use the doorway navigation behaviour tree (default on for scenarios "
+                             "with a trolley removal: s3, s3_60, s3_300)")
+    parser.add_argument("--launch-arg", action="append", type=launch_arg, default=[], metavar="NAME:=VALUE",
+                        help="extra launch argument for both legs of every pair (repeatable); it is added "
+                             "after the runner's own arguments and saved in each manifest as launch_args")
+    parser.add_argument("--allow-dirty", action="store_true",
+                        help="run even though the checkout has uncommitted changes (the manifests then "
+                             "say git_dirty: true and do not identify the code that ran)")
     seeds = parser.add_mutually_exclusive_group()
     # No default here: argparse could not tell "--seed 1 --seeds 2" apart from "--seeds 2".
     seeds.add_argument("--seed", type=int, help="Gazebo seed for one pair (default 1)")
@@ -354,7 +493,9 @@ def parse_args(argv=None):
         args.seeds = [seed for group in args.seeds for seed in group]
     else:
         args.seeds = [1 if args.seed is None else args.seed]
-    for option, values in (("--scenario", args.scenario), ("--seeds", args.seeds)):
+    names = [name for name, _ in args.launch_arg]
+    args.launch_args = dict(args.launch_arg)
+    for option, values in (("--scenario", args.scenario), ("--seeds", args.seeds), ("--launch-arg", names)):
         repeated = sorted(value for value, count in Counter(values).items() if count > 1)
         if repeated:
             parser.error(f"{option} lists {', '.join(map(str, repeated))} more than once")
@@ -364,19 +505,26 @@ def parse_args(argv=None):
     return parser, args
 
 
-def look_first_for(scenario, doorway_look_first):
-    """The doorway behaviour tree setting for a scenario: on for S3 unless the option says otherwise."""
-    return scenario == "s3" if doorway_look_first is None else doorway_look_first
+def look_first_for(data, doorway_look_first):
+    """The doorway behaviour tree setting for a scenario (data is its JSON content).
+
+    On for every scenario with a trolley removal (s3, s3_60, s3_300) unless the
+    option says otherwise.
+    """
+    return has_trolley(data) if doorway_look_first is None else doorway_look_first
 
 
 def run_pair(scenario, data, seed, robot, doorway_look_first=None, *, pair_id=None,
-             on_stage=lambda stage: None):
+             on_stage=lambda stage: None, launch_args=None):
     """Run the fixed_order and adaptive legs of one pair, check they match and summarise them.
 
     on_stage(name) is called before each step: fixed_order, adaptive, verify, metrics.
-    Any failure raises, as a single pair always has. Returns the pair folder.
+    launch_args ({name: value}) are extra launch arguments; both legs get the same
+    ones, after the runner's own. Any failure raises, as a single pair always has.
+    Returns the pair folder.
     """
-    look_first_arg = str(look_first_for(scenario, doorway_look_first)).lower()
+    launch_args = dict(launch_args or {})
+    look_first_arg = str(look_first_for(data, doorway_look_first)).lower()
     pair_id = pair_id or uuid4().hex
     root = OUTPUTS / ("pair-" + pair_id)
     root.mkdir(parents=True)
@@ -390,7 +538,9 @@ def run_pair(scenario, data, seed, robot, doorway_look_first=None, *, pair_id=No
                    CAREHOME_LOG_DIR=str(logs), WORLD=data["world"], CHECK="paired_delivery_experiment",
                    LAUNCH="delivery_navigation.launch.py",
                    LAUNCH_ARGS=(f"policy_mode:={mode} request_timeout_s:={float(data['request_timeout_s'])} "
-                                f"robot:={robot} doorway_look_first:={look_first_arg} enforce_adaptive_attempt_timeout:=true"))
+                                f"robot:={robot} doorway_look_first:={look_first_arg} "
+                                f"enforce_adaptive_attempt_timeout:=true {launch_args_text(launch_args)}").strip())
+        env[LAUNCH_ARGS_ENV] = json.dumps(launch_args)
         subprocess.run(["bash", "simulation/verify_navigation.sh"], env=env, cwd=ROOT, check=True)
     on_stage("verify")
     verify_pair(root)
@@ -414,14 +564,15 @@ def excluded_runs(root):
         return list(csv.DictReader(stream))
 
 
-def run_batch(pairs, scenarios, robot, doorway_look_first=None, *, run=run_pair):
+def run_batch(pairs, scenarios, robot, doorway_look_first=None, *, run=run_pair, launch_args=None):
     """Run one pair per (seed, scenario) in the given order and carry on after a failed pair.
 
     Each pair adds one JSON line to experiments/outputs/batch-<id>.jsonl as soon as
-    it ends: scenario, seed, pair folder, status (ok, failed or interrupted), the
-    step it failed in and the error. Ctrl-C saves the current pair as interrupted
-    and stops the batch. Returns the records.
+    it ends: scenario, seed, pair folder, the extra launch_args, status (ok, failed
+    or interrupted), the step it failed in and the error. Ctrl-C saves the current
+    pair as interrupted and stops the batch. Returns the records.
     """
+    launch_args = dict(launch_args or {})
     batch_id = uuid4().hex
     OUTPUTS.mkdir(parents=True, exist_ok=True)
     path = OUTPUTS / f"batch-{batch_id}.jsonl"
@@ -436,15 +587,15 @@ def run_batch(pairs, scenarios, robot, doorway_look_first=None, *, run=run_pair)
     for index, (seed, scenario) in enumerate(pairs, 1):
         pair_id = uuid4().hex
         record = dict(batch_id=batch_id, index=index, total=len(pairs), scenario=scenario, seed=seed,
-                      robot=robot, doorway_look_first=look_first_for(scenario, doorway_look_first),
-                      pair_id=pair_id, pair_folder="pair-" + pair_id,
+                      robot=robot, doorway_look_first=look_first_for(scenarios[scenario], doorway_look_first),
+                      launch_args=launch_args, pair_id=pair_id, pair_folder="pair-" + pair_id,
                       status="ok", failed_stage=None, error=None)
         stages = []  # run() adds each step's name as it starts it
         started = time.monotonic()
         print(f"Batch pair {index} of {len(pairs)}: {scenario}, seed {seed}", flush=True)
         try:
             run(scenario, scenarios[scenario], seed, robot, doorway_look_first,
-                pair_id=pair_id, on_stage=stages.append)
+                pair_id=pair_id, on_stage=stages.append, launch_args=launch_args)
         except KeyboardInterrupt:
             record.update(status="interrupted", failed_stage=stages[-1] if stages else "setup",
                           error="stopped with Ctrl-C", wall_seconds=round(time.monotonic() - started, 1))
@@ -470,6 +621,27 @@ def describe(record):
     return f"{record['status']} in {record['failed_stage']} ({record['error']})"
 
 
+def refuse_dirty_checkout(parser, allow_dirty):
+    """Exit with code 2 if the checkout has uncommitted changes, unless allow_dirty.
+
+    A manifest's git_revision only identifies the code that ran when nothing was
+    changed on top of it. Files git ignores (build, install, log, experiments/outputs)
+    do not count. A folder that is not a git checkout cannot be checked and is let
+    through with a warning.
+    """
+    dirty = git_provenance(ROOT)["git_dirty"]
+    if dirty and not allow_dirty:
+        parser.exit(2, f"{parser.prog}: the checkout {ROOT} has uncommitted changes (see git status), so the "
+                       "run manifests could not say which code ran. Commit or remove the changes, or "
+                       "give --allow-dirty to run anyway.\n")
+    if dirty:
+        print("Warning: running with uncommitted changes (--allow-dirty); manifests will say git_dirty: true",
+              file=sys.stderr, flush=True)
+    elif dirty is None:
+        print(f"Warning: could not read the git state of {ROOT}; manifests will have no git_revision",
+              file=sys.stderr, flush=True)
+
+
 def main(argv=None):
     parser, args = parse_args(argv)
     if args.single:
@@ -484,12 +656,13 @@ def main(argv=None):
     robot = os.environ.get("ROBOT") or default_robot()
     if robot not in robot_names():
         parser.error(f"Unknown robot: {robot}")
+    refuse_dirty_checkout(parser, args.allow_dirty)
     if len(args.pairs) == 1:
         # One pair, exactly as before: no batch file, and a failure stops with its error.
         seed, name = args.pairs[0]
-        run_pair(name, scenarios[name], seed, robot, args.doorway_look_first)
+        run_pair(name, scenarios[name], seed, robot, args.doorway_look_first, launch_args=args.launch_args)
     else:
-        records = run_batch(args.pairs, scenarios, robot, args.doorway_look_first)
+        records = run_batch(args.pairs, scenarios, robot, args.doorway_look_first, launch_args=args.launch_args)
         if any(r["status"] != "ok" for r in records):
             sys.exit(1)
 

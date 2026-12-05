@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 from experiments.metrics import calculate
 from experiments.run_pair import GAZEBO_LIKE_TRIP_SECONDS, run
-from experiments.scenario_input import PACKAGE, load
+from experiments.scenario_input import PACKAGE, SCENARIO_NAMES, has_trolley, load
 from task_manager.policy import PolicyConfig
 
 
@@ -156,3 +156,138 @@ class ScenarioPairTests(unittest.TestCase):
             manifest_path.write_text(json.dumps(dict(manifest, logging_error="disk full")))
             with self.assertRaisesRegex(ValueError, "disk full"):
                 calculate(path)
+
+
+class NewScenarioTests(unittest.TestCase):
+    """s7 and the S3 removal-time variants, on the mock runner."""
+
+    def rows(self, name, mode, directory):
+        data, requests = load(name, simulate_trolley=True)
+        path = run(name + "-test", name, mode, PolicyConfig(), (data, requests), output=directory)
+        summary, rows = calculate(path)
+        events = [json.loads(line) for line in path.read_text().splitlines()]
+        return summary, {row["room"]: row for row in rows}, events
+
+    def test_every_scenario_name_has_a_file_the_runners_can_load(self):
+        self.assertEqual(SCENARIO_NAMES, ("s1", "s2", "s3", "s3_60", "s3_300", "s4", "s5", "s6", "s7"))
+        for name in SCENARIO_NAMES:
+            with self.subTest(scenario=name):
+                data, requests = load(name)
+                self.assertEqual(data["scenario"], name)
+                self.assertEqual(len(requests), 3)
+                self.assertEqual(has_trolley(data), name in ("s3", "s3_60", "s3_300"))
+                self.assertTrue(all(r.request_id.startswith(name + "-") for r in requests))
+
+    def test_s3_variants_differ_from_s3_only_in_the_removal_time(self):
+        base, _ = load("s3")
+        for name, removal in (("s3_60", 60), ("s3_300", 300)):
+            with self.subTest(scenario=name):
+                data, _ = load(name)
+                self.assertEqual(data["trolley_clear_after_s"], removal)
+                for key in ("world", "request_timeout_s"):
+                    self.assertEqual(data[key], base[key])
+                self.assertEqual(set(data) - {"description"}, set(base) - {"description"})
+                plain = [{**r, "request_id": r["request_id"].replace(name, "s3")} for r in data["requests"]]
+                self.assertEqual(plain, base["requests"])
+
+    def test_s7_urgent_request_is_served_much_sooner_by_adaptive(self):
+        data, requests = load("s7")
+        urgent = next(r for r in requests if r.priority == 3)
+        self.assertEqual((data["world"], urgent.destination_id, urgent.created_at), ("care_home_blocked", "room_1", 30))
+        self.assertEqual({r.destination_id: (r.priority, r.created_at) for r in requests if r is not urgent},
+                         {"room_2": (2, 0), "room_3": (1, 0)})
+        delay = {}
+        with tempfile.TemporaryDirectory() as directory:
+            for mode in ("fixed_order", "adaptive"):
+                with self.subTest(mode=mode):
+                    summary, rooms, events = self.rows("s7", mode, directory)
+                    self.assertEqual((summary["delivered"], summary["failed"], summary["unfinished"]), (2, 1, 0))
+                    self.assertEqual(rooms["room_2"]["state"], "FAILED")
+                    starts = [(e["timestamp"], e["details"]["destination_id"]) for e in events
+                              if e["event_type"] == "goal_submitted"]
+                    # Both start with the blocked Room 2 before the urgent request exists.
+                    self.assertEqual(starts[0], (0, "room_2"))
+                    self.assertLess(starts[0][0], urgent.created_at)
+                    delay[mode] = rooms["room_1"]["terminal_at"] - urgent.created_at
+                    first_urgent_start = next(t for t, room in starts if room == "room_1")
+                    if mode == "fixed_order":
+                        # The urgent request waits until Room 2 has used all its attempts.
+                        self.assertEqual([room for _, room in starts], ["room_2"] * 3 + ["room_1", "room_3"])
+                        self.assertEqual(first_urgent_start, rooms["room_2"]["terminal_at"])
+                    else:
+                        self.assertLess(first_urgent_start, rooms["room_2"]["terminal_at"])
+                        self.assertEqual(starts.count(next(s for s in starts if s[1] == "room_1")), 1)
+        self.assertEqual(delay["adaptive"], 186)
+        self.assertEqual(delay["fixed_order"], 600)
+        self.assertGreater(delay["fixed_order"], 3 * delay["adaptive"])
+
+    def test_mock_s3_60_delivers_room_2_after_the_early_removal_in_both_policies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for mode in ("fixed_order", "adaptive"):
+                with self.subTest(mode=mode):
+                    summary, rooms, _ = self.rows("s3_60", mode, directory)
+                    self.assertEqual((summary["delivered"], summary["failed"], summary["unfinished"]), (3, 0, 0))
+                    self.assertGreaterEqual(rooms["room_2"]["terminal_at"], 60 + GAZEBO_LIKE_TRIP_SECONDS["room_2"])
+
+    def test_mock_s3_300_uses_the_late_removal_time(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for mode in ("fixed_order", "adaptive"):
+                with self.subTest(mode=mode):
+                    data, requests = load("s3_300", simulate_trolley=True)
+                    path = run("s3-300", "s3_300", mode, PolicyConfig(), (data, requests), output=directory)
+                    manifest = json.loads(path.with_name("manifest.json").read_text())
+                    self.assertEqual((manifest["blocked_until"], manifest["blocked_destinations"]), (300, ["room_2"]))
+                    summary, rows = calculate(path)
+                    room = next(row for row in rows if row["room"] == "room_2")
+                    if mode == "fixed_order":  # its third 180 s attempt is still running at 300 s
+                        self.assertEqual(room["state"], "DELIVERED")
+                        self.assertEqual(room["terminal_at"], 400 + GAZEBO_LIKE_TRIP_SECONDS["room_2"])
+                    else:
+                        # The mock sees the blockage from the first second, so adaptive has used
+                        # its three Room 2 attempts before 300 s. Gazebo attempts last longer.
+                        self.assertEqual(room["state"], "FAILED")
+                        self.assertLess(room["terminal_at"], 300)
+                    self.assertEqual(summary["delivered"], 3 if mode == "fixed_order" else 2)
+
+    def scenario_error(self, name, **changes):
+        data, _ = load("s3")
+        data = {**data, "scenario": name, **changes}
+        data = {key: value for key, value in data.items() if value is not ...}
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "branch.zip"
+            with ZipFile(archive, "w") as stream:
+                stream.writestr(f"{PACKAGE.as_posix()}/config/scenarios/{name}.json", json.dumps(data))
+            try:
+                load(name, archive)
+            except ValueError as error:
+                return str(error)
+        return None
+
+    def test_trolley_rules_follow_the_removal_time_field(self):
+        self.assertIsNone(self.scenario_error("s3_60", trolley_clear_after_s=60))
+        self.assertIsNone(self.scenario_error("s9", trolley_clear_after_s=45.5))  # any name with the field
+        for name, changes in (("s3_60", {"trolley_clear_after_s": ...}), ("s3", {"trolley_clear_after_s": ...}),
+                              ("s3_300", {"trolley_clear_after_s": 0}), ("s3_300", {"trolley_clear_after_s": None}),
+                              ("s3_60", {"trolley_clear_after_s": "60"}), ("s3_60", {"trolley_clear_after_s": True}),
+                              ("s3_60", {"world": "care_home"}), ("s9", {"world": "care_home"}),
+                              ("s9", {"trolley_clear_after_s": float("inf")})):
+            with self.subTest(name=name, changes=changes):
+                self.assertIn("positive trolley removal time", self.scenario_error(name, **changes) or "")
+
+    def test_only_the_mock_accepts_a_pending_trolley_scenario(self):
+        data, _ = load("s3_60")
+        data["pending"] = "not recorded yet"
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "branch.zip"
+            with ZipFile(archive, "w") as stream:
+                stream.writestr(f"{PACKAGE.as_posix()}/config/scenarios/s3_60.json", json.dumps(data))
+                stream.writestr(f"{PACKAGE.as_posix()}/config/scenarios/s7.json",
+                                json.dumps({**load("s7")[0], "pending": "not recorded yet"}))
+            self.assertEqual(load("s3_60", archive, simulate_trolley=True)[0]["trolley_clear_after_s"], 60)
+            for name, simulate in (("s3_60", False), ("s7", True), ("s7", False)):
+                with self.assertRaisesRegex(ValueError, "not recorded yet"):
+                    load(name, archive, simulate_trolley=simulate)
+
+
+if __name__ == "__main__":
+    unittest.main()
