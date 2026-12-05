@@ -41,7 +41,7 @@ the normal variant has all routes open. No navigation map is generated or loaded
 | Body | 0.60 × 0.50 m, 1.10 m tall | about 0.14 × 0.18 m, 0.19 m tall |
 | Drive | differential, wheels on the centre line (0.44 m apart, 0.08 m radius), four casters | differential, rear caster |
 | Turning circle | 0.39 m radius about its centre | 0.11 m |
-| Sensors | 360° LiDAR at 0.25 m (same scan characteristics as the Burger's), wheel odometry, IMU | 360° LiDAR at 0.18 m, wheel odometry, IMU |
+| Sensors | 360° LiDAR at 0.25 m with an 8 m range, wheel odometry, IMU | 360° LiDAR at 0.18 m with a 3.5 m range, wheel odometry, IMU |
 | Nav2 shape | rectangle footprint, 0.70 m inflation | 0.11 m circle, 0.55 m inflation |
 
 The custom robot carries one compartment per resident room and a locked
@@ -103,6 +103,20 @@ custom robot, which needs that to cover its corners when it turns. The radius is
 one value per robot (`exploration_clearance_m`) that reaches the authority node,
 the Transition controller and the mission node from `robots.json`.
 
+**Lidar range.** The custom robot's lidar reaches 8 m; the TurtleBot's reaches
+3.5 m. SLAM Toolbox's `max_laser_range` follows the selected robot:
+`config/slam.yaml` keeps the shared settings with 3.5 m, and
+`config/slam_robots/carehome_delivery_robot.yaml` overrides only that one value
+with 8.0. `mapping.launch.py` merges the two (`carehome_simulation/slam_params.py`)
+and starts SLAM with the merged file; `mission.launch.py` reads the same merged
+settings. The SLAM limit must equal the sensor's real maximum, because
+no-return rays clear free space up to it; `robots.json` lists the value as
+`lidar_max_range_m` and `tests/test_slam_params.py` checks that the model, the
+robot list and the merged SLAM settings agree. Scan count, rate, minimum range,
+resolution and noise are unchanged, and so are the Nav2 costmap ranges
+(2.4–3.0 m), every clearance and every safety check. The three missions below
+were recorded before this change; run 3 tested the same 8 m range.
+
 **Status on 5 December 2026.** One recorded custom-robot mission handed over and
 delivered all three rooms (1–2 December, older code; see
 [experiments/README.md](../experiments/README.md#recorded-end-to-end-missions)).
@@ -135,12 +149,62 @@ Two limits explain this:
   every room is observed.
 
 Lowering the clearance, the tracking allowance or the half-cell term would weaken
-the any-heading safety guarantee, so none of them was changed. What would help:
-a longer-range lidar model for the custom robot (it improved the map in run 3),
-and exploration paths that pass through doorways closer to the centre. Until
-then a full mission with the custom robot hands over only sometimes; the
-TurtleBot completed the chain on 30 November. The paired delivery experiments
-are not affected: they use the custom robot with fixture room coordinates.
+the any-heading safety guarantee, so none of them was changed. The 8 m lidar
+alone was not enough (run 3 still ended PARTIAL). With the 8 m lidar and
+corridor first together, all four fresh missions handed over and delivered (see
+the results after the next paragraph). The paired delivery experiments
+do not explore (they use the custom robot with fixture room coordinates), but
+they do build a fresh SLAM map, so the 8 m lidar changes their maps and
+costmaps: see [experiments/README.md](../experiments/README.md#reproducibility).
+
+**Corridor first (added after these runs).**
+In run 3 the robot drove into Room 2 because a goal there was the nearest, and
+afterwards no exit path passed the path check. Exploration now tries the goals
+it can reach without passing a gap narrower than the stopping disc (clearance
+plus the 0.2 m stop tolerance: 0.62 m for the custom robot) before the others.
+For the custom robot those are the corridor goals; goals inside the 1.2 m-door
+rooms are marked `narrow` and held back while a corridor goal can still be
+tried. The hold ends once each corridor goal has been tried with no map change
+near it since, or its pose or 0.5 m region has used its 3 attempts; a cooldown
+does not end it. Once it has ended, room goals rank on attempts and path length
+like any other goal, so a corridor goal that keeps reappearing at a new pose in
+a used-up region cannot keep them waiting. Each frontier with no corridor-side stand-off also gets a
+`look_in` goal: the nearest corridor-side stopping position, facing the frontier,
+so the room is observed through its door (at most six per survey, 0.5 m apart).
+Look-ins are ordinary stand-offs in the same stopping-disc and route sets, and
+preflight and every path check are unchanged. On the run 3 grids, from the
+corridor, this gives 32 corridor goals, 64 room goals and look-ins at all three
+room doors; 4-connected lattice paths to the look-ins pass the unchanged
+`validate_planning_path` check (`tests/test_corridor_first.py`). This is a
+per-robot setting, `exploration_corridor_first` in `robots.json`: on for the
+custom robot, off for the TurtleBot, whose exploration is exactly as before.
+While room goals are held for a corridor goal that is cooling down, exploration
+waits without running down its 15 s "nothing left to try" window, so the room
+goals still get their full chance once the hold ends.
+
+**Result with both changes (5 December 2026, commit 18b29dd).** Four fresh
+custom-robot missions in world `care_home`, each with the same scripted stand-in
+for the operator's labels and the S1 requests, all handed over and delivered:
+
+| Mission | Delivery granted (s after launch) | Labels accepted | Delivered | Exploration goals (succeeded / failed) |
+| --- | --- | --- | --- | --- |
+| 1 | 249 | all three | 3/3 | 12 / 9 |
+| 2 | 244 | all three | 3/3 | 11 / 12 |
+| 3 | 264 | all three | 3/3 | 10 / 13 |
+| 4 | 327 | all three | 3/3 | 14 / 7 |
+
+In mission 3, whose true path was recorded every second, the robot explored only
+from the corridor and the nurse station and entered the rooms only to deliver.
+Earlier the same day, without these changes, none of three missions handed over.
+Handover is earlier than in the 1–2 December run (657 s) because the rooms are
+seen from their doors; unexplored corners remain, as the readiness rule allows.
+This is four runs in one world with scripted labels: a success rate, not a
+guarantee. The timer fix described above came after these four runs; two more
+missions on the final commit c47f156, which includes it, also handed over (at 285 s
+and 239 s) and delivered 3/3, so six of six in all. On the same code a TurtleBot
+mission still handed over and delivered 3/3, and the paired delivery runs S1, S2,
+S3, S4 and S7 (seed 1, custom robot) all completed with every delivery inside its
+room.
 
 The rest of this section is the earlier history.
 

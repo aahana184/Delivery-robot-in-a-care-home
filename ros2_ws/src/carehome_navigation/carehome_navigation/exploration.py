@@ -138,6 +138,8 @@ class FrontierGoal:
     start_evidence: str = ''
     refined: bool = False
     sensing_evidence: str = ''
+    narrow: bool = False   # route needs a passage narrower than the stopping disc
+    look_in: bool = False  # wide-side stand-off that looks through such a passage
 
     @property
     def pose_key(self):
@@ -157,6 +159,9 @@ class Survey:
     dual_grid: bool = False
     rejections: tuple = ()
     blocked_start: str = ''
+    # Preflight held narrow (room) goals back for a wide goal that is cooling
+    # down: waiting, not "nothing left to try" (corridor first only).
+    held: bool = False
 
 
 def _subcell_goals(grid, master, position, associations, distances, *,
@@ -227,10 +232,49 @@ def _subcell_goals(grid, master, position, associations, distances, *,
     return goals
 
 
+def _wide_cells(grid, goal_safe, distances, slack=10):
+    """Stopping-disc cells the robot reaches without a passage narrower than the disc.
+
+    A 4-connected flood inside goal_safe and distances, seeded by the reachable
+    goal_safe cells within `slack` cells of route distance of the nearest one.
+    For the custom robot a 1.2 m room door is narrower than its 0.62 m stopping
+    disc, so the rooms fall outside the corridor's wide set. Empty when no
+    reachable cell fits the disc. Ranking only: it proves nothing about paths.
+    """
+    reachable={cell for cell in distances if cell in goal_safe}
+    if not reachable:return set()
+    nearest=min(distances[cell] for cell in reachable)
+    wide={cell for cell in reachable if distances[cell]<=nearest+slack}
+    queue=deque(sorted(wide))
+    while queue:
+        for other in grid.neighbours(queue.popleft()):
+            if other in reachable and other not in wide:
+                wide.add(other);queue.append(other)
+    return wide
+
+
+def _nearest_wide(grid, free, wide, limit):
+    """Free-space steps to the nearest wide cell, and that cell, for free cells within `limit`.
+
+    One breadth-first flood out of `wide` through known free cells, so it never
+    looks through a wall or unknown space. A frontier cluster's look-in is the
+    wide cell nearest to any of its cells: the first one a flood from it meets.
+    """
+    nearest={cell:(0,cell) for cell in wide}
+    queue=deque(sorted(wide))
+    while queue:
+        here=queue.popleft();depth,source=nearest[here]
+        if depth>=limit:continue
+        for other in grid.neighbours(here):
+            if other in free and other not in nearest:
+                nearest[other]=(depth+1,source);queue.append(other)
+    return nearest
+
+
 def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0,
            master=None, max_approaches=3, tracking_allowance=0.0, start_transition_m=0.5,
            remaining_transition_m=None, start_admission=None, robot_yaw=None,
-           yaw_tolerance=.4, sensing_turn=.1):
+           yaw_tolerance=.4, sensing_turn=.1, corridor_first=False):
     """Four-connected, footprint-eroded free-space reachability; unknown is blocked.
 
     A frontier is a free cell adjacent to unknown. Goals stand back in known free
@@ -314,6 +358,13 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
             if other in safe and distance+1<distances.get(other,float('inf')):
                 distances[other]=distance+1
                 heapq.heappush(queue,(distance+1,other))
+    # Corridor first: a target outside `wide` needs a passage narrower than the
+    # stopping disc (a room door for the custom robot) and is marked narrow.
+    # Off unless the robot asks for it (robots.json exploration_corridor_first);
+    # off, there is no wide set, no narrow goal and no look-in: the survey is
+    # exactly as before.
+    wide=_wide_cells(grid,goal_safe,distances) if corridor_first else set()
+    unserved,target_cells=[],set()
     remaining, goals = set(frontier), []
     rejected={'slam_endpoint':0,'master_endpoint':0,'route_or_robot_clearance':0,
               'subcell_cells':0,'subcell_samples':0,'subcell_heading':0}
@@ -354,6 +405,7 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
                     if other in free and other not in seen:
                         seen.add(other)
                         queue.append((other, depth+1, boundary))
+        targets=[]
         if candidates:
             ranked=sorted(candidates,key=lambda c:(candidates[c][0],distances[c],
                           (c[0]-cx)**2+(c[1]-cy)**2,c))
@@ -374,7 +426,42 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
                           master.fingerprint(x,y,approach_m+goal_clearance))
                 goals.append(FrontierGoal(x,y,math.atan2(fy-y,fx-x),
                              distances[target]*grid.resolution,evidence,cluster_key,
-                             start_evidence))
+                             start_evidence,narrow=bool(wide) and target not in wide))
+            target_cells.update(targets)
+        if not any(target in wide for target in targets):
+            unserved.append((cluster,cluster_key))  # only narrow stand-offs, or none
+    # Look in from the corridor before going through a narrow door. Only when
+    # some target is narrow; otherwise the survey is exactly as before (the
+    # TurtleBot's stopping disc fits the 1.2 m doors). Each cluster without a
+    # wide stand-off gets the first wide cell its free-space flood meets, facing
+    # it. Wide cells are already in goal_safe and distances: ordinary stand-offs
+    # under the same stopping-disc and route contract. Keep at most six, at
+    # least 0.5 m apart, serving the most frontier cells (nearest first in ties).
+    found={}
+    if any(g.narrow for g in goals):
+        nearest=_nearest_wide(grid,free,wide,math.ceil(6.0/grid.resolution))
+        for cluster,cluster_key in unserved:
+            reached=[(nearest[cell][0],cell) for cell in cluster if cell in nearest]
+            if not reached:continue
+            boundary=min(reached)[1];cell=nearest[boundary][1]
+            if cell in target_cells or math.dist(position,grid.world(*cell))<=goal_tolerance:
+                continue  # already a target, or the robot is already there
+            # Face the largest cluster it serves; rank it by all the cells it serves.
+            served,size,facing,key=found.get(cell,(0,0,boundary,cluster_key))
+            if len(cluster)>size:size,facing,key=len(cluster),boundary,cluster_key
+            found[cell]=(served+len(cluster),size,facing,key)
+    chosen=[]
+    for cell in sorted(found,key=lambda c:(-found[c][0],distances[c],c)):
+        if len(chosen)<6 and all(math.dist(cell,other)*grid.resolution>=.5 for other in chosen):
+            chosen.append(cell)
+    for cell in chosen:
+        _served,_size,boundary,cluster_key=found[cell]
+        x,y=grid.world(*cell);fx,fy=grid.world(*boundary)
+        evidence=('' if master is None else
+                  grid.fingerprint(x,y,approach_m+goal_clearance)+
+                  master.fingerprint(x,y,approach_m+goal_clearance))
+        goals.append(FrontierGoal(x,y,math.atan2(fy-y,fx-x),distances[cell]*grid.resolution,
+                                  evidence,cluster_key,start_evidence,look_in=True))
     if not goals and master is not None:
         goals=_subcell_goals(grid,master,position,associations,distances,
             goal_clearance=goal_clearance,route_clearance=route_clearance,
@@ -418,13 +505,40 @@ class ExplorationPolicy:
         self.blocked_start_since = None
         self.sensed = set()
 
-    def ranked_goals(self, goals):
-        """Service least-attempted regions first, shortest safe path within ties.
+    def holding(self, goals, skip=None):
+        """True while some wide goal is still open, so narrow goals wait.
 
-        Evidence churn must not indefinitely starve an unvisited region. Counts
-        never exclude distinct poses or renew pose/total/preflight budgets.
+        A wide goal stays open until its pose or its 0.5 m region reaches
+        max_attempts, it is deferred with unchanged evidence or it is sensed; a
+        cooldown (at most retry_s) does not release it. So the hold is bounded:
+        each wide goal is attempted or runs out of attempts, and evidence churn
+        that keeps making new poses in a visited region cannot renew it.
+        skip(goal) marks goals the caller cannot try in its current context
+        (the preflight negative memo); they hold nothing back.
         """
-        return sorted(goals,key=lambda g:(self.attempts.get(g.key,0),g.path_length,g.x,g.y))
+        return any(not g.narrow and self.pose_attempts.get(g.pose_key,0)<self.max_attempts
+                   and self.attempts.get(g.key,0)<self.max_attempts and not self._unchanged(g)
+                   and not (g.sensing_evidence and g.sensing_evidence in self.sensed)
+                   and not (skip and skip(g)) for g in goals)
+
+    def ranked_goals(self, goals, skip=None):
+        """Least-attempted regions first, shortest safe path within ties; while a
+        wide goal is open (holding), wide goals come before narrow ones.
+
+        Once no wide goal is open, narrow goals compete on attempts like any
+        other, so a wide goal re-created at fresh poses in an exhausted region
+        cannot starve them. Evidence churn must not indefinitely starve an
+        unvisited region. Counts never exclude distinct poses or renew
+        pose/total/preflight budgets.
+        """
+        hold=self.holding(goals,skip)
+        return sorted(goals,key=lambda g:(g.narrow and hold,self.attempts.get(g.key,0),
+                                          g.path_length,g.x,g.y))
+
+    def admissible(self, goals, skip=None):
+        """ranked_goals(goals), without narrow goals while a wide goal is open."""
+        ranked=self.ranked_goals(goals,skip)
+        return [g for g in ranked if not g.narrow] if self.holding(goals,skip) else ranked
 
     def choose(self, view, now, revision):
         if self.started is None:
@@ -459,7 +573,7 @@ class ExplorationPolicy:
         self.empty_since = None
         if self.total_attempts >= self.work_limit:
             return Choice('PARTIAL','finite exploration work budget exhausted with residual frontiers')
-        candidates = [g for g in self.ranked_goals(view.goals)
+        candidates = [g for g in self.admissible(view.goals)
                       if self.pose_attempts.get(g.pose_key, 0) < self.max_attempts and
                       not (g.sensing_evidence and g.sensing_evidence in self.sensed)]
         for goal in candidates:
@@ -470,6 +584,15 @@ class ExplorationPolicy:
                 self.deferred_since=None
                 return Choice('GOAL', 'reachable frontier in known free space', goal)
         if view.dual_grid:
+            if getattr(view,'held',False):
+                # Room goals wait for a corridor goal that is cooling down. That
+                # wait must not run down the PARTIAL window below, or the room
+                # goals would get one preflight context once the hold ends. The
+                # hold is bounded: the corridor goal is tried after its cooldown
+                # (at most retry_s) or runs out of attempts, and timeout_s bounds
+                # the run.
+                self.deferred_since=None
+                return Choice('WAIT','corridor goal cooling down; room goals held until it is tried')
             if any(self.deferred.get(g.pose_key)!=g.evidence or (
                     (initial:=self.initial_failures.get(g.pose_key)) and
                     initial[0]==g.evidence and initial[1]!=g.start_evidence)
@@ -487,12 +610,16 @@ class ExplorationPolicy:
         if goal.sensing_evidence and goal.sensing_evidence in self.sensed:return False
         if self.total_attempts>=self.work_limit or self.pose_attempts.get(goal.pose_key,0)>=self.max_attempts:
             return False
+        eligibility=goal.pose_key if goal.evidence else goal.key
+        return not self._unchanged(goal) and now>=self.eligible.get(eligibility,0)
+
+    def _unchanged(self, goal):
+        """Deferred with the same endpoint evidence, unless only the start changed."""
         unchanged=bool(goal.evidence) and self.deferred.get(goal.pose_key)==goal.evidence
         initial=self.initial_failures.get(goal.pose_key)
         if initial and initial[0]==goal.evidence and initial[1]!=goal.start_evidence:
             unchanged=False
-        eligibility=goal.pose_key if goal.evidence else goal.key
-        return not unchanged and now>=self.eligible.get(eligibility,0)
+        return unchanged
 
     def finished(self, goal, succeeded, now, *, defer_unchanged=True):
         if succeeded and goal.sensing_evidence:self.sensed.add(goal.sensing_evidence)

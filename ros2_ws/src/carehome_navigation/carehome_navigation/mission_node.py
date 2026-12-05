@@ -83,6 +83,7 @@ class MissionNode(Node):
         self.required_rooms = list(self.declare_parameter('required_destinations',
                                                          ['room_1', 'room_2', 'room_3']).value)
         self.clearance = float(self.declare_parameter('clearance_m', 0.22).value)
+        self.corridor_first = bool(self.declare_parameter('corridor_first', False).value)
         self.tracking_allowance = float(self.declare_parameter('tracking_allowance_m', 0.1).value)
         self.start_transition = float(self.declare_parameter('start_transition_max_m', 0.5).value)
         self.goal_tolerance = float(self.declare_parameter('goal_position_tolerance_m', 0.2).value)
@@ -515,6 +516,7 @@ class MissionNode(Node):
                 if snapshot is not None:
                     started=time.monotonic();self.selection_used=snapshot
                     view=survey(self.grid,position,master=snapshot.grid,clearance=self.clearance,
+                                corridor_first=self.corridor_first,
                                 goal_tolerance=self.goal_tolerance,
                                 tracking_allowance=self.tracking_allowance,
                                 start_transition_m=self.start_transition,
@@ -532,6 +534,7 @@ class MissionNode(Node):
                         'transition_episode':state.episode,
                         'candidates':[{'pose':[g.x,g.y,g.yaw],'pose_key':g.pose_key,
                                        'refined':g.refined,'sensing_evidence':g.sensing_evidence,
+                                       'narrow':g.narrow,'look_in':g.look_in,
                                        'path_length':g.path_length,
                                        'region_attempts':self.runner.policy.attempts.get(g.key,0),
                                        'frontier':g.frontier,'evidence':g.evidence,
@@ -588,6 +591,7 @@ class MissionNode(Node):
             if self.runner.outcome:
                 if view is None:
                     view = survey(self.grid, position, clearance=self.clearance,
+                                  corridor_first=self.corridor_first,
                                   goal_tolerance=self.goal_tolerance,
                                   tracking_allowance=self.tracking_allowance,
                                   start_transition_m=self.start_transition)

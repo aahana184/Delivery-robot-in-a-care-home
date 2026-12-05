@@ -124,7 +124,12 @@ only SLAM/TF and sensor/navigation observations for control. Commands are in
 
 `mapping.launch.py` includes the existing simulation and starts Jazzy SLAM
 Toolbox in online asynchronous mapping mode, with simulation time and no map/
-pose-graph input. It consumes `/scan` (`LaserScan`, `base_scan`, best-effort/
+pose-graph input. SLAM's parameters are `config/slam.yaml` merged with the
+selected robot's `config/slam_robots/<robot>.yaml` when one exists
+(`carehome_simulation.slam_params.slam_params_for`). Only `max_laser_range`
+differs: 8.0 m for the custom robot and 3.5 m for the TurtleBot, each equal to
+that robot's `/scan` `range_max` and to `lidar_max_range_m` in `robots.json`.
+It consumes `/scan` (`LaserScan`, `base_scan`, best-effort/
 volatile) and wheel odometry through TF; `/odom` (`Odometry`, reliable/volatile)
 is also available to Abdul's future Nav2 stack. `/clock` is simulated time.
 SLAM publishes `/map` (`nav_msgs/OccupancyGrid`, reliable/transient-local, frame
@@ -808,7 +813,8 @@ Distinguish records by role/clearance
 geometry/cells change; `costmap_data_stamp` links a verdict to that snapshot.
 GetCostmap stamps describe snapshot-response time, not sensor acquisition time.
 `frontier_survey` events record candidate poses/fingerprints, filtering reasons,
-input stamps and processing time. `/mission/selection_costmap` records each
+input stamps and processing time; each candidate's `narrow` and `look_in` flags
+show the corridor-first classification. `/mission/selection_costmap` records each
 complete selection input; `exploration_goal_pose.selection_costmap_stamp` links
 the dispatched pose to it. `frontier_choice` records waiting/exhaustion reasons.
 Selection never clears historical occupied cells because of observation age.
@@ -852,6 +858,30 @@ rejections and subcell work counts. A refined goal already within XY tolerance
 needs a heading change larger than the configured yaw tolerance plus SLAM's
 minimum travel heading. Successful sensing cannot repeat under unchanged local
 map evidence; existing pose/work budgets and cooldowns remain authoritative.
+
+Corridor first (only for robots with `exploration_corridor_first` true in
+`robots.json`, passed to the mission node as `corridor_first`; today the custom
+robot). `wide` is the 4-connected part of the reachable stopping-disc
+cells (clearance plus stop tolerance, clear in both grids) joined to the ones
+nearest the robot. A target outside it is `narrow`: reaching it needs a gap
+narrower than the stopping disc. Only when some target is narrow, each frontier
+cluster without a wide target gets a `look_in` goal at the wide cell nearest to
+it through known free space (within 6 m), facing it; at most six per survey,
+0.5 m apart, serving the most frontier cells, never on a target or within the
+stop tolerance of the robot. While a wide goal is still open (`holding`),
+`ranked_goals` orders by (`narrow`, region attempts, path length, x, y);
+otherwise by (region attempts, path length, x, y), as without corridor first.
+When preflight finds nothing to try because narrow goals are held for a wide
+goal that is cooling down, it returns the survey with `held` set, and `choose()`
+answers WAIT without starting its PARTIAL window.
+`admissible()`, used by `choose()` and candidate preflight,
+drops narrow goals while a wide goal is still open (its pose and its 0.5 m region
+below `max_attempts`, not deferred with unchanged evidence, not sensed, and for
+preflight not rejected in the current context); a cooldown does not release it.
+The stopping disc includes `tracking_allowance` when that is larger than the
+stop tolerance, as for every frontier goal. This changes only which
+candidates are proposed and their order: every stand-off, preflight and
+execution check is unchanged.
 
 Committed SLAM `/pose` (`map`, `base_footprint`) is paired with exact scan-time
 `odom -> base_footprint`; the live map-to-odom transform must agree numerically.

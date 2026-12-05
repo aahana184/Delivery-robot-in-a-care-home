@@ -1,7 +1,8 @@
 <?xml version="1.0" ?>
 <sdf version="1.9">
   <!-- Custom care-home delivery robot. Body 0.6 x 0.5 m, 1.1 m tall, turning about its centre.
-       Same topics, frames and LiDAR characteristics as the TurtleBot3 Burger it replaces. -->
+       Same topics and frames as the TurtleBot3 Burger it replaces. Its LiDAR has the same
+       360 beams, 5 Hz rate and noise but reaches 8 m instead of the Burger's 3.5 m. -->
   <model name="carehome_delivery_robot">
     <link name="base_footprint">
       <inertial>
@@ -217,7 +218,10 @@
     </joint>
 
     <!-- 360 degree LiDAR in the slot between the drive base and the cabinet, on the turning centre.
-         Same scan characteristics as the TurtleBot3 LDS so SLAM and costmap settings carry over.
+         Same beam count, rate, minimum range, resolution and noise as the TurtleBot3 LDS, but an
+         8 m maximum range (the LDS reaches 3.5 m). SLAM must use the same limit: it is set in
+         config/slam_robots/carehome_delivery_robot.yaml and listed as lidar_max_range_m in
+         config/robots.json. The Nav2 costmap ranges are shorter than both and are shared.
          The robot's own visuals carry a visibility flag the LiDAR mask excludes, so the four slim
          corner posts of the slot do not appear in the scan. -->
     <link name="base_scan">
@@ -254,7 +258,7 @@
           </scan>
           <range>
             <min>0.120000</min>
-            <max>3.5</max>
+            <max>8.0</max>
             <resolution>0.015000</resolution>
           </range>
           <noise>

@@ -172,6 +172,7 @@ class MissionHarness:
         node.run_id, node.map_session_id, node.filename = 'run', 'session', str(filename)
         node.required_rooms = ['room_1']
         node.clearance, node.tracking_allowance, node.start_transition = .22, .1, .5
+        node.corridor_first = False  # the TurtleBot setting (robots.json)
         node.goal_tolerance, node.goal_yaw_tolerance, node.sensing_turn = .2, .4, .1
         node.startup_timeout, node.goal_timeout, node.exploration_timeout = 300., 90., 1200.
         node.residual_readiness = ResidualReadiness(clearance=.22, tolerance=.2,

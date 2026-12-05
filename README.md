@@ -12,8 +12,9 @@ also gives the robot's position (no saved map, no map server, no AMCL). In a
 full mission the robot explores by itself until it has a route to every
 labelled room, then hands navigation over to a task manager that serves the
 delivery requests. The robot is our own model from the proposal (0.60 × 0.50 m,
-1.10 m tall, differential drive, 360° LiDAR); the TurtleBot3 Burger used earlier
-can still be selected with `robot:=turtlebot3_burger`. The research question is
+1.10 m tall, differential drive, 360° LiDAR with an 8 m range); the TurtleBot3
+Burger used earlier (3.5 m LiDAR) can still be selected with
+`robot:=turtlebot3_burger`. The research question is
 whether an adaptive task manager delivers better than a fixed-order controller
 that relies on Nav2 retries. When a room is blocked, the `adaptive` policy puts
 that request aside, serves another room and tries again later; `fixed_order`
@@ -29,7 +30,9 @@ compartment control and clinical use.
 Autonomous:
 
 - **Mapping and localisation.** SLAM Toolbox, from an empty map in every run.
-- **Exploration.** The robot picks frontier goals on the live map. It decides
+- **Exploration.** The robot picks frontier goals on the live map, corridor
+  goals first: goals behind a door too narrow for its stopping disc wait, and it
+  looks into those rooms from the corridor side of the door first. It decides
   itself when delivery may start: when every labelled room has a checked free
   route (`READY_FOR_DELIVERY_WITH_RESIDUALS`). Unexplored space may remain.
 - **Navigation and safety.** Nav2 plans and drives; the collision monitor is the
@@ -220,6 +223,10 @@ Package paths are under `ros2_ws/src/`.
 
 ## Evidence in this repository
 
+The custom robot's LiDAR range was 3.5 m until 5 December 2026 and is 8 m since
+(SLAM uses the same limit per robot). Every custom-robot result listed below was
+recorded with the 3.5 m sensor, except run 3 of the 5 December missions.
+
 | Result | What was run | Robot | n | Where | Status |
 | --- | --- | --- | --- | --- | --- |
 | Paired Gazebo experiments | `fixed_order` and `adaptive` per scenario and seed; delivery only, fresh SLAM map, fixture room coordinates | Custom | none committed | `experiments/outputs/` (ignored); report from `experiments/reported/<date>/` | Runner, metrics and figures are ready. No paired results are committed yet. |
@@ -227,6 +234,7 @@ Package paths are under `ros2_ws/src/`.
 | End-to-end mission, 1 Dec 2026 | Exploration, handover, one Room 1 delivery | Custom | 1 | [experiments/README.md](experiments/README.md#recorded-end-to-end-missions) | Inside the room, but 0.20209 m from the target, outside the strict 0.20 m check. Raw data outside Git. |
 | End-to-end mission, 1–2 Dec 2026 | Exploration, then three deliveries with a trolley placed and removed by hand | Custom | 1 | [experiments/README.md](experiments/README.md#recorded-end-to-end-missions) | All three delivered inside their rooms; two of the three were outside the 0.20 m point check. Room 2 was postponed on a planner error, not on detector evidence. Raw data outside Git. |
 | End-to-end missions, 5 Dec 2026 | Exploration with the room labels given through the label tool by a scripted stand-in for the operator, then S1 requests | Custom | 3 | [simulation/README.md](simulation/README.md#exploration-with-the-custom-robot) | None reached handover: one TIMEOUT (Room 2 route never validated) and two PARTIAL (exploration ran out of admissible goals before Room 3's stopping disk was seen clear). Runs 1 and 2 used the committed robot; run 3 tested an uncommitted 8 m lidar. Causes and logs summarised there. Raw data outside Git. |
+| End-to-end missions, 5 Dec 2026, after the fix | The same, with the 8 m lidar and corridor first | Custom | 6 | [simulation/README.md](simulation/README.md#exploration-with-the-custom-robot) | All six handed over (239–327 s) and delivered 3/3, the last two on the final commit. Scripted labels, one world. Raw data outside Git. |
 | Mapping evaluation | Partial map, robot driven by hand | TurtleBot3 Burger | 1 | [experiments/mapping_evaluation/](experiments/mapping_evaluation/README.md) | Preliminary pipeline check; 26% of the floor mapped; older code. |
 | Autonomous mapping evaluation | One exploration mission, recorded 1 Dec 2026 | Custom | 1 | [experiments/autonomous_mapping_evaluation/](experiments/autonomous_mapping_evaluation/README.md) | Recorded before the start-up change in `5cb0e10`. Summary results committed; raw recording outside Git. |
 | Localisation evaluation | Navigation to Room 2 on a fresh map, no exploration | Custom | 3 | [experiments/localisation_evaluation/](experiments/localisation_evaluation/README.md) | Recorded at `5a87659`, before `5cb0e10`. Summary CSVs and figures committed; raw recordings outside Git. |
