@@ -246,18 +246,17 @@ class RequestSender(Node):
             return
         self.trolley_attempts += 1
         state = self.trolley_remove_state
-        calls_before, seen_before = state.get('accepted_calls', 0), state.get('seen_present', 0)
+        calls_before = state.get('accepted_calls', 0)
         ok, detail = remove_model(self.gz_world, self.trolley_model, state)
-        if state.get('seen_present', 0) > seen_before:
-            self.trolley_removed_at = None  # still there: no earlier call removed it
         if state.get('accepted_calls', 0) > calls_before:
-            # Gazebo accepted a remove call in this attempt. If the trolley is
-            # confirmed gone now, or found already gone on a later attempt that
-            # still saw no trolley, it went at about this time.
-            self.trolley_removed_at = now
+            self.trolley_removed_at = now  # Gazebo accepted a remove call in this attempt
         if ok:
             self.trolley_cleared = True
-            removed_at = self.trolley_removed_at if self.trolley_removed_at is not None else now
+            # The last accepted call removed it, unless the trolley was listed
+            # again after that call; then all we know is when it was confirmed gone.
+            # Each time is the run time at the start of that attempt.
+            removed_at = (self.trolley_removed_at if self.trolley_removed_at is not None
+                          and not state.get('listed_after_accept') else now)
             self.get_logger().info(
                 f'removed {self.trolley_model} from world {self.gz_world} at run time {removed_at:.1f} s '
                 f'({removed_at - self.schedule.started_at:.0f} s after the grant)')

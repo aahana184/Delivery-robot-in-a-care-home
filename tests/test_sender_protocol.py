@@ -120,6 +120,14 @@ class SenderProtocolTests(unittest.TestCase):
         self.assertFalse(node.trolley_failed)
         self.assertIn('at run time 211.0 s (191 s after the grant)', node.logger.info.call_args[0][0])
 
+    def test_removal_log_uses_the_confirming_attempt_if_the_checks_still_saw_it(self):
+        # Attempt 1 at 200: accepted, but every 'is it gone?' check still lists the
+        # trolley. Attempt 2 at 206 finds it gone with no new call, so it went
+        # after 200: the log gives 206.
+        present = '- doorway_trolley\n'
+        text = self.removal_log(present, 'data: true\n', *[present] * 10, 'No models in world [1]\n')
+        self.assertIn('at run time 206.0 s (186 s after the grant)', text)
+
     def test_removal_log_gives_the_retry_when_the_retry_removed_it(self):
         # Attempt 1: the call is accepted but the trolley stays. Attempt 2 sees it,
         # calls remove again, and only then is it gone.

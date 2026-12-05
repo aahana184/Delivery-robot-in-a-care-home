@@ -82,12 +82,12 @@ class RemoveModelTest(unittest.TestCase):
             ok, _ = world_events.remove_model('carehome', 'doorway_trolley', state)
         self.assertFalse(ok)
         self.assertTrue(state['remove_call_ok'])
-        self.assertEqual((state['accepted_calls'], state['seen_present']), (1, 1))
+        self.assertEqual((state['accepted_calls'], state['listed_after_accept']), (1, False))
         with self.run_returning(result('No models in world [1]\n')):
             ok, detail = world_events.remove_model('carehome', 'doorway_trolley', state)
         self.assertTrue(ok)
         self.assertIn('already gone', detail)
-        self.assertEqual((state['accepted_calls'], state['seen_present']), (1, 1))  # no new call
+        self.assertEqual((state['accepted_calls'], state['listed_after_accept']), (1, False))  # no new call
 
     def test_missing_model_still_fails_if_no_remove_call_worked(self):
         state = {}
