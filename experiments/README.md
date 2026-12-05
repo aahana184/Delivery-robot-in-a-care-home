@@ -440,9 +440,12 @@ For S3 the Gazebo runner enables `doorway_look_first` for both legs. Override it
 with `--no-doorway-look-first`. Each manifest records the robot, navigation
 setting, scheduled removal and first confirmed absence of the trolley. Check
 `room_2_delivered_after_removal` for the recovery outcome (`summary.csv` reports it
-as `s3_room_2_after_removal`). A Gazebo checkout
-with the pending S3 scenario refuses to start. The mock models the scheduled
-removal and has no map persistence.
+as `s3_room_2_after_removal`). The mock models the scheduled removal but has no
+map persistence. Its numbered scenarios (S1 to S6) use trip times close to clear
+Gazebo trips (about 50 s to Room 1, 80 s to Room 2 and 145 s to Room 3), so the
+180 s removal falls at the same point of the run as in Gazebo; the legacy `clear`
+and `blocked-room-2` controls keep 5 s trips. Mock results are still not Gazebo
+evidence.
 
 The runner allows 15 s after the scenario deadline to observe terminal responses.
 The request deadline itself stays the same. Compare delivery phases using
