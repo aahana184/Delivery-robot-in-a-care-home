@@ -123,11 +123,12 @@ fig.legend(
 )
 
 fig.suptitle(
-    "Custom Delivery Robot: Ground Truth vs Autonomous SLAM Map",
+    "Custom Delivery Robot: Ground Truth vs Autonomous SLAM Map\n"
+    f"{RUN_DIR.name} (single mission, n = 1)",
     fontsize=14
 )
 
-fig.tight_layout(rect=[0, 0.07, 1, 0.94])
+fig.tight_layout(rect=[0, 0.07, 1, 0.92])
 
 RESULTS_DIR.mkdir(exist_ok=True)
 
