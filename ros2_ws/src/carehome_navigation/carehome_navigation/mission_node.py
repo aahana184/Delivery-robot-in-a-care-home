@@ -532,6 +532,7 @@ class MissionNode(Node):
                         'transition_episode':state.episode,
                         'candidates':[{'pose':[g.x,g.y,g.yaw],'pose_key':g.pose_key,
                                        'refined':g.refined,'sensing_evidence':g.sensing_evidence,
+                                       'narrow':g.narrow,'look_in':g.look_in,
                                        'path_length':g.path_length,
                                        'region_attempts':self.runner.policy.attempts.get(g.key,0),
                                        'frontier':g.frontier,'evidence':g.evidence,

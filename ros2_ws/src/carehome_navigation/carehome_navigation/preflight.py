@@ -197,8 +197,10 @@ class CandidatePreflight:
             if not state.accepted:return replace(view,goals=(),blocked_start=state.reason)
         # Negative-only memo, scoped to observed geometry/start context. A stamp
         # alone cannot reopen it. Positive checks are never cached or reused.
-        for goal in policy.ranked_goals(view.goals):
-            key=(context,goal.pose_key,goal.evidence,goal.start_evidence,self.stopping_allowance)
+        # Narrow goals wait while a wide goal is open and not rejected here.
+        memo=lambda goal:(context,goal.pose_key,goal.evidence,goal.start_evidence,self.stopping_allowance)
+        for goal in policy.admissible(view.goals,skip=lambda goal:memo(goal) in self.rejected):
+            key=memo(goal)
             if not policy.can_attempt(goal,policy_now) or key in self.rejected:continue
             if self.work>=policy.work_limit:raise RuntimeError('finite candidate preflight work budget exhausted')
             if not self.planner.server_is_ready() or not self.check.service_is_ready():return None

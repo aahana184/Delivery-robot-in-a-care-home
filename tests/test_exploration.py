@@ -35,7 +35,10 @@ class FrontierTests(unittest.TestCase):
             view=ex.survey(grid,grid.world(20,40),clearance=.22,
                            goal_tolerance=.2,tracking_allowance=.1,master=grid)
             self.assertTrue(view.goals, width)
-            self.assertTrue(all(g.x>2.5 for g in view.goals))
+            # The .7/.65 m openings are narrower than the .42 m stopping disc,
+            # so look-ins on the near side join the goals beyond them.
+            self.assertTrue(all(g.x>2.5 for g in view.goals if not g.look_in))
+            self.assertTrue(all(g.x<2.5 for g in view.goals if g.look_in))
             # Stopping tolerance already includes tracking displacement: .42,
             # not .52. No extra padding is added to the execution footprint.
             self.assertTrue(all(grid.clear(g.x,g.y,.42) for g in view.goals))
@@ -84,7 +87,9 @@ class FrontierTests(unittest.TestCase):
         self.assertFalse(grid.clear(*grid.world(35, 25), .226))
         view = ex.survey(grid, grid.world(10, 25), clearance=.22, goal_tolerance=.2)
         self.assertTrue(view.goals)
-        self.assertTrue(all(g.x > 2. for g in view.goals))
+        # Goals beyond the opening are narrow; a look-in stays on the near side.
+        self.assertTrue(all(g.x > 2. and g.narrow for g in view.goals if not g.look_in))
+        self.assertTrue(all(g.x < 1.75 for g in view.goals if g.look_in))
         self.assertTrue(all(grid.clear(g.x, g.y, .42) for g in view.goals))
 
     def test_row_erosion_matches_exact_disk_offsets_for_free_unknown_and_occupied(self):
