@@ -20,6 +20,13 @@ from task_manager.policy import BlockageObservation, BlockageStatus, PolicyConfi
 ROOT = Path(__file__).resolve().parents[1]
 REQUESTS = (("room_2", 3, 10), ("room_1", 2, 2), ("room_3", 1, 5))
 SCENARIOS = {"clear": 0, "blocked-room-2": 55}
+# Seconds a clear mock trip takes. The numbered scenarios (S1 to S6) use trip times
+# close to clear Gazebo trips, so timings such as the S3 trolley removal at 180 s
+# fall at the same point of the run as in Gazebo. (With 5 s trips adaptive used
+# up all three Room 2 attempts before the removal, which no Gazebo run shows.)
+# The legacy clear and blocked-room-2 controls keep their short 5 s trips.
+GAZEBO_LIKE_TRIP_SECONDS = {"room_1": 50, "room_2": 80, "room_3": 145}
+LEGACY_TRIP_SECONDS = 5
 TERMINAL = {RequestState.DELIVERED, RequestState.FAILED, RequestState.REJECTED, RequestState.CANCELLED}
 
 
@@ -30,6 +37,7 @@ def run(pair_id, scenario, mode, policy, scenario_input=None, *, output=None):
         block_until = SCENARIOS[scenario]
         run_limit = 180
         world = "legacy_mock"
+        trip_seconds = dict.fromkeys(ROOM_COSTS, LEGACY_TRIP_SECONDS)
     else:
         data, requests = scenario_input
         world = data["world"]
@@ -37,6 +45,7 @@ def run(pair_id, scenario, mode, policy, scenario_input=None, *, output=None):
         policy = replace(policy, request_timeout_s=data["request_timeout_s"])
         run_limit = max(r.created_at for r in requests) + policy.request_timeout_s
         block_until = data.get("trolley_clear_after_s")
+        trip_seconds = dict(GAZEBO_LIKE_TRIP_SECONDS)
     scheduled = deque(requests)
     clock = ManualClock()
     navigation = MockNavigation()
@@ -46,7 +55,6 @@ def run(pair_id, scenario, mode, policy, scenario_input=None, *, output=None):
     manager = TaskManager(navigation, costs, clock=clock, run_id=f"{pair_id}-{mode}",
                           policy=replace(policy, mode=mode, enforce_adaptive_attempt_timeout=True), logger=logger)
     manager.set_readiness(True, "mock-owner")
-    travel_seconds = 5
     ready_at = clock()
     manifest = {
         "pair_id": pair_id, "run_id": manager.run_id, "scenario": scenario,
@@ -54,7 +62,7 @@ def run(pair_id, scenario, mode, policy, scenario_input=None, *, output=None):
         "initial_location": "nurse_station", "started_at": manager.events[0]["timestamp"], "ready_at": ready_at,
         "clock": "simulated seconds", "step_seconds": 1, "limit_seconds": run_limit,
         "world": world, "blocked_destinations": sorted(blocked_rooms), "blocked_from": 0, "blocked_until": block_until,
-        "clear_travel_seconds": travel_seconds,
+        "clear_travel_seconds": trip_seconds,  # per room
         "seed": None,  # The mock uses no random inputs.
         **git_provenance(ROOT),
         "tool_versions": {"python": platform.python_version()},
@@ -86,7 +94,7 @@ def run(pair_id, scenario, mode, policy, scenario_input=None, *, output=None):
                 manager.on_result(active.attempt_id, NavigationOutcome.CANCELLED)
             elif not blocked:
                 clear_since = max(submitted_at, block_until) if active.destination_id in blocked_rooms else submitted_at
-                if now - clear_since >= travel_seconds:
+                if now - clear_since >= trip_seconds[active.destination_id]:
                     manager.on_result(active.attempt_id, NavigationOutcome.SUCCEEDED)
         manager.tick()
         if not scheduled and all(manager.state_of(r.request_id) in TERMINAL for r in requests):

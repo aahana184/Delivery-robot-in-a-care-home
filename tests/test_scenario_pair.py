@@ -7,18 +7,19 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from experiments.metrics import calculate
-from experiments.run_pair import run
+from experiments.run_pair import GAZEBO_LIKE_TRIP_SECONDS, run
 from experiments.scenario_input import PACKAGE, load
 from task_manager.policy import PolicyConfig
 
 
 class ScenarioPairTests(unittest.TestCase):
     def test_delayed_request_survives_idle_period_in_both_policies(self):
+        # The early Room 1 trip takes 50 s, so a request sent at 60 s finds the robot idle.
         data = {"scenario": "s5", "world": "care_home", "request_timeout_s": 900,
                 "requests": [{"request_id": "early", "destination_id": "room_1",
                               "priority": 1, "send_at_s": 0},
                              {"request_id": "late", "destination_id": "room_1",
-                              "priority": 3, "send_at_s": 30}]}
+                              "priority": 3, "send_at_s": 60}]}
         with tempfile.TemporaryDirectory() as directory:
             archive = Path(directory) / "branch.zip"
             with ZipFile(archive, "w") as stream:
@@ -33,8 +34,11 @@ class ScenarioPairTests(unittest.TestCase):
                     for key in ("world", "robot", "doorway_look_first", "seed"):
                         self.assertIn(key, summary)
                         self.assertIn(key, rows[0])
-                    late = next(row for row in rows if row["request_id"] == "late")
-                    self.assertEqual((late["created_at"], late["admitted_at"]), (30, 30))
+                    early, late = (next(row for row in rows if row["request_id"] == key)
+                                   for key in ("early", "late"))
+                    self.assertEqual(early["terminal_at"], GAZEBO_LIKE_TRIP_SECONDS["room_1"])
+                    self.assertLess(early["terminal_at"], late["created_at"])
+                    self.assertEqual((late["created_at"], late["admitted_at"]), (60, 60))
 
     def test_persistent_blockage_uses_matched_settings(self):
         requests = [{"request_id": room, "destination_id": room, "priority": priority, "send_at_s": 0}
@@ -60,22 +64,53 @@ class ScenarioPairTests(unittest.TestCase):
                         "detector", "git_revision", "tool_versions", "sent_after_ready_s"):
                 self.assertEqual(manifests[0][key], manifests[1][key], key)
 
-    def test_mock_s3_removes_the_trolley_at_the_scheduled_time(self):
+    def test_mock_s3_delivers_room_2_after_the_removal_in_both_policies(self):
+        # Mock trips take about as long as clear Gazebo trips, so (as in Gazebo) both
+        # controllers still have a Room 2 attempt left when the trolley goes at 180 s.
         data, requests = load("s3", simulate_trolley=True)
+        removal = data["trolley_clear_after_s"]
         with tempfile.TemporaryDirectory() as directory:
             for mode in ("adaptive", "fixed_order"):
-                path = run("s3-test", "s3", mode, PolicyConfig(), (data, requests), output=directory)
-                manifest = json.loads(path.with_name("manifest.json").read_text())
-                self.assertEqual(manifest["blocked_until"], data["trolley_clear_after_s"])
-                _, rows = calculate(path)
-                room = next(row for row in rows if row["room"] == "room_2")
-                if mode == "fixed_order":
+                with self.subTest(mode=mode):
+                    path = run("s3-test", "s3", mode, PolicyConfig(), (data, requests), output=directory)
+                    manifest = json.loads(path.with_name("manifest.json").read_text())
+                    self.assertEqual(manifest["blocked_until"], removal)
+                    self.assertEqual(manifest["clear_travel_seconds"], GAZEBO_LIKE_TRIP_SECONDS)
+                    summary, rows = calculate(path)
+                    self.assertEqual((summary["delivered"], summary["failed"], summary["unfinished"]), (3, 0, 0))
+                    room = next(row for row in rows if row["room"] == "room_2")
                     self.assertEqual(room["state"], "DELIVERED")
-                if room["state"] == "DELIVERED":
-                    self.assertGreaterEqual(room["terminal_at"], data["trolley_clear_after_s"])
+                    self.assertGreaterEqual(room["terminal_at"], removal + GAZEBO_LIKE_TRIP_SECONDS["room_2"])
+                    events = [json.loads(line) for line in path.read_text().splitlines()]
+                    tries = [e["timestamp"] for e in events if e["event_type"] == "goal_submitted"
+                             and e["request_id"] == room["request_id"]]
+                    self.assertLess(tries[0], removal)
+                    self.assertGreaterEqual(tries[-1], removal)
+                    self.assertLessEqual(len(tries), PolicyConfig().max_attempts)
+                    postponed = [e["timestamp"] for e in events if e["event_type"] == "request_postponed"]
+                    if mode == "adaptive":  # it put Room 2 aside while blocked and served the others
+                        self.assertTrue(postponed and postponed[0] < removal)
+                        self.assertLess(next(r["terminal_at"] for r in rows if r["room"] == "room_1"), removal)
+                    else:
+                        self.assertEqual(postponed, [])
+
+    def test_mock_s5_urgent_request_arrives_during_a_trip_and_goes_next(self):
+        data, requests = load("s5")
+        urgent = next(r for r in requests if r.priority == 3)
+        with tempfile.TemporaryDirectory() as directory:
+            for mode in ("fixed_order", "adaptive"):
+                with self.subTest(mode=mode):
+                    path = run("s5-test", "s5", mode, PolicyConfig(), (data, requests), output=directory)
+                    events = [json.loads(line) for line in path.read_text().splitlines()]
+                    starts = [(e["timestamp"], e["details"]["destination_id"])
+                              for e in events if e["event_type"] == "goal_submitted"]
+                    first_trip = GAZEBO_LIKE_TRIP_SECONDS["room_1"]
+                    self.assertLess(urgent.created_at, first_trip)  # sent while the robot is on its way
+                    self.assertEqual(starts, [(0, "room_1"), (first_trip, "room_2"),
+                                              (first_trip + GAZEBO_LIKE_TRIP_SECONDS["room_2"], "room_3")])
 
     def test_paired_attempts_expire_together_on_a_clear_route(self):
-        # Mock navigation takes five seconds. No blockage evidence can trigger cancellation.
+        # Legacy mock trips take five seconds. No blockage evidence can trigger cancellation.
         config = PolicyConfig(attempt_timeout_s=3, retry_cooldown_s=1, max_attempts=2)
         with tempfile.TemporaryDirectory() as directory:
             for mode in ("fixed_order", "adaptive"):
@@ -91,6 +126,8 @@ class ScenarioPairTests(unittest.TestCase):
                         self.assertEqual(stop["details"]["reason"], "attempt_timeout")
                     summary, _ = calculate(path)
                     self.assertEqual((summary["failed"], summary["unfinished"]), (3, 0))
+                    manifest = json.loads(path.with_name("manifest.json").read_text())
+                    self.assertEqual(set(manifest["clear_travel_seconds"].values()), {5})
 
     def test_legacy_gazebo_readiness_time_does_not_shorten_whole_run(self):
         events = [
