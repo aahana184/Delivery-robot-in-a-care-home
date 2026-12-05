@@ -545,10 +545,12 @@ Historical geometric intersection checks identified intersections
 between the initial planned paths and resident_corridor_wall_1
 and service_corridor_wall_1.
 
-These detailed drift measurements and wall intersection checks
-were derived from locally retained raw recordings. They cannot
-be independently recomputed using only the committed summary
-CSVs and figures.
+These drift measurements and wall intersection checks were derived
+from the raw recordings, which are now committed in
+[raw_historical/](raw_historical/README.md).
+`python3 experiments/localisation_evaluation/historical_drift.py`
+recomputes the drift table above and the 2303 matched samples exactly
+(checked by `tests/test_historical_drift.py`).
 
 ### Historical supporting files
 
