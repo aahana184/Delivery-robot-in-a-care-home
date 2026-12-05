@@ -30,7 +30,9 @@ compartment control and clinical use.
 Autonomous:
 
 - **Mapping and localisation.** SLAM Toolbox, from an empty map in every run.
-- **Exploration.** The robot picks frontier goals on the live map. It decides
+- **Exploration.** The robot picks frontier goals on the live map, corridor
+  goals first: goals behind a door too narrow for its stopping disc wait, and it
+  looks into those rooms from the corridor side of the door first. It decides
   itself when delivery may start: when every labelled room has a checked free
   route (`READY_FOR_DELIVERY_WITH_RESIDUALS`). Unexplored space may remain.
 - **Navigation and safety.** Nav2 plans and drives; the collision monitor is the

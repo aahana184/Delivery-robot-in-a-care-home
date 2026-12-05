@@ -160,6 +160,27 @@ do not explore (they use the custom robot with fixture room coordinates), but
 they do build a fresh SLAM map, so the 8 m lidar changes their maps and
 costmaps: see [experiments/README.md](../experiments/README.md#reproducibility).
 
+**Corridor first (added after these runs, not yet tried in a live mission).**
+In run 3 the robot drove into Room 2 because a goal there was the nearest, and
+afterwards no exit path passed the path check. Exploration now tries the goals
+it can reach without passing a gap narrower than the stopping disc (clearance
+plus the 0.2 m stop tolerance: 0.62 m for the custom robot) before the others.
+For the custom robot those are the corridor goals; goals inside the 1.2 m-door
+rooms are marked `narrow` and held back while a corridor goal can still be
+tried. The hold ends once each corridor goal has been tried with no map change
+near it since, or its pose or 0.5 m region has used its 3 attempts; a cooldown
+does not end it. Each frontier with no corridor-side stand-off also gets a
+`look_in` goal: the nearest corridor-side stopping position, facing the frontier,
+so the room is observed through its door (at most six per survey, 0.5 m apart).
+Look-ins are ordinary stand-offs in the same stopping-disc and route sets, and
+preflight and every path check are unchanged. On the run 3 grids, from the
+corridor, this gives 32 corridor goals, 64 room goals and look-ins at all three
+room doors; 4-connected lattice paths to the look-ins pass the unchanged
+`validate_planning_path` check (`tests/test_corridor_first.py`). The TurtleBot's
+0.42 m disc fits the doors, so on the care-home layout its goals and their order
+are unchanged; it is affected only where known free space narrows below about
+0.9 m (a tight furniture gap or a partly observed area).
+
 The rest of this section is the earlier history.
 
 At the 1 December checkpoint, with `robot:=carehome_delivery_robot` exploration did not work yet. Two trials

@@ -706,6 +706,10 @@ distinguish mocks from integrated simulation and never fabricate results.
 
 These runs used the full mission: exploration, manual room labels, handover and
 delivery. They were recorded by hand and are separate from the paired runs.
+All of them predate corridor-first frontier ranking and door look-ins
+([simulation/README.md](../simulation/README.md#exploration-with-the-custom-robot)),
+so a new mission's exploration order is not comparable with theirs; the paired
+runs skip exploration and are unaffected.
 
 ### Shared custom-robot execution (1 December 2026)
 
