@@ -16,7 +16,7 @@ Each trial folder has `trajectory.csv` (ground-truth and estimated poses, about
 - **Drift table and sample count:**
   `python3 experiments/localisation_evaluation/historical_drift.py` recomputes
   the drift table and the 2303 matched samples in section 13 exactly.
-  `tests/test_localisation_evaluation.py` checks this.
+  `tests/test_historical_drift.py` checks this.
 - **Summary metrics:** the earlier recorder did not write `metadata.json`, which
   the current `evaluate_trajectory.py` needs to confirm the robot. To re-run it,
   copy a trial folder into `../data/<trial>/` (git-ignored) and add a

@@ -748,7 +748,12 @@ automatically generated results.
 
 ## 17. Software validation
 
-Seven numerical unit tests were implemented and passed:
+The first version had seven numerical unit tests. The suite
+in `test_evaluate_trajectory.py` now has 44 tests, which also
+cover event-time matching, recorder warnings, robot choice,
+robot footprints and the trial summary. All 44 pass with NumPy
+and Shapely installed (checked on 5 December 2026). The first
+seven cover:
 
 - Coordinate alignment.
 - Positional localisation error.

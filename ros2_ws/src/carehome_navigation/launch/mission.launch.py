@@ -60,8 +60,8 @@ def generate_launch_description():
                        parameters=[{'use_sim_time': True, 'publish_records': True}])
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='care_home', choices=['care_home', 'care_home_blocked', 'care_home_all_blocked', 'care_home_people']),
-        # Retain the demonstrated TurtleBot default; select the custom robot
-        # explicitly for the validated bounded-bootstrap mission.
+        # The custom delivery robot by default (robots.json mission_default_robot);
+        # robot:=turtlebot3_burger selects the TurtleBot.
         DeclareLaunchArgument('robot', default_value=mission_default_robot(), choices=robot_names()),
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='true'),
