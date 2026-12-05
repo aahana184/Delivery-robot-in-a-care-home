@@ -239,7 +239,7 @@ class NewScenarioTests(unittest.TestCase):
                     self.assertEqual((manifest["blocked_until"], manifest["blocked_destinations"]), (300, ["room_2"]))
                     summary, rows = calculate(path)
                     room = next(row for row in rows if row["room"] == "room_2")
-                    if mode == "fixed_order":  # its third 180 s attempt is still running at 300 s
+                    if mode == "fixed_order":  # attempt 2 is cut at 380 s; attempt 3 (from 400 s) delivers
                         self.assertEqual(room["state"], "DELIVERED")
                         self.assertEqual(room["terminal_at"], 400 + GAZEBO_LIKE_TRIP_SECONDS["room_2"])
                     else:

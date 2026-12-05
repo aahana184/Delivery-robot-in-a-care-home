@@ -282,7 +282,9 @@ they show whether the result holds for an earlier and a later removal.
 
 The mock shows one artefact here. In mock `s3_300` the blockage is seen from the
 first second, so adaptive uses its three Room 2 attempts before 300 s and Room 2
-fails, while fixed order's third 180 s attempt is still running at 300 s and
+fails. Fixed order's second attempt (200 s to 380 s) is still running at 300 s;
+the 180 s attempt limit cancels it at 380 s, just when its trip would have
+ended, and its third attempt, which starts at 400 s after the removal,
 delivers. `tests/test_scenario_pair.py` records this. Gazebo attempts last
 longer, so do not read the mock `s3_300` result as a prediction.
 
@@ -480,7 +482,7 @@ columns, then the columns below. `variant` is always last.
 | `postponed_timeout` | Postponements with reason `attempt_timeout`: the task manager's own per-attempt timer (`attempt_timeout_s`) ran out. |
 | `postponed_nav2_timeout` | Postponements with reason `NAVIGATION_TIMEOUT`: Nav2's path follower gave up (FollowPath `PATIENCE_EXCEEDED`, error code 104), which adaptive retries when the attempt timeout is enforced. |
 | `postponed_other` | Every other reason (`readiness_revoked`, `path_unavailable`, ...). The five postponement columns always add up to `postponements`. |
-| `first_blockage_seconds` | Readiness to the first `BLOCKED` report or the first postponement, whichever came first; empty if there was neither. |
+| `first_blockage_seconds` | Readiness to the first `BLOCKED` report or the first postponement, whichever came first; empty if there was neither. Only adaptive runs record either, so it is always empty for `fixed_order` and `baseline` runs, even when the robot was blocked: an empty cell there does not mean no blockage. |
 | `detector_blocked_reports` | The number of `BLOCKED` reports the task manager accepted for the goal under way. The detector sends one about every `period_s` (1 s in the Gazebo runs), so the count is roughly the seconds it said "blocked". Only adaptive runs record them: fixed_order ignores the detector, so the column is empty there. Reports the adaptive task manager ignores (for example while a goal is being cancelled) are not counted either. |
 | `detector_false_alarms` | `BLOCKED` reports while going to a room that is not blocked in the run's world, so every report in `care_home` and `care_home_people`. Room 2 counts as blocked for the whole run in `care_home_blocked`, also after an S3 trolley is removed. Empty when the reports are not recorded or the world is unknown. |
 | `variant` | The extra launch arguments from the manifest's `launch_args` as `name:=value` items sorted by name; empty when there are none. |
@@ -603,8 +605,9 @@ It reads `summary.csv` and `paired_differences.csv` from `--metrics` (default
 | `paired_differences.png` | Adaptive minus fixed_order for each pair, for the same metrics, with the mean and a zero line. |
 | `timeline_<pair_id>.png` | One pair: the fixed_order run above the adaptive run, one row per request. It shows attempts, the blocked-and-waiting part of an attempt, queued and postponed time, when each request was created, how it ended, and a dashed line when the trolley was removed. Time is seconds after readiness. |
 
-By default it draws a timeline for the first complete pair of each of `s3`, `s4`
-and `s7`. `--timeline PAIR_ID ...` picks pairs by ID or unique prefix instead.
+By default it draws a timeline for one complete pair of each of `s3`, `s4` and
+`s7`: the pair with the lowest seed (then the earliest start), so the same pair
+is chosen every time. `--timeline PAIR_ID ...` picks pairs by ID or unique prefix instead.
 Missing optional columns and empty metrics are skipped. Variants stay apart. The
 command exits with status 1 when there is nothing to plot.
 

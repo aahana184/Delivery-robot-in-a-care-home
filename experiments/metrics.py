@@ -329,7 +329,9 @@ def blockage_summary(blocked_reports, first_postponed, ready, policy, world, roo
     the Gazebo runs, so the count is roughly the seconds it said "blocked").
 
     first_blockage_seconds: readiness to the first BLOCKED report or the first
-        postponement, whichever came first; empty if there was neither.
+        postponement, whichever came first; empty if there was neither. Only
+        adaptive runs record either, so it is always empty for fixed_order and
+        baseline runs, even when the robot was blocked.
     detector_blocked_reports: the number of BLOCKED reports. Only adaptive runs
         record them: fixed_order ignores the detector and its log keeps only
         "blockage_ignored" without the status, so the column is empty there.

@@ -80,6 +80,12 @@ docker run -d --init --name carehome-dev \
 docker exec -it carehome-dev bash     # later: docker start carehome-dev first
 ```
 
+On Docker Desktop for macOS, which the team uses, the container user can write
+to the mounted repository. On a Linux host it cannot unless the host user has the same user ID
+as the image's `ros` user (1001): builds then fail with "Permission denied".
+There, use the Dev Containers route below, which maps the IDs for you, or
+build the image so that `ros` has your user ID.
+
 Inside the container (the repository is at `/workspaces/Robot-carehome`):
 
 ```bash
@@ -220,7 +226,7 @@ Package paths are under `ros2_ws/src/`.
 | End-to-end mission, 30 Nov 2026 | Exploration, handover, one Room 1 delivery | TurtleBot3 Burger | 1 | [simulation/README.md](simulation/README.md#autonomous-mission) | Delivered 0.15 m from the labelled target. Manual labels. Raw data outside Git. |
 | End-to-end mission, 1 Dec 2026 | Exploration, handover, one Room 1 delivery | Custom | 1 | [experiments/README.md](experiments/README.md#recorded-end-to-end-missions) | Inside the room, but 0.20209 m from the target, outside the strict 0.20 m check. Raw data outside Git. |
 | End-to-end mission, 1–2 Dec 2026 | Exploration, then three deliveries with a trolley placed and removed by hand | Custom | 1 | [experiments/README.md](experiments/README.md#recorded-end-to-end-missions) | All three delivered inside their rooms; two of the three were outside the 0.20 m point check. Room 2 was postponed on a planner error, not on detector evidence. Raw data outside Git. |
-| End-to-end missions, 5 Dec 2026 | Exploration with the room labels given through the label tool by a scripted stand-in for the operator, then S1 requests | Custom | 3 | [simulation/README.md](simulation/README.md#exploration-with-the-custom-robot) | None reached handover: one TIMEOUT (Room 2 route never validated) and two PARTIAL (exploration ran out of admissible goals before Room 3 was observed). Causes and logs summarised there. Raw data outside Git. |
+| End-to-end missions, 5 Dec 2026 | Exploration with the room labels given through the label tool by a scripted stand-in for the operator, then S1 requests | Custom | 3 | [simulation/README.md](simulation/README.md#exploration-with-the-custom-robot) | None reached handover: one TIMEOUT (Room 2 route never validated) and two PARTIAL (exploration ran out of admissible goals before Room 3's stopping disk was seen clear). Runs 1 and 2 used the committed robot; run 3 tested an uncommitted 8 m lidar. Causes and logs summarised there. Raw data outside Git. |
 | Mapping evaluation | Partial map, robot driven by hand | TurtleBot3 Burger | 1 | [experiments/mapping_evaluation/](experiments/mapping_evaluation/README.md) | Preliminary pipeline check; 26% of the floor mapped; older code. |
 | Autonomous mapping evaluation | One exploration mission, recorded 1 Dec 2026 | Custom | 1 | [experiments/autonomous_mapping_evaluation/](experiments/autonomous_mapping_evaluation/README.md) | Recorded before the start-up change in `5cb0e10`. Summary results committed; raw recording outside Git. |
 | Localisation evaluation | Navigation to Room 2 on a fresh map, no exploration | Custom | 3 | [experiments/localisation_evaluation/](experiments/localisation_evaluation/README.md) | Recorded at `5a87659`, before `5cb0e10`. Summary CSVs and figures committed; raw recordings outside Git. |

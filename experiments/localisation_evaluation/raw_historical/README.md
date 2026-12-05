@@ -19,13 +19,18 @@ Each trial folder has `trajectory.csv` (ground-truth and estimated poses, about
   `tests/test_historical_drift.py` checks this.
 - **Summary metrics:** the earlier recorder did not write `metadata.json`, which
   the current `evaluate_trajectory.py` needs to confirm the robot. To re-run it,
-  copy a trial folder into `../data/<trial>/` (git-ignored) and add a
-  `metadata.json` there containing `{"robot": "turtlebot3_burger"}`. Then run the
-  evaluator with that trial's start and end times. These are the first ACTIVE
+  copy a trial folder into `../data/<new name>/` (git-ignored) under a NEW name,
+  for example `check_room_2_trial_1`, and add a `metadata.json` there containing
+  `{"robot": "turtlebot3_burger"}`. Then run the evaluator with `--trial <new
+  name>` and that trial's start and end times. Do not reuse the names
+  `room_2_trial_1` to `room_2_trial_3`: the evaluator writes
+  `../results/<trial>/summary_metrics.csv`, and those files are the committed
+  historical results, which would be overwritten. These are the first ACTIVE
   (status 2) and last final status times in `navigation_events.jsonl`: trial 1
   322.822 to 401.14, trial 2 214.946 to 291.86, trial 3 153.726 to 233.41.
-  Every localisation, orientation and path-deviation value in
-  `../results/room_2_trial_*/summary_metrics.csv` then comes out the same.
+  Every localisation, orientation and path-deviation value in the new
+  `../results/<new name>/summary_metrics.csv` then matches the committed
+  `../results/room_2_trial_*/summary_metrics.csv`.
 - **Obstacle clearance differs on purpose.** It comes out about 2 cm lower,
   because the current evaluator uses the configured circular TurtleBot3 footprint,
   while the committed historical results keep their original rectangular

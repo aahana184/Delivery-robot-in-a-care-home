@@ -73,32 +73,58 @@ def natural_key(text):
     return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", str(text))]
 
 
-def group_label(group):
-    scenario, variant = group
-    return f"{scenario}\n{variant}" if variant else scenario
+# A group is one setting, as metrics.py keeps them apart (SETTING): runs that
+# differ in any of these are never mixed in one column.
+GROUP_FIELDS = ("scenario", "backend", "robot", "doorway_look_first", "variant")
+ROBOT_SHORT = {"carehome_delivery_robot": "custom robot", "turtlebot3_burger": "TurtleBot"}
+
+
+def group_key(row):
+    """(scenario, backend, robot, doorway_look_first, variant) of a summary or paired row."""
+    return tuple("" if row.get(field) is None else str(row.get(field)) for field in GROUP_FIELDS)
+
+
+def group_sort_key(key):
+    return (natural_key(key[0]),) + tuple(key[1:])
+
+
+def group_label(group, keys=()):
+    """The scenario, plus each other setting that is not the same in every group shown."""
+    lines = [group[0]]
+    for index, field in enumerate(GROUP_FIELDS[1:], start=1):
+        if field != "variant" and len({key[index] for key in keys} | {group[index]}) < 2:
+            continue
+        value = group[index]
+        if not value:
+            continue
+        if field == "robot":
+            value = ROBOT_SHORT.get(value, value)
+        elif field == "doorway_look_first":
+            value = "look-first" if value.lower() == "true" else "no look-first"
+        lines.append(value)
+    return "\n".join(lines)
 
 
 def metric_values(rows, column, scale):
-    """{(scenario, variant): {policy: [(pair_id, value)]}} for one summary.csv column."""
+    """{group_key: {policy: [(pair_id, value)]}} for one summary.csv column."""
     groups = {}
     for row in rows:
         value = to_number(row.get(column))
         policy = row.get("policy")
         if value is None or policy not in POLICIES:
             continue
-        key = (row.get("scenario", ""), row.get("variant") or "")
-        groups.setdefault(key, {}).setdefault(policy, []).append((row.get("pair_id", ""), value * scale))
+        groups.setdefault(group_key(row), {}).setdefault(policy, []).append((row.get("pair_id", ""), value * scale))
     return groups
 
 
 def pair_differences(summary, paired, column, scale):
-    """{(scenario, variant): [difference]} of adaptive minus fixed_order, one per pair.
+    """{group_key: [difference]} of adaptive minus fixed_order, one per pair.
 
     Uses paired_differences.csv when it has "<column>_difference"; otherwise (a
     metric it does not compare, or no such file) the difference is worked out
     from the two runs of each pair in summary.csv.
     """
-    variants = {row.get("pair_id"): row.get("variant") or "" for row in summary}
+    settings = {row.get("pair_id"): group_key(row) for row in summary}
     out = {}
     wanted = column + "_difference"
     if paired and any(wanted in row for row in paired):
@@ -106,7 +132,8 @@ def pair_differences(summary, paired, column, scale):
             value = to_number(row.get(wanted))
             if row.get("row_type", "pair") != "pair" or value is None:
                 continue
-            key = (row.get("scenario", ""), variants.get(row.get("pair_id"), ""))
+            # paired_differences.csv rows carry the setting; older files may lack variant.
+            key = settings.get(row.get("pair_id")) or group_key(row)
             out.setdefault(key, []).append(value * scale)
         return out
     legs = {}
@@ -117,8 +144,7 @@ def pair_differences(summary, paired, column, scale):
     for pair_id, found in legs.items():
         if len(found.get("fixed_order", ())) == 1 and len(found.get("adaptive", ())) == 1:
             row, adaptive = found["adaptive"][0]
-            key = (row.get("scenario", ""), row.get("variant") or "")
-            out.setdefault(key, []).append((adaptive - found["fixed_order"][0][1]) * scale)
+            out.setdefault(group_key(row), []).append((adaptive - found["fixed_order"][0][1]) * scale)
     return out
 
 
@@ -185,16 +211,26 @@ def resolve_pair(pairs, wanted):
 
 
 def default_timeline_pairs(pairs):
-    """The first complete pair (both policies) of each of s3, s4 and s7, when there is one."""
+    """One complete pair (both policies) of each of s3, s4 and s7, when there is one.
+
+    Pair IDs are random, so the choice is the pair with the lowest seed, then the
+    earliest start, then the pair ID: the same pair on every run of the script.
+    """
     chosen = {}
-    for pair_id in sorted(pairs):
+    for pair_id in pairs:
         legs = pairs[pair_id]
         if not all(policy in legs for policy in POLICIES):
             continue
-        scenario = read_manifest(legs["adaptive"] / "manifest.json").get("scenario")
-        if scenario in DEFAULT_TIMELINE_SCENARIOS and scenario not in chosen:
-            chosen[scenario] = pair_id
-    return [chosen[s] for s in DEFAULT_TIMELINE_SCENARIOS if s in chosen]
+        manifest = read_manifest(legs["adaptive"] / "manifest.json")
+        scenario = manifest.get("scenario")
+        if scenario not in DEFAULT_TIMELINE_SCENARIOS:
+            continue
+        seed, started = manifest.get("seed"), manifest.get("started_at")
+        rank = (seed if isinstance(seed, int) and not isinstance(seed, bool) else math.inf,
+                number(started) if number(started) is not None else math.inf, pair_id)
+        if scenario not in chosen or rank < chosen[scenario][0]:
+            chosen[scenario] = (rank, pair_id)
+    return [chosen[s][1] for s in DEFAULT_TIMELINE_SCENARIOS if s in chosen]
 
 
 # --------------------------------------------------------------- timelines ---
@@ -345,7 +381,7 @@ def plot_by_scenario(summary, path, plt):
             panels.append((label, groups))
     if not panels:
         return False
-    keys = sorted({key for _, groups in panels for key in groups}, key=lambda k: (natural_key(k[0]), k[1]))
+    keys = sorted({key for _, groups in panels for key in groups}, key=group_sort_key)
     fig, axes = grid(plt, len(panels))
     offset = 0.18
     for ax, (label, groups) in zip(axes, panels):
@@ -368,7 +404,8 @@ def plot_by_scenario(summary, path, plt):
                 ax.plot([index + side - 0.1, index + side + 0.1], [mean(values)] * 2, color=COLOURS[policy],
                         linewidth=2, zorder=4)
         ax.set_xticks(range(len(keys)))
-        ax.set_xticklabels([group_label(key) for key in keys], fontsize=7 if any(k[1] for k in keys) else 8)
+        labels = [group_label(key, keys) for key in keys]
+        ax.set_xticklabels(labels, fontsize=7 if any("\n" in label for label in labels) else 8)
         ax.set_xlim(-0.6, len(keys) - 0.4)
         ax.set_xlabel("Scenario")
         ax.set_ylabel(label)
@@ -391,7 +428,7 @@ def plot_differences(summary, paired, path, plt):
             panels.append((DIFFERENCE_LABELS.get(column, label), groups))
     if not panels:
         return False
-    keys = sorted({key for _, groups in panels for key in groups}, key=lambda k: (natural_key(k[0]), k[1]))
+    keys = sorted({key for _, groups in panels for key in groups}, key=group_sort_key)
     fig, axes = grid(plt, len(panels))
     for ax, (label, groups) in zip(axes, panels):
         ax.axhline(0, color="#555555", linewidth=0.8, zorder=1)
@@ -403,7 +440,8 @@ def plot_differences(summary, paired, path, plt):
             ax.scatter(spread, values, s=18, color=COLOURS["adaptive"], alpha=0.85, zorder=3, linewidths=0)
             ax.plot([index - 0.25, index + 0.25], [mean(values)] * 2, color="#222222", linewidth=2, zorder=4)
         ax.set_xticks(range(len(keys)))
-        ax.set_xticklabels([group_label(key) for key in keys], fontsize=7 if any(k[1] for k in keys) else 8)
+        labels = [group_label(key, keys) for key in keys]
+        ax.set_xticklabels(labels, fontsize=7 if any("\n" in label for label in labels) else 8)
         ax.set_xlim(-0.6, len(keys) - 0.4)
         ax.set_xlabel("Scenario")
         ax.set_ylabel("\u0394 " + label)

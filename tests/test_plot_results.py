@@ -65,10 +65,26 @@ class HelperTests(unittest.TestCase):
                 dict(scenario="s4", variant="", policy="adaptive", pair_id="c", last_delivery_seconds=""),
                 dict(scenario="s4", variant="", policy="other", pair_id="d", last_delivery_seconds="5")]
         groups = plot_results.metric_values(rows, "last_delivery_seconds", 1)
-        self.assertEqual(groups[("s4", "")]["adaptive"], [("a", 10.0)])
-        self.assertEqual(groups[("s4", "attempt_timeout_s:=60")]["adaptive"], [("b", 20.0)])
+        self.assertEqual(groups[("s4", "", "", "", "")]["adaptive"], [("a", 10.0)])
+        self.assertEqual(groups[("s4", "", "", "", "attempt_timeout_s:=60")]["adaptive"], [("b", 20.0)])
         self.assertEqual(plot_results.metric_values(rows, "no_such_column", 1), {})
-        self.assertEqual(plot_results.group_label(("s4", "x:=1")), "s4\nx:=1")
+        self.assertEqual(plot_results.group_label(("s4", "", "", "", "x:=1")), "s4\nx:=1")
+
+    def test_runs_with_different_robots_or_settings_are_not_mixed(self):
+        base = dict(scenario="s3", backend="gazebo_nav2", doorway_look_first="True", variant="",
+                    policy="adaptive", last_delivery_seconds="10")
+        rows = [dict(base, robot="carehome_delivery_robot", pair_id="a"),
+                dict(base, robot="turtlebot3_burger", pair_id="b", last_delivery_seconds="30"),
+                dict(base, robot="carehome_delivery_robot", pair_id="c", doorway_look_first="False")]
+        groups = plot_results.metric_values(rows, "last_delivery_seconds", 1)
+        self.assertEqual(len(groups), 3)
+        keys = sorted(groups, key=plot_results.group_sort_key)
+        labels = {plot_results.group_label(key, keys) for key in keys}
+        self.assertEqual(labels, {"s3\ncustom robot\nlook-first", "s3\nTurtleBot\nlook-first",
+                                  "s3\ncustom robot\nno look-first"})
+        # A setting that is the same everywhere is not repeated in the labels.
+        same = [key for key in keys if key[2] == "carehome_delivery_robot" and key[3] == "True"]
+        self.assertEqual(plot_results.group_label(same[0], same), "s3")
 
     def test_differences_come_from_the_paired_file_or_from_summary(self):
         summary = [dict(scenario="s3", pair_id="p", policy="fixed_order", postponements="1", variant="v"),
@@ -76,13 +92,24 @@ class HelperTests(unittest.TestCase):
                    dict(scenario="s3", pair_id="q", policy="adaptive", postponements="4", variant="v")]
         paired = [dict(row_type="pair", scenario="s3", pair_id="p", success_rate_difference="0.5"),
                   dict(row_type="mean", scenario="s3", pair_id="", success_rate_difference="0.5")]
-        self.assertEqual(plot_results.pair_differences(summary, paired, "success_rate", 100),
-                         {("s3", "v"): [50.0]})
+        key = ("s3", "", "", "", "v")
+        self.assertEqual(plot_results.pair_differences(summary, paired, "success_rate", 100), {key: [50.0]})
         # postponements is not in the paired file: worked out from the complete pair only
-        self.assertEqual(plot_results.pair_differences(summary, paired, "postponements", 1),
-                         {("s3", "v"): [3.0]})
-        self.assertEqual(plot_results.pair_differences(summary, [], "postponements", 1),
-                         {("s3", "v"): [3.0]})
+        self.assertEqual(plot_results.pair_differences(summary, paired, "postponements", 1), {key: [3.0]})
+        self.assertEqual(plot_results.pair_differences(summary, [], "postponements", 1), {key: [3.0]})
+
+    def test_default_timeline_pair_is_the_lowest_seed_not_the_first_random_id(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pairs = {}
+            for pair_id, scenario, seed in (("aaa", "s3", 2), ("zzz", "s3", 1), ("mmm", "s4", 3), ("bbb", "s1", 1)):
+                legs = {}
+                for policy in plot_results.POLICIES:
+                    run = Path(directory) / pair_id / policy
+                    run.mkdir(parents=True)
+                    (run / "manifest.json").write_text(json.dumps(dict(scenario=scenario, seed=seed)))
+                    legs[policy] = run
+                pairs[pair_id] = legs
+            self.assertEqual(plot_results.default_timeline_pairs(pairs), ["zzz", "mmm"])
 
     def test_event_parsing_skips_garbage(self):
         with tempfile.TemporaryDirectory() as directory:

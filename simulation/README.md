@@ -106,8 +106,9 @@ the Transition controller and the mission node from `robots.json`.
 **Status on 5 December 2026.** One recorded custom-robot mission handed over and
 delivered all three rooms (1–2 December, older code; see
 [experiments/README.md](../experiments/README.md#recorded-end-to-end-missions)).
-Three missions on 5 December, at commit e388212 in world `care_home`, did not hand
-over. In each, a scripted stand-in for the operator gave the room labels through
+Three missions on 5 December in world `care_home` did not hand over. Runs 1 and 2
+used commit e388212 as committed; run 3 used the same commit with a test-only
+8 m lidar range. In each, a scripted stand-in for the operator gave the room labels through
 the real `label_destination` tool, which only accepts a label that is valid in the
 live map, at the fixture room poses; the mission then decided for itself.
 
@@ -964,6 +965,12 @@ export ROS_DOMAIN_ID=74
 export GZ_PARTITION=carehome-mission
 ros2 launch carehome_navigation mission.launch.py world:=care_home rviz:=true gui:=true
 ```
+
+This section records the 30 November TurtleBot run. Since 5 December the mission
+and `label_destination` default to the custom robot, so to repeat that run add
+`robot:=turtlebot3_burger` to the launch and `--robot turtlebot3_burger` to each
+`label_destination` command below; without them both use the custom robot and
+its larger clearance (see [Exploration with the custom robot](#exploration-with-the-custom-robot)).
 
 View Gazebo and RViz at [the browser desktop](http://localhost:6080/vnc.html?autoconnect=true&resize=scale).
 Each launch builds a fresh sensor map with no saved map/SLAM state, AMCL or room
