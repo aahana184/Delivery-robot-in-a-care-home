@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+from carehome_task_manager.s3_recovery_check import main
+
+
+if __name__ == "__main__":
+    main()

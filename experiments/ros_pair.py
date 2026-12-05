@@ -27,6 +27,24 @@ def trolley_present():
     return "doorway_trolley" in models
 
 
+def read_people(path):
+    """The S2 people walker's latest summary (see people_walker.py), or None."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def check_people(summary, run_id):
+    """Raise unless the S2 people walked for this run with almost no failed updates."""
+    if not summary or summary.get("run_id") != run_id or summary.get("walking_since_run_s") is None:
+        raise RuntimeError(f"The S2 people did not walk during run {run_id}: {summary}")
+    if summary["failed_while_walking"] > 0.01 * max(1, summary["updates_while_walking"]):
+        raise RuntimeError(f"Too many failed S2 people updates: {summary['failed_while_walking']} of "
+                           f"{summary['updates_while_walking']} ({summary.get('last_error')})")
+    return summary
+
+
 def read_run_start(path, run_id, mode):
     with path.open(encoding="utf-8") as stream:
         for line in stream:
@@ -53,6 +71,7 @@ def verify_pair(root):
                                                "detector", "tool_versions", "git_revision", "git_dirty", "rendering",
                                                "robot", "doorway_look_first", "trolley_clear_after_s")}
         settings["policy"] = policy
+        settings["people"] = (leg.get("people") or {}).get("walkers")
         settings["delivery_window_s"] = round(leg["limit_seconds"] - (leg["ready_at"] - leg["started_at"]), 6)
         legs.append(settings)
     for key in legs[0]:
@@ -133,6 +152,9 @@ def run_single():
                     .findtext("version") for pkg in ("rclpy", "nav2_bt_navigator", "slam_toolbox", "gz_sim_vendor")}
         log_health = node.create_client(Trigger, "delivery/experiment_log_status")
         node.spin_until(log_health.service_is_ready, 10, "experiment logger status")
+        people_file = logs / "people.json"
+        if data["world"] == "care_home_people":
+            node.spin_until(lambda: (read_people(people_file) or {}).get("placed"), 60, "S2 people walker")
         clear_after = data.get("trolley_clear_after_s")
         if clear_after is not None and not trolley_present():
             raise RuntimeError("Expected the S3 doorway trolley before the readiness grant")
@@ -195,6 +217,8 @@ def run_single():
             if not status.result().success:
                 manifest["logging_error"] = status.result().message
                 raise RuntimeError(f"Incomplete experiment log: {manifest['logging_error']}")
+            if data["world"] == "care_home_people":
+                manifest["people"] = check_people(read_people(people_file), owner.run_id)
             if clear_after is not None:
                 if "trolley_absent_at" not in manifest or sender.poll() != 0:
                     raise RuntimeError("S3 ended without confirmed trolley removal and sender completion")
@@ -220,7 +244,7 @@ def run_single():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scenario", choices=("s1", "s3", "s4", "s5", "s6"), default="s1")
+    parser.add_argument("--scenario", choices=("s1", "s2", "s3", "s4", "s5", "s6"), default="s1")
     parser.add_argument("--doorway-look-first", action=argparse.BooleanOptionalAction, default=None,
                         help="use the doorway navigation behaviour tree (default on for S3)")
     parser.add_argument("--seed", type=int, default=1)
