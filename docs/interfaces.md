@@ -371,6 +371,25 @@ Jinda records run manifests and unfinished states as defined in
 [experiments](../experiments/README.md). An absolute `CAREHOME_LOG_DIR` enables persistence for core and ROS events.
 Production namespaces and staff notification transport remain integration work.
 
+The paired runner (`experiments/ros_pair.py`) and the mock runner accept nine
+scenarios, one JSON file each in
+`ros2_ws/src/carehome_task_manager/config/scenarios/`: `s1`, `s2`, `s3`,
+`s3_60`, `s3_300`, `s4`, `s5`, `s6` and `s7`. `s3_60` and `s3_300` are S3 with
+the trolley removed after 60 s and 300 s instead of 180 s; `s7` puts an urgent
+request behind a blocked lower-priority room. Gazebo run manifests now also
+have these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `launch_args` | Extra launch arguments given with `--launch-arg`, as an object of name to value; `{}` when none. Both runs of a pair must have the same. Metrics turns them into the `variant` column. |
+| `arrivals` | For each request first reported `DELIVERED`: `room`, run-clock time `at`, ground-truth world position `x`, `y`, the room goal in the world frame `goal_x`, `goal_y`, their distance `error_m`, and `inside_room` (true, false, or null when the room has no bounds). A request without an entry was not checked. |
+| `arrival_map_origin_world` | Where the SLAM `map` frame sits in the simulator world (`x`, `y`, `yaw`), measured once before the readiness grant. The map-frame room goals are converted to world coordinates with it. Missing when it could not be measured. |
+| `arrivals_error` | The first problem in the arrival check, as text; present only when there was one. The check never ends a run. |
+
+The arrival check reads simulator ground truth for evaluation only; it is never
+a controller input. Field details are in
+[experiments](../experiments/README.md#arrival-check).
+
 ## Configuration and shared Jazzy checks
 
 `delivery.launch.py` defaults to no configured rooms, no readiness grant and the

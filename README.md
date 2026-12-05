@@ -1,167 +1,257 @@
 # Adaptive Care-Home Delivery Robot
 
-A University of Birmingham Intelligent Robotics group project exploring
-autonomous delivery in a simulated care home.
+A University of Birmingham Intelligent Robotics group project, built with
+ROS 2 Jazzy, Gazebo Harmonic, Nav2 and SLAM Toolbox.
 
-We aim to build a robot that explores an unfamiliar environment, creates
-a map and delivers items to resident rooms. Our main focus is a task
-manager that changes delivery order when a destination becomes blocked.
+## Summary
 
-## Aim
+A simulated robot delivers items to three resident rooms in a small care home
+with a nurse station and a kitchen. It starts every run with no map: SLAM
+Toolbox builds the map from the LiDAR and wheel odometry as the robot moves and
+also gives the robot's position (no saved map, no map server, no AMCL). In a
+full mission the robot explores by itself until it has a route to every
+labelled room, then hands navigation over to a task manager that serves the
+delivery requests. The robot is our own model from the proposal (0.60 × 0.50 m,
+1.10 m tall, differential drive, 360° LiDAR); the TurtleBot3 Burger used earlier
+can still be selected with `robot:=turtlebot3_burger`. The research question is
+whether an adaptive task manager delivers better than a fixed-order controller
+that relies on Nav2 retries. When a room is blocked, the `adaptive` policy puts
+that request aside, serves another room and tries again later; `fixed_order`
+keeps retrying the request at the head of its order until its attempts run out.
+The two are compared in matched Gazebo pairs on delivery success rate,
+completion time and the delay of urgent requests.
 
-Does adapting the delivery strategy improve delivery success rate,
-completion time and high-priority delivery delay compared with a
-fixed-order controller using Nav2 retries?
+Out of scope: barcode sorting, allergy checks, wristband checks, medication
+compartment control and clinical use.
 
-## Approach
+## What is autonomous and what is manual
 
-The mission selects autonomous frontiers from the live SLAM map, then transfers
-navigation to delivery after terminal exploration and validated operator room
-labels. SLAM Toolbox builds the map and estimates pose from sensor observations.
-Abdul's Nav2 and collision monitor are preserved. Fresh-map startup now uses a
-pinned SLAM fix for valid no-return laser rays; frontier reachability uses exact
-circle-to-cell clearance. SLAM's precise scan-admission gate honours rotation as
-well as translation; this corrects dropped sensing turns without lowering the
-configured motion thresholds. Frontier goals reserve Nav2's stopping tolerance
-as well as 0.22 m. The global costmap clears historical moving obstacles only with fresh
-laser rays; old free cells cannot erase newer map occupancy. Real autonomous exploration and
-standalone deliveries have run. Frontier selection now checks both live SLAM and
-the current Nav2 master, keeps alternative stand-offs and defers unchanged
-attempted poses. Independent execution validation still checks returned paths
-and endpoints. Exploration route selection and returned-plan admission reserve a
-configurable 0.10 m for tracking; the 0.22 m execution guard remains unchanged.
-This is a development reserve, not a demonstrated tracking-error bound. A nominally
-safe start below it can use a certified transition of at most 0.5 m; both grids,
-the full swept path and subsequent planning reserve remain checked. Focused
-Gazebo exit/stopped-corridor checks passed. A connector follow-up constructs certified
-forward joins and keeps admitted paths stable within checked tracking allowance;
-recorded cases and short controlled Gazebo checks pass.
-The project uses `READY_FOR_DELIVERY_WITH_RESIDUALS` for observed, manually
-labelled destinations with current known-free routes, fresh coherent localisation
-and terminal-confirmed ownership release. Useful unexplored space is reported
-explicitly; this does not claim COMPLETE or explicit lecturer approval. Candidate retries
-now distinguish 5 cm stand-offs within a 0.5 m bin, with a permanent 240-attempt
-work cap under the current settings. A short autonomous Gazebo check executed a
-new alternative beyond the old bin quota, with 1.423 m offline-confirmed motion.
-The single subsequent full mission ended PARTIAL at ROS 662.792 s: 26 Nav2
-successes, 214 aborts and work-cap exhaustion. Repeated start-connection admission
-failures prevented further exploration. Room 3 remained unobserved; only Rooms 1
-and 2 were manually labelled. No readiness, handover or delivery was achieved.
-The run retained 170 frontier cells and 35.675 m² unknown within its map extent.
-Earlier failed, PARTIAL and TIMEOUT recordings remain unchanged.
+Autonomous:
 
-On 30 November 2026, one fresh run of the operational policy demonstrated
-terminal-confirmed handover and one real Room 1 delivery. Readiness explicitly
-retained 302 frontier cells and 36.6175 m² unknown; all room names were manual
-associations of observed interior patches. Nav2 success and DELIVERED matched,
-and offline physical arrival was 0.15135 m from the target. This is an operational
-demonstration with residuals, not COMPLETE. Evidence and commands are in
-[the simulation run instructions](simulation/README.md#autonomous-mission).
-Required recording was checked only after shutdown. The 2 m
-loop-search window remains a candidate; local tracking bias and historical SLAM
-obstacle persistence remain reliability issues. Actual outcomes and handover
-limitations are recorded in [simulation/README.md](simulation/README.md).
+- **Mapping and localisation.** SLAM Toolbox, from an empty map in every run.
+- **Exploration.** The robot picks frontier goals on the live map. It decides
+  itself when delivery may start: when every labelled room has a checked free
+  route (`READY_FOR_DELIVERY_WITH_RESIDUALS`). Unexplored space may remain.
+- **Navigation and safety.** Nav2 plans and drives; the collision monitor is the
+  last stage before `/cmd_vel`.
+- **Delivery decisions.** The task manager picks, cancels, postpones and retries
+  requests; the blockage detector judges progress from Nav2 feedback.
 
-The Python task manager chooses deliveries using urgency and path
-cost. Its optional adaptive policy safely cancels and postpones a persistently
-blocked request, serves another room, then reassesses it after a cooldown.
-Priority is preserved, with retry and request-time limits. The standalone
-delivery stack uses real Nav2 and live progress-based blockage
-observations. Synthetic map/action tests verify policy and ownership boundaries;
-real Gazebo results are listed separately in the simulation instructions.
+Manual or scripted:
 
-For example, if Room 2 has the most urgent request but cannot be
-reached, the robot can deliver to Room 1 first. It then reassesses
-Room 2 before deciding whether to continue to Room 3.
+- **Room names.** During exploration an operator marks each room in RViz with
+  `label_destination`. There is no automatic room recognition.
+- **Paired experiments skip exploration.** They use fixed room coordinates from
+  a test fixture (`ros2_ws/src/carehome_navigation/config/carehome_destinations.json`)
+  on a fresh SLAM map, and the runner grants delivery readiness itself.
+- **Order of requests.** The live system has no path-length estimate, so path
+  costs are UNKNOWN. Both controllers therefore order requests by priority, then
+  creation time, then request ID. The scheduling core can also use known path
+  costs; only the mocks supply them.
+- **People and trolleys.** The S2 people are moved by a script. They have no
+  collision shape, and a person stops and waits while the robot is just ahead of
+  them. The S3 trolley is removed by the request sender at the time set in the
+  scenario file. Requests come from scenario files or are sent by hand.
 
-Barcode sorting, allergy checks, wristband verification, medication
-compartment control and real clinical deployment are outside the scope.
+## Quick start
 
-## Tools
+You need Docker. The image is Ubuntu 24.04 with ROS 2 Jazzy and Gazebo Harmonic
+(multi-architecture; the team ran it natively on Apple Silicon). Give the
+container about 4 GB of RAM. With 4 GB, build with one job and do not run a
+simulation while building, or the compiler can run out of memory. Docker also needs free
+disk space for the image, the build folders and the SLAM Toolbox source; when
+Docker's disk is full, package installs fail.
 
-- ROS 2 Jazzy
-- Gazebo Harmonic
-- Nav2
-- SLAM Toolbox
-- Python
+### Plain Docker (the route the team uses)
 
-Gazebo Harmonic is our confirmed simulator for ROS 2 Jazzy. Nur owns the
-care-home world and simulation setup. The custom delivery robot from the
-proposal (0.60 × 0.50 m, 1.10 m tall; a TurtleBot3 Burger remains selectable) runs in a
-simple care-home layout with three resident rooms, a nurse station and kitchen.
-The minimal room is retained for regression checks.
+On the host, from the repository root. These are the settings from
+[`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json), plus
+`ROS_LOG_DIR`, which keeps ROS logs on the bind mount instead of the container's
+own disk:
 
-## Run locally
-
-The scheduler, explicit states, injected clock and navigation/path-cost mocks
-use only the Python standard library. From the repository root:
-
-```sh
-python3 -m unittest discover -v
-python3 -m task_manager.demo
-python3 -m task_manager.adaptive_demo
+```bash
+docker build -f .devcontainer/Dockerfile -t carehome-dev:local .
+docker run -d --init --name carehome-dev \
+  -v "$PWD":/workspaces/Robot-carehome -p 127.0.0.1:6080:6080 \
+  -e ROS_DOMAIN_ID=74 -e ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+  -e DISPLAY=:99 -e LIBGL_ALWAYS_SOFTWARE=1 -e QT_X11_NO_MITSHM=1 -e QT_QPA_PLATFORM=xcb \
+  -e ROS_LOG_DIR=/workspaces/Robot-carehome/ros2_ws/log/ros \
+  carehome-dev:local sleep infinity
+docker exec -it carehome-dev bash     # later: docker start carehome-dev first
 ```
 
-The deterministic demo reports mock arrivals at Room 2, Room 1, then Room 3.
-The adaptive demo covers persistent/temporary blockage and retry exhaustion;
-these mock results do not establish an experimental improvement. The core has
-been tested with Python 3.9.6 and 3.12.3.
+Inside the container (the repository is at `/workspaces/Robot-carehome`):
 
-## ROS 2 Dev Container
-
-With Docker Desktop running and Microsoft's Dev Containers extension installed,
-open this repository in VS Code and select **Dev Containers: Reopen in Container**
-from the Command Palette (Cmd+Shift+P on Mac). First creation installs the package
-dependencies and builds the ROS packages. The whole repository stays mounted;
-changes remain in your checkout. Rebuild the container after changing package
-manifests or its Dockerfile.
-
-From a terminal inside the container, at the repository root:
-
-```sh
-bash .devcontainer/setup.sh
-bash .devcontainer/verify.sh
-bash .devcontainer/verify_adaptive.sh
+```bash
+bash .devcontainer/desktop.sh   # browser desktop: http://localhost:6080/vnc.html?autoconnect=true&resize=scale
+source /opt/ros/jazzy/setup.bash
+cd /workspaces/Robot-carehome/ros2_ws
+slam_src="$(python3 ../.devcontainer/prepare_slam.py)"   # SLAM Toolbox 2.8.5 plus our patches
+# First time only: build dependencies of the patched SLAM Toolbox
+sudo apt-get update && rosdep update --rosdistro jazzy
+rosdep install --from-paths src "$slam_src" --ignore-src --rosdistro jazzy \
+  --dependency-types build --dependency-types buildtool --dependency-types exec -y
+CMAKE_BUILD_PARALLEL_LEVEL=1 MAKEFLAGS=-j1 colcon build --base-paths src "$slam_src" \
+  --executor sequential --symlink-install \
+  --packages-up-to carehome_task_manager carehome_simulation carehome_navigation \
+  --cmake-args -DBUILD_TESTING=ON
+source install/setup.bash && cd ..
 ```
 
-The setup command rebuilds the packages after source changes. Verification runs
-Python tests, colcon tests and a real ROS mock smoke test, then stops its mock
-processes. Logs are under the ignored `ros2_ws/log/` directory. Build, launch and
-matching navigation-success/`DELIVERED` status were verified on Apple Silicon
-using Ubuntu 24.04 arm64, ROS 2 Jazzy and Python 3.12.3. No colcon package tests are
-registered yet; the Python suite and ROS smoke test provide the current checks.
+`prepare_slam.py` downloads the pinned SLAM Toolbox source once, checks its
+checksum and applies the patches in `third_party/patches/`. The colcon arguments
+are those of [`.devcontainer/setup.sh`](.devcontainer/setup.sh), which does the
+same steps with two build jobs. New shells source the built workspace
+automatically. A first check is
+`ros2 launch carehome_simulation simulation.launch.py world:=care_home gui:=true`.
 
-See [the interface guide](docs/interfaces.md#configuration-and-shared-jazzy-checks)
-for the delivery contract. The existing [simulation instructions](simulation/README.md#autonomous-mission)
-cover the integrated mission, RViz room labelling, deliveries, safe stopping and
-standalone navigation checks. Historical simulation results are distinguished
-from the new integration's synthetic checks.
+Tip: in the software-rendered container, a full stack started with `gui:=true`
+can stop Nav2 from coming up. Start headless (`gui:=false`) with `GZ_PARTITION`
+set, then open the Gazebo window from a second shell with the same
+`GZ_PARTITION` using `gz sim -g`.
 
-## Evaluation
+### VS Code Dev Containers (alternative)
 
-We will compare the adaptive task manager with a fixed-order baseline
-under the same navigation settings and delivery scenarios.
+With the Dev Containers extension, open the folder and run **Dev Containers:
+Reopen in Container**. This builds the same image, runs `.devcontainer/setup.sh`
+on creation and starts the browser desktop on each start.
 
-We will measure delivery success rate, task completion time and
-high-priority delivery delay. Unfinished deliveries and failed
-urgent requests are reported alongside completed deliveries.
+### Tests
 
-Experiment definitions are in [experiments/README.md](experiments/README.md).
-Module contracts are in [docs/interfaces.md](docs/interfaces.md).
+Run `python3 -m unittest discover -s tests` on the host or in the container.
+Outside the ROS container about 70 tests skip, because they need the built Jazzy
+workspace or are opt-in. On 5 December 2026, on a Mac with Python 3.13, 746
+tests ran, 72 were skipped and the rest passed. In the container,
+`bash .devcontainer/verify.sh` also runs the colcon tests and a ROS smoke test
+with a mock Nav2 server.
 
-## Team
+## Scenarios
 
-| Member | Main responsibility |
-| --- | --- |
-| Nur | Task manager, decision policy, unit tests and simulation setup |
-| Fatima | Exploration, SLAM and mission controller |
-| Abdulmajeed | Nav2 integration and safety stop |
-| Aahana | Request sender, blockage detection and test scenarios |
-| Jinda | Logging, baseline controller and experiments |
+Each scenario is one JSON file in
+[`ros2_ws/src/carehome_task_manager/config/scenarios/`](ros2_ws/src/carehome_task_manager/config/scenarios/).
+Each is run as a pair: one `fixed_order` leg and one `adaptive` leg with the same
+seed, world, robot and requests, a 900 s request deadline, at most three attempts
+per request and the same 180 s limit per attempt.
 
-Each member works on their named branch: `nur`, `fatima`,
-`abdulmajeed`, `aahana` or `jinda`. Create missing branches from committed
-`main` and preserve existing ones. Fetch and merge updates from the
-remote personal branch and `origin/main` before work and after merging.
-Changes need pair-partner review before merging into `main`; keep
-personal branches afterwards and preserve shared history.
+| Scenario | World | What it tests | Wall time per pair |
+| --- | --- | --- | --- |
+| `s1` | `care_home` | Clear building; three requests (Room 2 urgent, Room 1, Room 3). Both controllers should behave the same. | 476 s |
+| `s2` | `care_home_people` | Two people walk the corridor. Short blocks should not cause reordering. | 617 s |
+| `s3` | `care_home_blocked` | Trolley in the Room 2 doorway, removed 180 s after the grant (temporary blockage). | 739 s |
+| `s3_60`, `s3_300` | `care_home_blocked` | S3 with the trolley removed after 60 s or 300 s. | not timed yet |
+| `s4` | `care_home_blocked` | Urgent Room 2 blocked for the whole run. | 1093 s |
+| `s5` | `care_home` | Urgent Room 2 request arrives 30 s in. A control: both should pick the same order. | 390 s |
+| `s6` | `care_home_all_blocked` | All three doorways blocked; nothing can be delivered. | 1272 s |
+| `s7` | `care_home_blocked` | Urgent Room 1 request sent at 30 s while the robot is already committed to the blocked, lower-priority Room 2. Designed so that adaptive can shorten the urgent delay. | not timed yet |
+
+Wall times are for one pair each (seed 1), measured on 5 December 2026. S1 to S6
+take about 75 minutes for one seed, so five seeds take about six and a half
+hours. S3 removes the trolley at 180 s, which is also the attempt limit;
+`s3_60` and `s3_300` show whether the S3 result depends on that one point.
+Details are in [experiments/README.md](experiments/README.md#scenarios).
+
+## Reproduce the results
+
+Inside the container, with the workspace built:
+
+```bash
+git status --short           # must print nothing
+git tag results-2026-12-06   # any name; it marks the code you report
+ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair \
+  --scenario s1 s2 s3 s4 s5 s6 s7 s3_60 s3_300 --seeds 1-5
+python3 -m experiments.metrics --input experiments/outputs --output experiments/results
+python3 -m experiments.plot_results --metrics experiments/results \
+  --outputs experiments/outputs --figures experiments/results/figures
+```
+
+- **Clean checkout.** The runner refuses to start when the checkout has
+  uncommitted changes, so every run manifest names the code that ran. Files Git
+  ignores do not count.
+- **Empty outputs.** Start from an empty `experiments/outputs/`: the metrics
+  read every pair folder there, so move older runs out of the repository first.
+- **Batch order.** Every scenario for seed 1, then for seed 2, and so on. A
+  failed pair does not stop the batch; the command exits with status 1 at the
+  end if any pair failed.
+- **Where things go.** Each pair is in `experiments/outputs/pair-<id>/` (event
+  logs, manifests and launch logs of both legs) and the batch record in
+  `experiments/outputs/batch-<id>.jsonl`. The CSV files go to
+  `experiments/results/` and the figures to `experiments/results/figures/`.
+- **Keep what you report.** `experiments/outputs/` and `experiments/results/`
+  are ignored by Git. Copy the final files into a tracked folder, add a short
+  README there with the exact commands, then commit it. Do this after the batch:
+  new files make the runner refuse the next batch until they are committed.
+
+  ```bash
+  dest=experiments/reported/$(date +%F)
+  mkdir -p "$dest" && cp -r experiments/results/*.csv experiments/results/figures "$dest"/
+  cp experiments/outputs/batch-*.jsonl "$dest"/ && git rev-parse HEAD > "$dest"/commit.txt
+  ```
+
+Without ROS, `python3 -m experiments.run_pair --scenario s7` runs a
+deterministic mock pair of any scenario. It checks the policies and the
+metrics; it is not Gazebo evidence.
+
+## What we built and what we reused
+
+| Component | Stock or ours | What it does | Where |
+| --- | --- | --- | --- |
+| ROS 2 Jazzy, Gazebo Harmonic, ros_gz bridge | Stock | Middleware, simulator, topic bridge | `.devcontainer/Dockerfile`, `carehome_simulation/config/bridge.yaml` |
+| SLAM Toolbox 2.8.5 | Stock, two small patches of ours | Builds the map from an empty start; owns `map -> odom`. The patches let LiDAR no-return rays clear free space and accept a three-scan start-up batch while the robot stands still. | `third_party/patches/`, `.devcontainer/prepare_slam.py`, `carehome_simulation/config/slam.yaml` |
+| Nav2: NavFn planner, Regulated Pure Pursuit controller, recovery behaviours, velocity smoother, collision monitor, BT navigator | Stock, tuned | Plans and drives. Delivery goals use Nav2's stock Jazzy behaviour tree (or the look-first tree below). Our `nav2_bringup.py` starts the Nav2 nodes once they all respond. | `carehome_navigation/config/nav2_params.yaml`, `config/robots/carehome_delivery_robot.yaml` |
+| `LiveObstacleLayer` costmap layer | Ours (C++) | Lets fresh LiDAR rays clear old SLAM obstacles in the global costmap. Used in every run. | `carehome_navigation/src/live_obstacle_layer.cpp` |
+| Transition controller, exploration BT plugins and path-check node | Ours (C++) | Clearance checks for exploration goals and a short checked start manoeuvre. Every navigation launch loads them, but only exploration uses them; the paired delivery runs do not. | `carehome_navigation/src/` |
+| Frontier exploration, readiness check, mission controller, room labelling tool | Ours (Python) | Picks frontier goals on the live map, decides when delivery may start, hands navigation over | `carehome_navigation/carehome_navigation/` (`exploration.py`, `readiness.py`, `mission.py`, `label_destination.py`) |
+| Task manager scheduling core | Ours (Python, no ROS) | `adaptive`, `fixed_order` and legacy `baseline` policies; attempts, retries, deadlines, staff alerts, event log | `task_manager/` |
+| Task manager ROS adapter | Ours (Python) | Connects the core to Nav2 and the delivery topics; turns Nav2 error codes into retry reasons | `carehome_task_manager/carehome_task_manager/` (`node.py`, `nav2_bridge.py`) |
+| Blockage detector | Ours (Python) | Reports `BLOCKED`, `PROGRESS` or `UNKNOWN` from the progress in Nav2 feedback | `carehome_navigation/carehome_navigation/blockage_detector.py` |
+| Doorway look-first behaviour tree | Ours (XML on stock Nav2 nodes) | Before entering a room, the robot looks at its doorway from the corridor so fresh rays clear the stale map. It hard-codes the three fixture room goals and approach points, so it is a scenario-specific workaround; the mission does not use it. On for S3 runs. | `carehome_navigation/config/behavior_trees/doorway_look_first.xml` |
+| Worlds, trolley, people walker, request sender | Ours | Care-home worlds (open, blocked, all blocked, with people), S2 people, scenario requests and the S3 trolley removal | `carehome_simulation/worlds/`, `carehome_task_manager/carehome_task_manager/` (`people_walker.py`, `request_sender.py`) |
+| Custom robot model | Ours | The delivery robot from the proposal; the stock TurtleBot3 Burger stays selectable | `carehome_simulation/urdf/`, `carehome_simulation/models/carehome_delivery_robot/`, `carehome_simulation/config/robots.json` |
+| Paired runner, metrics, figures | Ours (Python) | Runs and checks matched pairs, summarises them, draws figures | `experiments/` |
+| Mapping and localisation evaluations | Ours (Python) | Compare SLAM maps and poses with Gazebo ground truth, offline | `experiments/*_evaluation/` |
+
+Package paths are under `ros2_ws/src/`.
+
+## Evidence in this repository
+
+| Result | What was run | Robot | n | Where | Status |
+| --- | --- | --- | --- | --- | --- |
+| Paired Gazebo experiments | `fixed_order` and `adaptive` per scenario and seed; delivery only, fresh SLAM map, fixture room coordinates | Custom | none committed | `experiments/outputs/` (ignored); report from `experiments/reported/<date>/` | Runner, metrics and figures are ready. No paired results are committed yet. |
+| End-to-end mission, 30 Nov 2026 | Exploration, handover, one Room 1 delivery | TurtleBot3 Burger | 1 | [simulation/README.md](simulation/README.md#autonomous-mission) | Delivered 0.15 m from the labelled target. Manual labels. Raw data outside Git. |
+| End-to-end mission, 1 Dec 2026 | Exploration, handover, one Room 1 delivery | Custom | 1 | [experiments/README.md](experiments/README.md#recorded-end-to-end-missions) | Inside the room, but 0.20209 m from the target, outside the strict 0.20 m check. Raw data outside Git. |
+| End-to-end mission, 1–2 Dec 2026 | Exploration, then three deliveries with a trolley placed and removed by hand | Custom | 1 | [experiments/README.md](experiments/README.md#recorded-end-to-end-missions) | All three delivered inside their rooms; two of the three were outside the 0.20 m point check. Room 2 was postponed on a planner error, not on detector evidence. Raw data outside Git. |
+| Mapping evaluation | Partial map, robot driven by hand | TurtleBot3 Burger | 1 | [experiments/mapping_evaluation/](experiments/mapping_evaluation/README.md) | Preliminary pipeline check; 26% of the floor mapped; older code. |
+| Autonomous mapping evaluation | One exploration mission, recorded 1 Dec 2026 | Custom | 1 | [experiments/autonomous_mapping_evaluation/](experiments/autonomous_mapping_evaluation/README.md) | Recorded before the start-up change in `5cb0e10`. Summary results committed; raw recording outside Git. |
+| Localisation evaluation | Navigation to Room 2 on a fresh map, no exploration | Custom | 3 | [experiments/localisation_evaluation/](experiments/localisation_evaluation/README.md) | Recorded at `5a87659`, before `5cb0e10`. Summary CSVs and figures committed; raw recordings outside Git. |
+| Localisation evaluation, historical | Same, earlier code | TurtleBot3 Burger | 3 | [raw_historical/](experiments/localisation_evaluation/raw_historical/README.md) | Raw recordings committed; `historical_drift.py` reproduces the drift table exactly. |
+
+## Repository map
+
+```text
+.devcontainer/            Docker image, build script, browser desktop
+ros2_ws/src/
+  carehome_interfaces/    delivery messages and services
+  carehome_simulation/    worlds, robot model, SLAM launch and settings
+  carehome_navigation/    Nav2 settings, exploration, mission, blockage detector, C++ plugins
+  carehome_task_manager/  ROS adapter, request sender, people walker, scenario files
+task_manager/             scheduling core (plain Python, no ROS)
+experiments/              paired runner, metrics, figures and the evaluations
+simulation/               Gazebo check scripts
+tests/                    unit and integration tests
+third_party/patches/      SLAM Toolbox patches
+docs/                     interface contracts and the development log
+```
+
+Detailed documents:
+
+- [simulation/README.md](simulation/README.md): the simulation, the robot,
+  mapping, navigation checks, the blockage detector, the full mission and room
+  labelling, with dated development notes.
+- [experiments/README.md](experiments/README.md): paired experiments, scenarios,
+  metrics and the recorded end-to-end missions.
+- [docs/interfaces.md](docs/interfaces.md): module and ROS contracts.
+- Evaluations: [mapping](experiments/mapping_evaluation/README.md),
+  [autonomous mapping](experiments/autonomous_mapping_evaluation/README.md),
+  [localisation](experiments/localisation_evaluation/README.md).
+- [docs/development-log.md](docs/development-log.md): the earlier README, with
+  the team's roles and the development history.

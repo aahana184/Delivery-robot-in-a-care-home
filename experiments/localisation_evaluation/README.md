@@ -603,8 +603,11 @@ an experimental baseline for isolating the effect of robot size.
 - Robot identity is declared through command-line configuration.
 - No controlled alternative localisation or navigation baseline
   was evaluated.
-- Raw recordings are retained locally, limiting independent
-  reproduction of sample-level findings from GitHub alone.
+- The raw recordings of the primary custom-robot trials are
+  retained locally, so their sample-level findings cannot be
+  reproduced from GitHub alone. The historical TurtleBot3 raw
+  trials are now committed in
+  [raw_historical/](raw_historical/README.md).
 - The small number of trials limits statistical generalisation.
 
 ## 15. Reproduction instructions
@@ -731,8 +734,10 @@ Evaluation outputs are stored under results/<trial>/:
 - [Trial 3 summary](results/delivery_room_2_trial_3/summary_metrics.csv)
 - [Combined results](results/delivery_combined/combined_trial_metrics.csv)
 
-Large raw recordings and sample-level evaluation CSVs are
-retained locally rather than included in the current Git tree.
+Large raw recordings of the custom robot trials and sample-level
+evaluation CSVs are retained locally rather than included in the
+current Git tree. The historical TurtleBot3 raw trials are the
+exception: they are in [raw_historical/](raw_historical/README.md).
 
 Compact summary CSVs and formal trial figures are retained
 to support inspection of the reported findings.
