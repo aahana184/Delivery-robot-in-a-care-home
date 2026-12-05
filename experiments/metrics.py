@@ -112,18 +112,19 @@ def arrival_check(arrivals, request_id):
 
     arrivals is the manifest's "arrivals" object: the simulator's ground-truth
     pose the first time the request became DELIVERED (written by
-    ros_pair.run_single). No entry means the arrival was not checked. Raises
-    ValueError for an entry without a finite, nonnegative error_m and a true or
-    false inside_room.
+    ros_pair.run_single). No entry means the arrival was not checked.
+    inside_room is None when the runner had no room bounds for that room. Raises
+    ValueError for an entry without a finite, nonnegative error_m, or with an
+    inside_room that is not true, false or null.
     """
     entry = arrivals.get(request_id)
     if entry is None:
         return None
-    if not isinstance(entry, dict):
+    if not isinstance(entry, dict) or "inside_room" not in entry:
         raise ValueError(f"malformed arrival check for request {request_id}")
-    error, inside = entry.get("error_m"), entry.get("inside_room")
+    error, inside = entry.get("error_m"), entry["inside_room"]
     if (not isinstance(error, (int, float)) or isinstance(error, bool) or not math.isfinite(error)
-            or error < 0 or not isinstance(inside, bool)):
+            or error < 0 or not (inside is None or isinstance(inside, bool))):
         raise ValueError(f"malformed arrival check for request {request_id}")
     return error, inside
 
@@ -305,14 +306,16 @@ def arrival_summary(rows):
     """summary.csv columns about where the robot really stopped for each delivery.
 
     arrivals_checked: DELIVERED requests with an arrival entry in the manifest.
-    delivered_inside_room: how many of those ended inside the destination room.
+    delivered_inside_room: how many of those ended inside the destination room
+    (empty when no checked delivery had room bounds).
     mean_arrival_error_m, max_arrival_error_m: distance from the goal over those.
     All but arrivals_checked are empty when nothing was checked.
     """
     checked = [row for row in rows if row["arrival_error_m"] is not None]
     errors = [row["arrival_error_m"] for row in checked]
+    known = [row["inside_room"] for row in checked if row["inside_room"] is not None]
     return dict(arrivals_checked=len(checked),
-                delivered_inside_room=sum(row["inside_room"] for row in checked) if checked else None,
+                delivered_inside_room=sum(known) if known else None,
                 mean_arrival_error_m=mean(errors) if errors else None,
                 max_arrival_error_m=max(errors) if errors else None)
 

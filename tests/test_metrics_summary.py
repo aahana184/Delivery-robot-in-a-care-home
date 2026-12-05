@@ -660,6 +660,20 @@ class ArrivalCheckTests(unittest.TestCase):
         by_request = {row["request_id"]: (row["arrival_error_m"], row["inside_room"]) for row in rows}
         self.assertEqual(by_request, {"r1": (0.12, True), "r2": (0.45, False), "r3": (None, None)})
 
+    def test_unknown_room_bounds_count_the_error_but_not_inside_room(self):
+        # The runner writes inside_room null when it has no bounds for the room.
+        events = deliveries((10, "r1", "DELIVERED"), (20, "r2", "DELIVERED"))
+        arrivals = {"r1": dict(arrival("room_2", 10, 0.1, True), inside_room=None),
+                    "r2": arrival("room_1", 20, 0.3, True)}
+        summary, rows = self.calculate(events, arrivals=arrivals)
+        self.assertEqual((summary["arrivals_checked"], summary["delivered_inside_room"]), (2, 1))
+        self.assertAlmostEqual(summary["mean_arrival_error_m"], 0.2)
+        self.assertEqual({row["request_id"]: row["inside_room"] for row in rows},
+                         {"r1": None, "r2": True, "r3": None})  # r3 was not delivered
+        only_unknown = {"r1": dict(arrival("room_2", 10, 0.1, True), inside_room=None)}
+        summary, _ = self.calculate(deliveries((10, "r1", "DELIVERED")), arrivals=only_unknown)
+        self.assertEqual((summary["arrivals_checked"], summary["delivered_inside_room"]), (1, None))
+
     def test_a_delivery_without_an_entry_is_not_checked(self):
         events = deliveries((10, "r1", "DELIVERED"), (20, "r2", "DELIVERED"), (30, "r3", "DELIVERED"))
         summary, rows = self.calculate(events, arrivals={"r2": arrival("room_1", 20, 0.3, False)})
