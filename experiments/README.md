@@ -218,8 +218,8 @@ Inspect `/mission/events` for goal results, attempts, typed rejections and the
 actual exploration outcome. Readiness inventories frontier count and unknown
 area; these are not ground-truth coverage percentages. Report final map extent
 and its unknown area separately from the readiness snapshot. Preserve aborts,
-cancellations, failed conditions and manual-label corrections. PR #7 adds
-robot-specific localisation/trajectory evaluation; it is not merged yet.
+cancellations, failed conditions and manual-label corrections. PR #7 added
+robot-specific localisation/trajectory evaluation; it is merged now.
 Its current evaluator still uses fixed `OFFSET_X/Y` and fixture `room_goals.json`
 coordinates. Fatima must supply each run's alignment and actual manual destination
 poses before applying its point-arrival metrics to these mission recordings.

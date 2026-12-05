@@ -94,7 +94,15 @@ The evaluator checks that the requested robot matches the recorded
 metadata before calculating results.
 
 The robot identity is supplied through the command-line configuration
-rather than independently detected from the simulation.
+rather than independently detected from the simulation. If `--robot` is
+not given, the recorder and the evaluator use the `CAREHOME_ROBOT`
+environment variable (the launch files follow it too), then the default
+in `robots.json`. metadata.json also records which of these was used
+(`robot_source`).
+
+If the recorder finishes without any estimated pose or without any
+plan, it prints a warning that says what is missing instead of
+"Recording complete".
 
 The plotting script checks that its required inputs exist before
 generating figures. Existing figures are preserved when inputs
@@ -312,6 +320,9 @@ evaluation period was defined differently.
 | Nav2 reported success | Yes | Yes | Yes |
 | Ground-truth room entry | Yes | Yes | Yes |
 | Within physical goal tolerance | No | No | No |
+
+These three trials were recorded on 1 December 2026 at commit 5a87659,
+before the SLAM start-up change in 5cb0e10.
 
 ### 10.2 Combined results
 
@@ -652,7 +663,10 @@ cat experiments/localisation_evaluation/data/delivery_room_2_repeat_1/navigation
 ```
 
 Identify the goal timestamp and terminal status receipt timestamp
-for the same goal ID.
+for the same goal ID. A typed time may be up to 0.5 s away from the
+recorded one; the evaluator then uses the recorded time and prints it.
+If no recorded event is that close, it stops with an error that lists
+the nearest recorded times.
 
 Status 2 indicates execution, status 4 indicates success,
 status 5 indicates cancellation and status 6 indicates abortion.

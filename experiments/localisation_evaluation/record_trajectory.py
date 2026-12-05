@@ -18,7 +18,7 @@ from tf2_ros import Buffer, TransformListener, TransformException
 
 from action_msgs.msg import GoalStatusArray, GoalStatus
 from rclpy.qos import DurabilityPolicy
-from robot_footprint import get_default_robot
+from robot_footprint import resolve_robot
 BASE_DIR = Path(__file__).resolve().parent
 
 
@@ -31,6 +31,25 @@ def quaternion_to_yaw(q):
 
 def timestamp(stamp):
     return stamp.sec + stamp.nanosec / 1e9
+
+
+def recording_problems(sample_count, matched_count, plan_count):
+    """List what is missing from a recording (empty list means all good)."""
+    problems = []
+
+    if sample_count > 0 and matched_count == 0:
+        problems.append(
+            "no estimated pose was recorded (map -> base_footprint TF "
+            "never matched). Is SLAM or localisation running?"
+        )
+
+    if plan_count == 0:
+        problems.append(
+            "no plan was recorded on /plan. "
+            "Was a navigation goal sent while recording?"
+        )
+
+    return problems
 
 
 class TrajectoryRecorder(Node):
@@ -277,7 +296,17 @@ class TrajectoryRecorder(Node):
             print("\nRecording unsuccessful: no ground-truth samples collected.")
             print("Do not use this recording as a completed trial.")
         else:
-            print("\nRecording complete")
+            problems = recording_problems(
+                self.sample_count, self.matched_count, self.plan_count
+            )
+
+            if problems:
+                print("\nWARNING: recording finished, but it is incomplete:")
+                for problem in problems:
+                    print(f"  - {problem}")
+                print("Do not use this recording as a completed trial.")
+            else:
+                print("\nRecording complete")
         print(f"Ground-truth samples: {self.sample_count}")
         print(f"Matched pose samples: {self.matched_count}")
         print(f"Unmatched pose samples: {self.unmatched_count}")
@@ -294,15 +323,21 @@ def main():
             "carehome_delivery_robot",
             "turtlebot3_burger"
         ],
-        default=get_default_robot()
+        default=None,
+        help="Robot being recorded. If not given, CAREHOME_ROBOT is used, "
+             "then the default in robots.json."
     )
     args = parser.parse_args()
+
+    robot, robot_source = resolve_robot(args.robot)
+    print(f"Recording robot: {robot} (from {robot_source})")
 
     output_dir = BASE_DIR / "data" / args.trial
     output_dir.mkdir(parents=True, exist_ok=False)
     metadata = {
         "trial": args.trial,
-        "robot": args.robot
+        "robot": robot,
+        "robot_source": robot_source
     }
 
     with (output_dir / "metadata.json").open("w") as file:
