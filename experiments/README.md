@@ -2,9 +2,10 @@
 
 Jinda owns the logger, fixed-order baseline and runner; Aahana supplies repeatable
 scenarios, with Nur handling integration. The custom-robot operational demonstration
-below is available. Integrated PRs #6, #8 and #13 provide matched delivery-only
-experiments; autonomous end-to-end pairs and independent arrival recording remain
-separate evaluation work.
+below is available. The paired runner (`experiments/ros_pair.py`) runs matched
+delivery-only Gazebo experiments for S1 to S6, one pair or a batch, including the
+automated S3 trolley removal and the S2 walking people. Autonomous end-to-end pairs
+and independent arrival recording remain separate evaluation work.
 
 ## Shared custom-robot execution (1 December 2026)
 
@@ -178,8 +179,9 @@ terminal result and postponement, remove the trolley using the command below
 while another delivery is active and Room 2 remains retry-eligible. Record actual
 insertion/removal, cooldown, attempts and deadline; do not grant readiness or
 inject blockage observations. Accept eventual Room 2 delivery, unlike the
-permanent-blockage checker. This is a manually timed scenario, not Aahana's
-unfinished automated removal protocol or Jinda's matched experiment runner.
+permanent-blockage checker. This is a manually timed scenario. For the automated
+version, run S3 with the paired runner below: the request sender removes the
+trolley 180 s after the readiness grant.
 
 Raw MCAP, full event logs, manual inputs, configuration, source patch, offline
 alignment and audits are retained outside Git in
@@ -224,7 +226,7 @@ poses before applying its point-arrival metrics to these mission recordings.
 Seven numerical compatibility tests passed; that does not validate these inputs.
 Its raw trials are not automatically accessible through GitHub.
 
-## Paired experiments and obstacle scenarios: current availability
+## Paired experiments and obstacle scenarios
 
 Matched delivery-only pairs compare `fixed_order` with `adaptive`; legacy
 `baseline` is retained for compatibility and has different blocked-request limits.
@@ -237,17 +239,27 @@ ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair --scenario s1 --se
 ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair --scenario s3 --seed 1
 # Isolate trolley recovery without doorway observation in either leg:
 ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair --scenario s3 --seed 1 --no-doorway-look-first
+# A batch: S1, S3 and S4 for seed 1, then for seed 2, and so on up to seed 5:
+ROBOT=carehome_delivery_robot python3 -m experiments.ros_pair --scenario s1 s3 s4 --seeds 1-5
 # Synthetic clock/navigation control; not Gazebo evidence:
 python3 -m experiments.run_pair --scenario s1
 ```
 
+Batch runs: give several scenarios, or `--seeds` with a list (`1 2 3`) or a range
+(`1-5`). Each (seed, scenario) pair runs once, in that fixed order. A failed pair
+does not stop the batch, but the command exits with status 1 at the end.
+`experiments/outputs/batch-<id>.jsonl` gets one line per pair as it ends: scenario,
+seed, pair folder, status (`ok`, `failed` or `interrupted` by Ctrl-C), the step it
+failed in and the error. One scenario with one seed runs a single pair exactly as
+before, with no batch file.
+
 The runner grants readiness itself and uses fixture destinations. These pairs
 must be reported as delivery-only experiments. `mission.launch.py` now accepts
-`fixed_order`, but matched end-to-end experiment automation still requires
-Jinda's runner to consume genuine exploration readiness and current manual
-labels. Record physical arrival independently alongside delivery events; the
-runner does not yet automate that evidence. Retain bags and exact configurations
-for evaluation, including the original readiness epoch and obstacle timing.
+`fixed_order`, but the runner does not consume genuine exploration readiness or
+current manual labels, so matched end-to-end pairs are not automated. Record
+physical arrival independently alongside delivery events; the runner does not
+automate that evidence. Retain bags and exact configurations for evaluation,
+including the original readiness epoch and obstacle timing.
 
 Aahana's S3 removal trigger is in the request sender (it removes the trolley 180 s
 after the grant), `s3_recovery_check` checks a by-hand S3 run, and the S2 people
