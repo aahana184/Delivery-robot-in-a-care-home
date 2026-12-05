@@ -8,6 +8,10 @@ slam_toolbox:
     scan_topic: /scan
     resolution: 0.05
     min_laser_range: 0.12
+    # The TurtleBot3 LDS's real range. A robot whose lidar reaches further has its own
+    # value in slam_robots/<robot>.yaml; slam_params.py merges it over this file.
+    # Keep it equal to the sensor's maximum: a larger value would let no-return
+    # rays mark space the sensor cannot see as free.
     max_laser_range: 3.5
     # Bounded initial evidence batch; later distance/heading gates are unchanged.
     startup_scan_count: 3

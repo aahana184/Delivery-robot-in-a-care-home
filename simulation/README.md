@@ -103,6 +103,20 @@ custom robot, which needs that to cover its corners when it turns. The radius is
 one value per robot (`exploration_clearance_m`) that reaches the authority node,
 the Transition controller and the mission node from `robots.json`.
 
+**Lidar range.** The custom robot's lidar reaches 8 m; the TurtleBot's reaches
+3.5 m. SLAM Toolbox's `max_laser_range` follows the selected robot:
+`config/slam.yaml` keeps the shared settings with 3.5 m, and
+`config/slam_robots/carehome_delivery_robot.yaml` overrides only that one value
+with 8.0. `mapping.launch.py` merges the two (`carehome_simulation/slam_params.py`)
+and starts SLAM with the merged file; `mission.launch.py` reads the same merged
+settings. The SLAM limit must equal the sensor's real maximum, because
+no-return rays clear free space up to it; `robots.json` lists the value as
+`lidar_max_range_m` and `tests/test_slam_params.py` checks that the model, the
+robot list and the merged SLAM settings agree. Scan count, rate, minimum range,
+resolution and noise are unchanged, and so are the Nav2 costmap ranges
+(2.4–3.0 m), every clearance and every safety check. The three missions below
+were recorded before this change; run 3 tested the same 8 m range.
+
 **Status on 5 December 2026.** One recorded custom-robot mission handed over and
 delivered all three rooms (1–2 December, older code; see
 [experiments/README.md](../experiments/README.md#recorded-end-to-end-missions)).
@@ -135,12 +149,16 @@ Two limits explain this:
   every room is observed.
 
 Lowering the clearance, the tracking allowance or the half-cell term would weaken
-the any-heading safety guarantee, so none of them was changed. What would help:
-a longer-range lidar model for the custom robot (it improved the map in run 3),
-and exploration paths that pass through doorways closer to the centre. Until
+the any-heading safety guarantee, so none of them was changed. The 8 m lidar is
+now committed for the custom robot (it improved the map in run 3, but run 3
+still ended PARTIAL, so it is not enough by itself and has not been re-run
+since the commit). What would still help: exploration paths that pass through
+doorways closer to the centre. Until
 then a full mission with the custom robot hands over only sometimes; the
 TurtleBot completed the chain on 30 November. The paired delivery experiments
-are not affected: they use the custom robot with fixture room coordinates.
+do not explore (they use the custom robot with fixture room coordinates), but
+they do build a fresh SLAM map, so the 8 m lidar changes their maps and
+costmaps: see [experiments/README.md](../experiments/README.md#reproducibility).
 
 The rest of this section is the earlier history.
 

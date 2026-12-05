@@ -678,9 +678,21 @@ A Gazebo run manifest (`run-*/manifest.json`) has these fields:
 | `trolley_absent_at`, `trolley_absence_confirmed_after_finish`, `trolley_check_failures`, `trolley_check_last_error`, `room_2_delivered_after_removal` | S3 family only: the removal check and its outcome. |
 | `logging_error` | Only when the experiment log failed. |
 
-The manifest does not copy the Nav2 parameters, the worlds or the robot model.
-They are files in the repository, so the git revision identifies them; this is
-why the runner refuses a checkout with uncommitted changes. The event log keeps
+The manifest does not copy the Nav2 parameters, the SLAM parameters, the worlds
+or the robot model. They are files in the repository, so the git revision
+identifies them; this is why the runner refuses a checkout with uncommitted
+changes.
+
+**Lidar range.** The manifest has no sensor field. The custom robot's lidar
+range (and SLAM's matching `max_laser_range`) changed from 3.5 m to 8 m on
+5 December 2026, in the commit that added
+`ros2_ws/src/carehome_simulation/config/slam_robots/carehome_delivery_robot.yaml`.
+A custom-robot leg whose `git_revision` contains that file ran with 8 m; an
+earlier one ran with 3.5 m. The two build different SLAM maps and costmaps, so
+do not pool or compare them: run both legs of every reported pair, and every
+batch, on one side of the change, and state the range with the results. The
+TurtleBot keeps 3.5 m. The recorded missions and the mapping and localisation
+evaluations described below all used the 3.5 m sensor. The event log keeps
 request state changes, attempt IDs, navigation results, blockage evidence and
 staff alerts.
 
