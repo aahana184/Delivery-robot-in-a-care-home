@@ -30,6 +30,9 @@ class ScenarioPairTests(unittest.TestCase):
                     path = run("pair", "s5", mode, PolicyConfig(), source)
                     summary, rows = calculate(path)
                     self.assertEqual((summary["policy"], summary["delivered"]), (mode, 2))
+                    for key in ("world", "robot", "doorway_look_first", "seed"):
+                        self.assertIn(key, summary)
+                        self.assertIn(key, rows[0])
                     late = next(row for row in rows if row["request_id"] == "late")
                     self.assertEqual((late["created_at"], late["admitted_at"]), (30, 30))
 

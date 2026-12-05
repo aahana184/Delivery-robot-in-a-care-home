@@ -211,6 +211,7 @@ def main(argv=None):
     rooms = [room for room, _ in plan]
     report = {'check': 'delivery_blockage', 'scenario': args.scenario, 'requests': plan}
     problems = []
+    crashed = None
     try:
         node.wait_ready('navigate_to_pose', args.startup_timeout)
         report['robot_source'] = node.confirm_robot()
@@ -271,8 +272,6 @@ def main(argv=None):
     except Exception as error:  # report it with whatever was observed, then re-raise
         problems.append('check crashed: %r' % (error,))
         crashed = error
-    else:
-        crashed = None
     try:
         if args.scenario == 'clear':
             finish_clear(node, rooms, report, problems)

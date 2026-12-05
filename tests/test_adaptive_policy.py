@@ -235,6 +235,28 @@ class AdaptivePolicyTests(unittest.TestCase):
         self.assertEqual(self.start().ownership_id,'new')
         self.assertFalse(self.observe(attempt=a))
 
+    def test_readiness_loss_on_an_active_goal_postpones_it_for_the_next_grant(self):
+        self.add(); a=self.start()
+        self.manager.set_readiness(False)
+        self.assertEqual(self.nav.cancel_requested,[a.attempt_id])
+        self.result(outcome=Outcome.CANCELLED)
+        self.assertEqual(self.manager.state_of('urgent'),State.POSTPONED)
+        self.clock.advance(20); self.manager.set_readiness(True,'new')
+        b=self.start()
+        self.assertEqual((b.request_id,b.ownership_id),('urgent','new'))
+        self.assertEqual(self.manager.attempts_of('urgent'),2)
+
+    def test_readiness_loss_on_the_last_attempt_uses_up_the_budget(self):
+        # docs/interfaces.md: the cancelled attempt still counts.
+        self.add()
+        for _ in range(2):
+            self.start(); self.result(outcome=Outcome.FAILED, failure=FailureReason.NO_PATH)
+            self.clock.advance(20)
+        self.start(); self.manager.set_readiness(False)
+        self.result(outcome=Outcome.CANCELLED)
+        self.assertEqual(self.manager.state_of('urgent'),State.FAILED)
+        self.assertEqual(len(self.events('staff_alert')),1)
+
     def test_explicit_cancel_of_postponed_request_prevents_retry(self):
         self.add(); self.start(); self.postpone()
         self.assertTrue(self.manager.cancel('urgent'))

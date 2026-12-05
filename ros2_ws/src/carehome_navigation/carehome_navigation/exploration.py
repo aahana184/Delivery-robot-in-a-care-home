@@ -292,8 +292,10 @@ def survey(grid, position, *, clearance=0.22, approach_m=0.8, goal_tolerance=0.0
         protected=clearance+allowance
         if allowance and (not grid.clear(*position,protected) or (master is not None and not master.clear(*position,protected))):
             return Survey(len(frontier),(),True,master is not None,(('controller_start_admission',1),),'BLOCKED_START: current grids invalidate stopping clearance')
-        distances=(transition_seeds(grid,master,position,safe,protected,route_clearance,max(0.,remaining-allowance))
-                   if remaining>0 else {})
+        # transition_seeds needs a positive distance; with only the stopping allowance
+        # left there is no protected connection, so report BLOCKED_START, not an error.
+        distances=(transition_seeds(grid,master,position,safe,protected,route_clearance,remaining-allowance)
+                   if remaining>allowance else {})
         if not distances:
             return Survey(len(frontier), (), True,master is not None,
                           (('tracking_start_clearance',1),),

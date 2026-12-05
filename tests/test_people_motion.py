@@ -18,7 +18,9 @@ from experiments.ros_pair import check_people
 CORRIDOR_HALF_WIDTH = 1.2
 ROBOT_RADIUS = 0.39      # custom robot, circumscribed
 WORLD = ROOT / 'ros2_ws/src/carehome_simulation/worlds/care_home_people.sdf'
-LAUNCH = ROOT / 'ros2_ws/src/carehome_navigation/launch/delivery_navigation.launch.py'
+NAV = ROOT / 'ros2_ws/src/carehome_navigation'
+LAUNCHES = [NAV / 'launch/delivery_navigation.launch.py', NAV / 'launch/mission.launch.py']
+HELPER = NAV / 'carehome_navigation/people_launch.py'
 
 
 class PositionTest(unittest.TestCase):
@@ -86,13 +88,19 @@ class WorldAndLaunchTest(unittest.TestCase):
             for placed, walked in zip((x, y), position_at(walker, 0)):
                 self.assertAlmostEqual(placed, walked)
 
-    def test_delivery_launch_starts_the_walker_only_for_the_people_world(self):
-        text = LAUNCH.read_text()
-        self.assertIn("OpaqueFunction(function=people_walker)", text)
-        self.assertIn("!= 'care_home_people'", text)
-        self.assertIn("executable='people_walker'", text)
-        self.assertIn("'use_sim_time': True", text)
-        self.assertIn("people.json", text)
+    def test_launches_start_the_walker_only_for_the_people_world(self):
+        for launch in LAUNCHES:
+            text = launch.read_text()
+            with self.subTest(launch=launch.name):
+                self.assertIn("from carehome_navigation.people_launch import people_walker", text)
+                self.assertIn("OpaqueFunction(function=people_walker)", text)
+                self.assertIn("'care_home_people'", text)
+        helper = HELPER.read_text()
+        self.assertIn("PEOPLE_WORLD = 'care_home_people'", helper)
+        self.assertIn("!= PEOPLE_WORLD", helper)
+        self.assertIn("executable='people_walker'", helper)
+        self.assertIn("'use_sim_time': True", helper)
+        self.assertIn("people.json", helper)
 
 
 class RunnerCheckTest(unittest.TestCase):

@@ -298,7 +298,9 @@ remains postponed for another cooldown; `KNOWN`/`UNKNOWN` returns to normal
 selection. The timer can poll cheaply, but it does not requery unavailable paths
 or resubmit during cooldown. All-blocked waiting emits one entry event, never
 mission completion. Readiness revocation cancels active work; in adaptive mode a
-confirmed cancellation leaves it postponed for a future valid grant. Revocation
+confirmed cancellation leaves it postponed for a future valid grant. The cancelled
+attempt still counts against the attempt budget, so on a request's last attempt it
+ends `FAILED` (`attempt_budget_exhausted`) instead; fixed order does the same. Revocation
 during policy cancellation retains that intent; explicit `cancel(request_id)`
 suppresses further retries for every non-success result.
 
@@ -374,10 +376,13 @@ Production namespaces and staff notification transport remain integration work.
 `delivery.launch.py` defaults to no configured rooms, no readiness grant and the
 standard `navigate_to_pose` action. Parameters: `destinations_file`,
 `navigation_action`, `use_sim_time`, `policy_mode` (`baseline` default, `fixed_order` or `adaptive`),
-`blockage_threshold_s`, `retry_cooldown_s`, `max_attempts`, `attempt_timeout_s` (fixed order and paired adaptive runs), `request_timeout_s`;
-the executable also accepts `run_id`
-(default: unique per startup), `allow_test_fixtures` (false), `response_timeout_s`
-(30) and `result_timeout_s` (120). Transport timeouts alert and retain the goal; they never
+`blockage_threshold_s`, `retry_cooldown_s`, `max_attempts`, `attempt_timeout_s` (fixed order and paired adaptive runs),
+`enforce_adaptive_attempt_timeout` (false; set true so adaptive gets the same attempt limit and code-104 retry
+as fixed order), `request_timeout_s`, `response_timeout_s` (30) and `result_timeout_s` (300, because a clear
+Room 3 trip takes about 135 s); the executable also accepts `run_id`
+(default: unique per startup) and `allow_test_fixtures` (false), and its own defaults are
+`response_timeout_s` 30 and `result_timeout_s` 120. `mission.launch.py` also accepts
+`enforce_adaptive_attempt_timeout` and `attempt_timeout_s`. Transport timeouts alert and retain the goal; they never
 start a replacement. Destination files are JSON with `map_session_id`, `frame_id`,
 `provenance`, `test_fixture`, and `destinations` mapping labels to `x`, `y`, `yaw`.
 Real poses must be labelled in the current robot-built map, not simulator ground

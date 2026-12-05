@@ -396,13 +396,17 @@ class SchedulerTests(unittest.TestCase):
         self.assertIsNone(self.manager.active)
 
     def test_clock_reset_or_invalid_clock_does_not_mutate_request(self):
-        self.add("one")
+        # A fresh manager for each value: a backwards step (99) invalidates the clock
+        # for good, which would otherwise hide whether NaN, inf and bool are rejected.
         for value in (99, -1, float("nan"), float("inf"), True):
-            self.clock.value = value
-            with self.subTest(clock=value), self.assertRaises(ValueError):
-                self.manager.dispatch()
-            self.assertEqual(self.manager.state_of("one"), RequestState.PENDING)
-            self.assertIsNone(self.manager.active)
+            with self.subTest(clock=value):
+                self.setUp()
+                self.add("one")
+                self.clock.value = value
+                with self.assertRaises(ValueError):
+                    self.manager.dispatch()
+                self.assertEqual(self.manager.state_of("one"), RequestState.PENDING)
+                self.assertIsNone(self.manager.active)
 
     def test_non_json_feedback_is_rejected_without_changing_state(self):
         self.add("one")

@@ -5,18 +5,21 @@ import unittest
 from pathlib import Path
 import sys
 
-if any(
-    importlib.util.find_spec(module) is None
-    for module in ("numpy", "shapely")
-):
-    raise unittest.SkipTest(
-        "Localisation evaluation requires NumPy and Shapely"
+MISSING = [module for module in ("numpy", "shapely")
+           if importlib.util.find_spec(module) is None]
+
+if MISSING:
+    # A module-level SkipTest only becomes a skip under discovery; running
+    # this file by name would show a traceback. A skipped class works both ways.
+    @unittest.skip("Localisation evaluation requires NumPy and Shapely")
+    class TestTrajectoryEvaluation(unittest.TestCase):
+        def test_requires_numpy_and_shapely(self):
+            pass
+else:
+    sys.path.insert(
+        0,
+        str(Path(__file__).resolve().parents[1]
+            / "experiments/localisation_evaluation")
     )
 
-sys.path.insert(
-    0,
-    str(Path(__file__).resolve().parents[1]
-        / "experiments/localisation_evaluation")
-)
-
-from test_evaluate_trajectory import TestTrajectoryEvaluation
+    from test_evaluate_trajectory import TestTrajectoryEvaluation

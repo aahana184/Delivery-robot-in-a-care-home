@@ -220,6 +220,11 @@ def run_single():
             if data["world"] == "care_home_people":
                 manifest["people"] = check_people(read_people(people_file), owner.run_id)
             if clear_after is not None:
+                if "trolley_absent_at" not in manifest and sender.poll() == 0 and not trolley_present():
+                    # Every request can finish before the removal; the sender then exits
+                    # between two 2 s checks, so look once more instead of discarding the leg.
+                    manifest["trolley_absent_at"] = now()
+                    manifest["trolley_absence_confirmed_after_finish"] = True
                 if "trolley_absent_at" not in manifest or sender.poll() != 0:
                     raise RuntimeError("S3 ended without confirmed trolley removal and sender completion")
                 manifest["room_2_delivered_after_removal"] = {

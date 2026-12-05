@@ -64,7 +64,10 @@ def calculate(path):
         start = manifest["started_at"]
     identity = dict(folder=path.parent.name, run_id=run_id, pair_id=manifest.get("pair_id", ""),
                     scenario=manifest.get("scenario", ""), policy=policy,
-                    backend=manifest.get("backend", "mock" if run_id == "demo" else "unspecified"))
+                    backend=manifest.get("backend", "mock" if run_id == "demo" else "unspecified"),
+                    # Runs with different settings share a scenario name; keep them apart.
+                    world=manifest.get("world"), robot=manifest.get("robot"),
+                    doorway_look_first=manifest.get("doorway_look_first"), seed=manifest.get("seed"))
     expected = manifest.get("final_states")
     if expected is not None and {k: r["state"] for k, r in requests.items()} != expected:
         raise ValueError("Persisted request states do not match the run manifest")
@@ -131,7 +134,8 @@ def main():
     if not summaries:
         parser.exit(1, f"No paired runs under {args.input}\n")
     args.output.mkdir(parents=True, exist_ok=True)
-    fields = ["folder", "run_id", "pair_id", "scenario", "policy", "backend", "request_id",
+    fields = ["folder", "run_id", "pair_id", "scenario", "policy", "backend", "world", "robot",
+              "doorway_look_first", "seed", "request_id",
               "room", "priority", "created_at", "admitted_at", "state", "terminal_at",
               "observed_seconds", "completion_seconds"]
     write_csv(args.output / "requests.csv", fields, requests)
