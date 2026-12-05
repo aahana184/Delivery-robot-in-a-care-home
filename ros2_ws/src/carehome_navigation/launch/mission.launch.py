@@ -17,6 +17,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 from carehome_navigation.people_launch import people_walker
 from carehome_navigation.robot_params import nav2_params_text
 from carehome_simulation.robots import mission_default_robot, robot_names, robot_profile
+from carehome_simulation.slam_params import slam_parameters
 
 
 def stop_with_tf_observer(_event, context):
@@ -43,7 +44,8 @@ def generate_launch_description():
         goal_tolerance = float(controller['general_goal_checker']['xy_goal_tolerance'])
         yaw_tolerance = float(controller['general_goal_checker']['yaw_goal_tolerance'])
         slam_share=Path(get_package_share_directory('carehome_simulation'))
-        mapper=yaml.safe_load((slam_share/'config/slam.yaml').read_text())['slam_toolbox']['ros__parameters']
+        # The same merged SLAM settings mapping.launch.py gives slam_toolbox for this robot.
+        mapper=slam_parameters(slam_share/'config', robot['name'])
         return [Node(package='carehome_navigation', executable='carehome_mission', output='screen',
                      parameters=[{'use_sim_time': True, 'run_id': run_id, 'map_session_id': map_session,
                                   'goal_position_tolerance_m': goal_tolerance,

@@ -1,0 +1,7 @@
+# SLAM settings that differ for the custom delivery robot. Everything else comes
+# from ../slam.yaml (carehome_simulation/slam_params.py merges the two).
+slam_toolbox:
+  ros__parameters:
+    # The model's lidar reaches 8 m (models/carehome_delivery_robot/model.sdf and
+    # lidar_max_range_m in robots.json). Keep the three values equal.
+    max_laser_range: 8.0

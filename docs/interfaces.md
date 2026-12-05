@@ -124,7 +124,12 @@ only SLAM/TF and sensor/navigation observations for control. Commands are in
 
 `mapping.launch.py` includes the existing simulation and starts Jazzy SLAM
 Toolbox in online asynchronous mapping mode, with simulation time and no map/
-pose-graph input. It consumes `/scan` (`LaserScan`, `base_scan`, best-effort/
+pose-graph input. SLAM's parameters are `config/slam.yaml` merged with the
+selected robot's `config/slam_robots/<robot>.yaml` when one exists
+(`carehome_simulation.slam_params.slam_params_for`). Only `max_laser_range`
+differs: 8.0 m for the custom robot and 3.5 m for the TurtleBot, each equal to
+that robot's `/scan` `range_max` and to `lidar_max_range_m` in `robots.json`.
+It consumes `/scan` (`LaserScan`, `base_scan`, best-effort/
 volatile) and wheel odometry through TF; `/odom` (`Odometry`, reliable/volatile)
 is also available to Abdul's future Nav2 stack. `/clock` is simulated time.
 SLAM publishes `/map` (`nav_msgs/OccupancyGrid`, reliable/transient-local, frame
