@@ -245,12 +245,15 @@ class RequestSender(Node):
         if self.trolley_retry_at is not None and now < self.trolley_retry_at:
             return
         self.trolley_attempts += 1
-        calls_before = self.trolley_remove_state.get('accepted_calls', 0)
-        ok, detail = remove_model(self.gz_world, self.trolley_model, self.trolley_remove_state)
-        if self.trolley_remove_state.get('accepted_calls', 0) > calls_before:
+        state = self.trolley_remove_state
+        calls_before, seen_before = state.get('accepted_calls', 0), state.get('seen_present', 0)
+        ok, detail = remove_model(self.gz_world, self.trolley_model, state)
+        if state.get('seen_present', 0) > seen_before:
+            self.trolley_removed_at = None  # still there: no earlier call removed it
+        if state.get('accepted_calls', 0) > calls_before:
             # Gazebo accepted a remove call in this attempt. If the trolley is
             # confirmed gone now, or found already gone on a later attempt that
-            # needed no new call, it went at about this time.
+            # still saw no trolley, it went at about this time.
             self.trolley_removed_at = now
         if ok:
             self.trolley_cleared = True

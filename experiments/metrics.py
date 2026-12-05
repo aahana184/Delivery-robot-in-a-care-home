@@ -244,6 +244,8 @@ def mixed_code_notes(summaries, settings):
 
     Pairs check this between their two runs, but a batch whose code changed
     part-way through still puts runs of both versions into one aggregate row.
+    A version is the git commit plus whether the checkout had uncommitted
+    changes; two different sets of uncommitted changes look the same.
     """
     versions = {}
     for summary in summaries:

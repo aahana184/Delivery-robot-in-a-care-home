@@ -101,6 +101,25 @@ class SenderProtocolTests(unittest.TestCase):
                                 'No models in world [1]\n')
         self.assertIn('at run time 200.0 s (180 s after the grant)', text)
 
+    def test_removal_log_never_gives_a_time_before_the_trolley_was_last_seen(self):
+        # Attempt 1 at 200: accepted, but the trolley stays. Attempt 2 at 206 still
+        # sees it, and its call times out. Attempt 3 at 211 finds it gone. Only
+        # attempt 3 can vouch for the removal, so the log gives 211, not 200.
+        import subprocess
+        from carehome_task_manager import world_events
+        present, accepted = '- doorway_trolley\n', 'data: true\n'
+        outputs = [present, accepted, *[present] * 10, present, None, 'No models in world [1]\n']
+        calls = [subprocess.CompletedProcess([], 255, '', 'Service call timed out') if out is None
+                 else subprocess.CompletedProcess([], 0, out, '') for out in outputs]
+        node = self.sender()
+        with patch.object(world_events.subprocess, 'run', side_effect=calls), \
+                patch.object(world_events.time, 'sleep'):
+            for now in (200., 206., 211.):
+                node._clear_trolley_if_due(now)
+        self.assertTrue(node.trolley_cleared)
+        self.assertFalse(node.trolley_failed)
+        self.assertIn('at run time 211.0 s (191 s after the grant)', node.logger.info.call_args[0][0])
+
     def test_removal_log_gives_the_retry_when_the_retry_removed_it(self):
         # Attempt 1: the call is accepted but the trolley stays. Attempt 2 sees it,
         # calls remove again, and only then is it gone.
