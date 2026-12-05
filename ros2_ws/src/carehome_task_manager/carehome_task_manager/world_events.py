@@ -41,7 +41,8 @@ def remove_model(world, model, state=None):
 
     state is an optional dict that the caller keeps between retries. When the
     remove call has answered 'data: true', remove_model sets
-    state['remove_call_ok'] = True. If the 'is it gone?' checks could not
+    state['remove_call_ok'] = True and adds one to state['accepted_calls'] (so a
+    caller can tell whether this attempt made an accepted call). If the 'is it gone?' checks could not
     confirm the removal, the caller retries with the same dict. The model may
     be gone by then, and that counts as success because the earlier call
     worked. Without state, a missing model is always a failure.
@@ -63,6 +64,7 @@ def remove_model(world, model, state=None):
         if result.returncode != 0 or 'data: true' not in output:
             return False, output or 'remove service gave no reply'
         state['remove_call_ok'] = True
+        state['accepted_calls'] = state.get('accepted_calls', 0) + 1
         last_error = None
         for _ in range(GONE_CHECKS):
             try:

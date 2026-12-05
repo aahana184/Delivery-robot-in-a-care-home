@@ -431,6 +431,12 @@ class CommandLineTests(unittest.TestCase):
                          [("pair", "same"), ("mean", ""), ("sd", ""), ("n", "")])
         # Both runs of the rejected pair are still real runs in summary.csv.
         self.assertEqual(len(read_csv(self.output / "summary.csv")), 4)
+        # The adaptive aggregate row mixes two code versions, so metrics says so.
+        self.assertIn("aggregate.csv row scenario=s1, policy=adaptive, backend=gazebo_nav2, "
+                      "robot=carehome_delivery_robot, doorway_look_first=False mixes runs from "
+                      "code versions abc, def", err)
+        self.assertNotIn("policy=fixed_order, backend=gazebo_nav2, robot=carehome_delivery_robot, "
+                         "doorway_look_first=False mixes", err)
 
     def test_unreadable_runs_are_excluded_with_a_reason(self):
         self.mock_pair("s1")

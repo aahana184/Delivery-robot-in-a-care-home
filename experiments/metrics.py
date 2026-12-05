@@ -30,6 +30,8 @@ PAIR_MATCH = SETTING + ("world", "seed")
 PAIR_SETTINGS = ("pair_id", "scenario", "world", "requests", "seed", "detector", "tool_versions",
                  "git_revision", "git_dirty", "rendering", "robot", "doorway_look_first",
                  "trolley_clear_after_s")
+# aggregate.csv has one row per value of these.
+AGGREGATE_KEYS = ("scenario", "policy", "backend", "robot", "doorway_look_first")
 EXCLUDED_FIELDS = ["folder", "pair_id", "scenario", "policy", "reason"]
 # Problems that make one run unusable. That run is left out instead of stopping the summary.
 READ_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError)
@@ -222,7 +224,7 @@ def sort_key(values):
 
 def aggregate(summaries):
     """One row per setting and policy: the number of runs, then statistics of each compared metric."""
-    keys = ("scenario", "policy", "backend", "robot", "doorway_look_first")
+    keys = AGGREGATE_KEYS
     groups = {}
     for summary in summaries:
         groups.setdefault(tuple(summary[k] for k in keys), []).append(summary)
@@ -235,6 +237,25 @@ def aggregate(summaries):
                 row[f"{metric}_{name}"] = value
         rows.append(row)
     return rows
+
+
+def mixed_code_notes(summaries, settings):
+    """A note for each aggregate.csv row whose Gazebo runs ran on more than one code version.
+
+    Pairs check this between their two runs, but a batch whose code changed
+    part-way through still puts runs of both versions into one aggregate row.
+    """
+    versions = {}
+    for summary in summaries:
+        found = settings.get(summary.get("run_id"))
+        if found is not None:
+            revision = (found["git_revision"] or "unknown")[:7]
+            versions.setdefault(tuple(summary[k] for k in AGGREGATE_KEYS), set()).add(
+                revision + (" with local changes" if found["git_dirty"] else ""))
+    return [f"aggregate.csv row {', '.join(f'{k}={v}' for k, v in zip(AGGREGATE_KEYS, group))} mixes runs "
+            f"from code versions {', '.join(sorted(found))}; run metrics on one version's outputs"
+            for group, found in sorted(versions.items(), key=lambda item: sort_key(item[0]))
+            if len(found) > 1]
 
 
 def paired_differences(summaries, settings=None):
@@ -370,7 +391,7 @@ def main():
     groups = aggregate(summaries)
     write_csv(args.output / "aggregate.csv", list(groups[0]), groups)
     differences, notes = paired_differences(summaries, settings)
-    for note in notes:
+    for note in notes + mixed_code_notes(summaries, settings):
         print(note, file=sys.stderr)
     write_csv(args.output / "paired_differences.csv",
               ["row_type", *SETTING, "pair_id", *(metric + "_difference" for metric in COMPARED)],

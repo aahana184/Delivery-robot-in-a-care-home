@@ -361,7 +361,11 @@ If one run of a pair is left out, the other run stays in `summary.csv` and
 runs differ in anything the runner's pair check compares (for example the git
 revision changed between the two runs) is also left out of
 `paired_differences.csv`, with a note on stderr; the batch file already lists
-that pair as failed in its `verify` step. A pair whose run metrics had to leave
+that pair as failed in its `verify` step. Its two runs stay in `summary.csv` and
+`aggregate.csv` like any other run. Metrics also prints a note when one
+`aggregate.csv` row mixes Gazebo runs from more than one code version (for
+example code changed part-way through a batch): summarise one version's outputs
+at a time. A pair whose run metrics had to leave
 out is listed as failed in its `metrics` step. Older output folders still
 work: a manifest without `robot`, `world`, `seed`, `people` or
 `room_2_delivered_after_removal` gives empty cells.

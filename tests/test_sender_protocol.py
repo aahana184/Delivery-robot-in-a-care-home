@@ -78,23 +78,36 @@ class SenderProtocolTests(unittest.TestCase):
         self.assertIn('(186 s after the grant)', text)
         self.assertNotIn('(180 s', text)
 
-    def test_success_log_gives_the_attempt_gazebo_accepted_not_the_retry(self):
-        # The first remove call worked but the 'is it gone?' checks could not
-        # confirm it; the retry only confirms. The trolley went at the first attempt.
+    def removal_log(self, *gz_outputs):
+        """Run the real remove_model on faked gz calls (each a stdout, or None for a
+        timed-out call) at run times 200 and 206; return the success log line."""
+        import subprocess
+        from carehome_task_manager import world_events
+        calls = [subprocess.CompletedProcess([], 255, '', 'timed out') if out is None
+                 else subprocess.CompletedProcess([], 0, out, '') for out in gz_outputs]
         node = self.sender()
-
-        def fake_remove(world, model, state):
-            if not state.get('remove_call_ok'):
-                state['remove_call_ok'] = True
-                return False, 'could not list models'
-            return True, 'already gone after an earlier remove call'
-
-        with patch('carehome_task_manager.request_sender.remove_model', side_effect=fake_remove):
+        with patch.object(world_events.subprocess, 'run', side_effect=calls), \
+                patch.object(world_events.time, 'sleep'):
             node._clear_trolley_if_due(200.)
             node._clear_trolley_if_due(206.)
         self.assertTrue(node.trolley_cleared)
-        text = node.logger.info.call_args[0][0]
+        self.assertFalse(node.trolley_failed)
+        return node.logger.info.call_args[0][0]
+
+    def test_removal_log_gives_the_accepted_call_when_a_retry_only_confirms_it(self):
+        # Attempt 1: Gazebo accepts the remove call, but every 'is it gone?'
+        # check times out. Attempt 2 finds it already gone without a new call.
+        text = self.removal_log('- doorway_trolley\n', 'data: true\n', *[None] * 10,
+                                'No models in world [1]\n')
         self.assertIn('at run time 200.0 s (180 s after the grant)', text)
+
+    def test_removal_log_gives_the_retry_when_the_retry_removed_it(self):
+        # Attempt 1: the call is accepted but the trolley stays. Attempt 2 sees it,
+        # calls remove again, and only then is it gone.
+        present, accepted = '- doorway_trolley\n', 'data: true\n'
+        text = self.removal_log(present, accepted, *[present] * 10,
+                                present, accepted, 'No models in world [1]\n')
+        self.assertIn('at run time 206.0 s (186 s after the grant)', text)
 
     def test_one_remove_state_is_kept_across_retries_and_cleared_on_restart(self):
         node = self.sender()

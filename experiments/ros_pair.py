@@ -140,7 +140,8 @@ def verify_pair(root):
         policy = leg["policy"]
         if policy.get("mode") != mode or not policy.get("enforce_adaptive_attempt_timeout"):
             raise RuntimeError(f"Unexpected paired policy configuration in {paths[0]}")
-        # experiments.metrics applies the same check, so a pair rejected here is never averaged.
+        # experiments.metrics applies the same check, so a pair rejected here never
+        # counts in paired_differences.csv (its runs stay in summary.csv and aggregate.csv).
         legs.append(pair_settings(leg))
     for key in legs[0]:
         if legs[0][key] != legs[1][key]:

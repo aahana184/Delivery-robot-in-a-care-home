@@ -863,7 +863,10 @@ does not assert complete environmental coverage or validate a semantic room labe
 with run/session IDs, phase, exploration outcome, health/configuration reason,
 mission clock origin and observed navigation quiescence. While exploring it also
 shows `last_readiness_rejection`, the latest reason the readiness check rejected
-handover (for example a label too close to a wall); it never changes a decision. `mission/events` uses
+handover (for example a label too close to a wall); it never changes a decision.
+It stays after exploration stops without handover (TIMEOUT, PARTIAL, FAILED), as
+the reason handover never came, and is empty after exploration COMPLETE, when
+`destinations` explains any wait. `mission/events` uses
 `DecisionEvent`, source `mission`, its own sequence and seconds relative to that
 mission origin. Delivery event sources and the delivery clock origin are unchanged.
 Exploration core events are prefixed `exploration_` so exploration arrivals never
