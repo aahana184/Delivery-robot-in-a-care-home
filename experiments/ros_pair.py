@@ -1,10 +1,18 @@
-"""Run matched Gazebo/Nav2 delivery experiments in the sourced Jazzy workspace."""
+"""Run matched Gazebo/Nav2 delivery experiments in the sourced Jazzy workspace.
+
+One command runs one pair (a fixed_order leg and an adaptive leg with the same
+settings). Give several scenarios or seeds (such as --seeds 1-5) to run a batch:
+every scenario for each seed, one pair after another, carrying on after a failed
+pair. experiments/outputs/batch-<id>.jsonl records how each pair ended.
+"""
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree
 from uuid import uuid4
@@ -12,6 +20,8 @@ from uuid import uuid4
 from experiments.scenario_input import PACKAGE, git_provenance, load
 
 ROOT = Path(__file__).resolve().parents[1]
+OUTPUTS = ROOT / "experiments/outputs"
+SCENARIOS = ("s1", "s2", "s3", "s4", "s5", "s6")
 TERMINAL = {"DELIVERED", "FAILED", "CANCELLED", "REJECTED"}
 
 
@@ -316,43 +326,160 @@ def run_single():
         rclpy.shutdown()
 
 
-def main():
+def seed_range(text):
+    """One --seeds item: a seed such as 3, or a range such as 1-5 (both ends included)."""
+    match = re.fullmatch(r"(\d+)(?:-(\d+))?", text.strip())
+    if not match:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a seed (such as 3) or a seed range (such as 1-5)")
+    first = int(match[1])
+    last = int(match[2]) if match[2] is not None else first
+    if last < first:
+        raise argparse.ArgumentTypeError(f"seed range {text!r} must go from low to high")
+    return list(range(first, last + 1))
+
+
+def parse_args(argv=None):
+    """Read the command line. args.pairs lists (seed, scenario) in the order they run."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scenario", choices=("s1", "s2", "s3", "s4", "s5", "s6"), default="s1")
+    parser.add_argument("--scenario", nargs="+", choices=SCENARIOS, default=["s1"],
+                        help="one or more scenarios (default s1)")
     parser.add_argument("--doorway-look-first", action=argparse.BooleanOptionalAction, default=None,
                         help="use the doorway navigation behaviour tree (default on for S3)")
-    parser.add_argument("--seed", type=int, default=1)
+    seeds = parser.add_mutually_exclusive_group()
+    # No default here: argparse could not tell "--seed 1 --seeds 2" apart from "--seeds 2".
+    seeds.add_argument("--seed", type=int, help="Gazebo seed for one pair (default 1)")
+    seeds.add_argument("--seeds", nargs="+", type=seed_range, metavar="SEED",
+                       help="several seeds, such as 1 2 3 or the range 1-5")
     parser.add_argument("--single", action="store_true", help=argparse.SUPPRESS)
-    args = parser.parse_args()
-    if args.single:
-        return run_single()
-    try:
-        data, _ = load(args.scenario)
-    except (ValueError, OSError) as error:
-        parser.error(str(error))
-    from carehome_simulation.robots import default_robot, robot_names
-    robot = os.environ.get("ROBOT") or default_robot()
-    if robot not in robot_names():
-        parser.error(f"Unknown robot: {robot}")
-    look_first = args.scenario == "s3" if args.doorway_look_first is None else args.doorway_look_first
-    look_first_arg = str(look_first).lower()
-    pair_id = uuid4().hex
-    root = ROOT / "experiments/outputs" / ("pair-" + pair_id)
+    args = parser.parse_args(argv)
+    if args.seeds:
+        args.seeds = [seed for group in args.seeds for seed in group]
+    else:
+        args.seeds = [1 if args.seed is None else args.seed]
+    for option, values in (("--scenario", args.scenario), ("--seeds", args.seeds)):
+        repeated = sorted(value for value, count in Counter(values).items() if count > 1)
+        if repeated:
+            parser.error(f"{option} lists {', '.join(map(str, repeated))} more than once")
+    # All scenarios for the first seed, then all for the next seed, and so on, so
+    # a batch stopped early still has every scenario for the seeds it finished.
+    args.pairs = [(seed, scenario) for seed in args.seeds for scenario in args.scenario]
+    return parser, args
+
+
+def look_first_for(scenario, doorway_look_first):
+    """The doorway behaviour tree setting for a scenario: on for S3 unless the option says otherwise."""
+    return scenario == "s3" if doorway_look_first is None else doorway_look_first
+
+
+def run_pair(scenario, data, seed, robot, doorway_look_first=None, *, pair_id=None,
+             on_stage=lambda stage: None):
+    """Run the fixed_order and adaptive legs of one pair, check they match and summarise them.
+
+    on_stage(name) is called before each step: fixed_order, adaptive, verify, metrics.
+    Any failure raises, as a single pair always has. Returns the pair folder.
+    """
+    look_first_arg = str(look_first_for(scenario, doorway_look_first)).lower()
+    pair_id = pair_id or uuid4().hex
+    root = OUTPUTS / ("pair-" + pair_id)
     root.mkdir(parents=True)
     print(f"Gazebo pair: {root}", flush=True)
     for mode in ("fixed_order", "adaptive"):
+        on_stage(mode)
         logs = root / mode
         logs.mkdir()
-        env = dict(os.environ, CAREHOME_GZ_SEED=str(args.seed), PAIR_ID=pair_id, PAIR_MODE=mode, PAIR_SCENARIO=args.scenario,
+        env = dict(os.environ, CAREHOME_GZ_SEED=str(seed), PAIR_ID=pair_id, PAIR_MODE=mode, PAIR_SCENARIO=scenario,
                    PAIR_ROBOT=robot, PAIR_LOOK_FIRST=look_first_arg, CAREHOME_ROBOT=robot,
                    CAREHOME_LOG_DIR=str(logs), WORLD=data["world"], CHECK="paired_delivery_experiment",
                    LAUNCH="delivery_navigation.launch.py",
                    LAUNCH_ARGS=(f"policy_mode:={mode} request_timeout_s:={float(data['request_timeout_s'])} "
                                 f"robot:={robot} doorway_look_first:={look_first_arg} enforce_adaptive_attempt_timeout:=true"))
         subprocess.run(["bash", "simulation/verify_navigation.sh"], env=env, cwd=ROOT, check=True)
+    on_stage("verify")
     verify_pair(root)
+    on_stage("metrics")
     subprocess.run([sys.executable, "-m", "experiments.metrics", "--input", str(root),
                     "--output", str(root)], cwd=ROOT, check=True)
+    return root
+
+
+def run_batch(pairs, scenarios, robot, doorway_look_first=None, *, run=run_pair):
+    """Run one pair per (seed, scenario) in the given order and carry on after a failed pair.
+
+    Each pair adds one JSON line to experiments/outputs/batch-<id>.jsonl as soon as
+    it ends: scenario, seed, pair folder, status (ok, failed or interrupted), the
+    step it failed in and the error. Ctrl-C saves the current pair as interrupted
+    and stops the batch. Returns the records.
+    """
+    batch_id = uuid4().hex
+    OUTPUTS.mkdir(parents=True, exist_ok=True)
+    path = OUTPUTS / f"batch-{batch_id}.jsonl"
+    print(f"Gazebo batch: {path} ({len(pairs)} pairs)", flush=True)
+    records = []
+
+    def save(record):
+        records.append(record)
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record) + "\n")
+
+    for index, (seed, scenario) in enumerate(pairs, 1):
+        pair_id = uuid4().hex
+        record = dict(batch_id=batch_id, index=index, total=len(pairs), scenario=scenario, seed=seed,
+                      robot=robot, doorway_look_first=look_first_for(scenario, doorway_look_first),
+                      pair_id=pair_id, pair_folder="pair-" + pair_id,
+                      status="ok", failed_stage=None, error=None)
+        stages = []  # run() adds each step's name as it starts it
+        started = time.monotonic()
+        print(f"Batch pair {index} of {len(pairs)}: {scenario}, seed {seed}", flush=True)
+        try:
+            run(scenario, scenarios[scenario], seed, robot, doorway_look_first,
+                pair_id=pair_id, on_stage=stages.append)
+        except KeyboardInterrupt:
+            record.update(status="interrupted", failed_stage=stages[-1] if stages else "setup",
+                          error="stopped with Ctrl-C", wall_seconds=round(time.monotonic() - started, 1))
+            save(record)
+            raise
+        except Exception as error:  # record it and go on to the next pair
+            record.update(status="failed", failed_stage=stages[-1] if stages else "setup",
+                          error=f"{type(error).__name__}: {error}")
+        record["wall_seconds"] = round(time.monotonic() - started, 1)
+        save(record)
+        print(f"Batch pair {index} of {len(pairs)}: {describe(record)}", flush=True)
+    ok = sum(r["status"] == "ok" for r in records)
+    print(f"Gazebo batch {batch_id}: {ok} of {len(records)} pairs ok -> {path}", flush=True)
+    for r in records:
+        print(f"  {r['scenario']} seed {r['seed']}: {r['pair_folder']} {describe(r)}", flush=True)
+    return records
+
+
+def describe(record):
+    """One batch record as short text, such as "ok" or "failed in adaptive (error)"."""
+    if record["status"] == "ok":
+        return "ok"
+    return f"{record['status']} in {record['failed_stage']} ({record['error']})"
+
+
+def main(argv=None):
+    parser, args = parse_args(argv)
+    if args.single:
+        return run_single()
+    scenarios = {}
+    for name in args.scenario:
+        try:
+            scenarios[name], _ = load(name)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+    from carehome_simulation.robots import default_robot, robot_names
+    robot = os.environ.get("ROBOT") or default_robot()
+    if robot not in robot_names():
+        parser.error(f"Unknown robot: {robot}")
+    if len(args.pairs) == 1:
+        # One pair, exactly as before: no batch file, and a failure stops with its error.
+        seed, name = args.pairs[0]
+        run_pair(name, scenarios[name], seed, robot, args.doorway_look_first)
+    else:
+        records = run_batch(args.pairs, scenarios, robot, args.doorway_look_first)
+        if any(r["status"] != "ok" for r in records):
+            sys.exit(1)
 
 
 if __name__ == "__main__":

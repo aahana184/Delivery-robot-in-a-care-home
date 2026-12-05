@@ -1,7 +1,10 @@
+import contextlib
 import importlib.util
+import io
 import json
 import subprocess
 import sys
+import types
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -12,7 +15,9 @@ sys.path.insert(0, str(ROOT / "ros2_ws/src/carehome_task_manager"))
 
 from carehome_task_manager.nav2_bridge import classify_delivery_failure  # noqa: E402
 from experiments import ros_pair  # noqa: E402
-from experiments.ros_pair import TrolleyWatch, read_run_start, trolley_present, verify_pair  # noqa: E402
+from experiments.ros_pair import (  # noqa: E402
+    TrolleyWatch, parse_args, read_run_start, run_batch, seed_range, trolley_present, verify_pair,
+)
 from task_manager.policy import FailureReason  # noqa: E402
 
 
@@ -187,3 +192,167 @@ class TrolleyWatchTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "5 times in a row"):
             TrolleyWatch(check).wait_for_answer(pause)
         self.assertEqual(pause.call_count, 4)
+
+
+def quiet_parse(argv):
+    """parse_args without argparse's usage message on stderr."""
+    with contextlib.redirect_stderr(io.StringIO()):
+        return parse_args(argv)[1]
+
+
+class BatchArgumentTests(unittest.TestCase):
+    def test_seed_items_are_single_seeds_or_ranges(self):
+        self.assertEqual(seed_range("3"), [3])
+        self.assertEqual(seed_range("1-5"), [1, 2, 3, 4, 5])
+        self.assertEqual(seed_range("7-7"), [7])
+        for text in ("5-1", "x", "-1", "1-", "1--3", "1.5", ""):
+            with self.subTest(text=text):
+                with self.assertRaises(Exception) as caught:
+                    seed_range(text)
+                self.assertEqual(type(caught.exception).__name__, "ArgumentTypeError")
+
+    def test_old_single_pair_command_still_means_one_pair(self):
+        self.assertEqual(quiet_parse([]).pairs, [(1, "s1")])
+        self.assertEqual(quiet_parse(["--scenario", "s3", "--seed", "4"]).pairs, [(4, "s3")])
+        args = quiet_parse(["--scenario", "s3", "--no-doorway-look-first"])
+        self.assertEqual((args.pairs, args.doorway_look_first), ([(1, "s3")], False))
+        self.assertTrue(quiet_parse(["--single"]).single)
+
+    def test_batch_runs_every_scenario_for_each_seed_in_a_fixed_order(self):
+        args = quiet_parse(["--scenario", "s1", "s2", "s3", "--seeds", "1-2", "5"])
+        self.assertEqual(args.pairs, [(1, "s1"), (1, "s2"), (1, "s3"), (2, "s1"), (2, "s2"), (2, "s3"),
+                                      (5, "s1"), (5, "s2"), (5, "s3")])
+        self.assertEqual(quiet_parse(["--seeds", "3", "1", "2"]).pairs, [(3, "s1"), (1, "s1"), (2, "s1")])
+        self.assertEqual(quiet_parse(["--scenario", "s4", "s2", "--seed", "9"]).pairs, [(9, "s4"), (9, "s2")])
+
+    def test_bad_batch_options_are_refused(self):
+        for argv in (["--seed", "1", "--seeds", "2"], ["--seeds", "3-1"], ["--seeds", "a"],
+                     ["--seeds", "1-3", "2"], ["--scenario", "s1", "s1"], ["--scenario", "s7"],
+                     ["--seeds"]):
+            with self.subTest(argv=argv):
+                with self.assertRaises(SystemExit) as caught:
+                    quiet_parse(argv)
+                self.assertEqual(caught.exception.code, 2)
+
+
+class FakeGazebo:
+    """Patch out Gazebo for main(): legs are recorded calls, outputs go to a temporary folder."""
+
+    def __init__(self, fail=lambda env: False):
+        self.fail = fail
+        self.calls = []
+
+    def run(self, command, **options):
+        self.calls.append((command, options))
+        env = options.get("env") or {}
+        if command[0] == "bash" and self.fail(env):
+            raise subprocess.CalledProcessError(1, command)
+        return subprocess.CompletedProcess(command, 0)
+
+    def legs(self):
+        return [options["env"] for command, options in self.calls if command[0] == "bash"]
+
+    @contextlib.contextmanager
+    def patched(self):
+        robots = types.ModuleType("carehome_simulation.robots")
+        robots.default_robot = lambda: "carehome_delivery_robot"
+        robots.robot_names = lambda: ["carehome_delivery_robot", "turtlebot3_burger"]
+        modules = {"carehome_simulation": types.ModuleType("carehome_simulation"),
+                   "carehome_simulation.robots": robots}
+        with TemporaryDirectory() as directory, \
+                patch.dict(sys.modules, modules), \
+                patch.dict(ros_pair.os.environ, {"ROBOT": ""}), \
+                patch.object(ros_pair, "OUTPUTS", Path(directory)), \
+                patch.object(ros_pair, "verify_pair") as verify, \
+                patch.object(ros_pair.subprocess, "run", side_effect=self.run), \
+                contextlib.redirect_stdout(io.StringIO()) as stdout:
+            self.outputs, self.verify, self.stdout = Path(directory), verify, stdout
+            yield self
+
+
+class RunnerTests(unittest.TestCase):
+    def test_single_pair_runs_both_legs_then_metrics_and_writes_no_batch_file(self):
+        gazebo = FakeGazebo()
+        with gazebo.patched():
+            self.assertIsNone(ros_pair.main(["--scenario", "s3", "--seed", "4"]))
+            pairs = list(gazebo.outputs.glob("pair-*"))
+            self.assertEqual(len(pairs), 1)
+            self.assertEqual(list(gazebo.outputs.glob("batch-*")), [])
+            root = pairs[0]
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ["adaptive", "fixed_order"])
+            self.assertIn(f"Gazebo pair: {root}", gazebo.stdout.getvalue())
+        commands = [command for command, _ in gazebo.calls]
+        self.assertEqual(commands, [["bash", "simulation/verify_navigation.sh"]] * 2 +
+                         [[sys.executable, "-m", "experiments.metrics", "--input", str(root), "--output", str(root)]])
+        self.assertEqual([env["PAIR_MODE"] for env in gazebo.legs()], ["fixed_order", "adaptive"])
+        for env in gazebo.legs():
+            self.assertEqual((env["PAIR_SCENARIO"], env["CAREHOME_GZ_SEED"], env["PAIR_LOOK_FIRST"],
+                              env["WORLD"], env["PAIR_ID"]),
+                             ("s3", "4", "true", "care_home_blocked", root.name[len("pair-"):]))
+            self.assertIn("doorway_look_first:=true enforce_adaptive_attempt_timeout:=true", env["LAUNCH_ARGS"])
+        gazebo.verify.assert_called_once_with(root)
+
+    def test_single_pair_failure_still_stops_with_the_error(self):
+        gazebo = FakeGazebo(fail=lambda env: env["PAIR_MODE"] == "fixed_order")
+        with gazebo.patched():
+            with self.assertRaises(subprocess.CalledProcessError):
+                ros_pair.main(["--scenario", "s1"])
+            self.assertEqual(list(gazebo.outputs.glob("batch-*")), [])
+        self.assertEqual(len(gazebo.calls), 1)
+
+    def test_batch_keeps_going_after_a_failed_pair_and_saves_a_record(self):
+        def fail(env):
+            return (env["PAIR_SCENARIO"], env["CAREHOME_GZ_SEED"], env["PAIR_MODE"]) == ("s3", "1", "adaptive")
+
+        gazebo = FakeGazebo(fail)
+        with gazebo.patched():
+            with self.assertRaises(SystemExit) as caught:
+                ros_pair.main(["--scenario", "s1", "s3", "--seeds", "1-2"])
+            self.assertEqual(caught.exception.code, 1)
+            batches = list(gazebo.outputs.glob("batch-*.jsonl"))
+            self.assertEqual(len(batches), 1)
+            records = [json.loads(line) for line in batches[0].read_text().splitlines()]
+            for record in records:
+                self.assertTrue((gazebo.outputs / record["pair_folder"]).is_dir())
+            printed = gazebo.stdout.getvalue()
+        self.assertEqual([(r["seed"], r["scenario"], r["status"]) for r in records],
+                         [(1, "s1", "ok"), (1, "s3", "failed"), (2, "s1", "ok"), (2, "s3", "ok")])
+        failed = records[1]
+        self.assertEqual(failed["failed_stage"], "adaptive")
+        self.assertIn("CalledProcessError", failed["error"])
+        self.assertEqual([(r["failed_stage"], r["error"]) for r in records if r is not failed], [(None, None)] * 3)
+        self.assertEqual([r["doorway_look_first"] for r in records], [False, True, False, True])
+        self.assertEqual([r["index"] for r in records], [1, 2, 3, 4])
+        self.assertEqual({(r["total"], r["robot"], r["batch_id"]) for r in records},
+                         {(4, "carehome_delivery_robot", batches[0].stem[len("batch-"):])})
+        # Three runs (two legs and metrics) for each pair, except the failed one, which stopped at its second leg.
+        self.assertEqual(len(gazebo.calls), 3 + 2 + 3 + 3)
+        self.assertEqual([(env["CAREHOME_GZ_SEED"], env["PAIR_SCENARIO"], env["PAIR_MODE"]) for env in gazebo.legs()],
+                         [(seed, scenario, mode) for seed in "12" for scenario in ("s1", "s3")
+                          for mode in ("fixed_order", "adaptive")])
+        self.assertIn("3 of 4 pairs ok", printed)
+        self.assertIn("failed in adaptive", printed)
+
+    def test_ctrl_c_saves_the_current_pair_and_stops_the_batch(self):
+        started = []
+
+        def run(scenario, data, seed, robot, doorway_look_first, *, pair_id, on_stage):
+            started.append((seed, scenario))
+            on_stage("fixed_order")
+            if scenario == "s2":
+                raise KeyboardInterrupt
+            on_stage("adaptive")
+
+        with TemporaryDirectory() as directory, patch.object(ros_pair, "OUTPUTS", Path(directory)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(KeyboardInterrupt):
+                run_batch([(1, "s1"), (1, "s2"), (1, "s3")], {"s1": {}, "s2": {}, "s3": {}}, "robot", run=run)
+            path, = Path(directory).glob("batch-*.jsonl")
+            records = [json.loads(line) for line in path.read_text().splitlines()]
+        self.assertEqual(started, [(1, "s1"), (1, "s2")])
+        self.assertEqual([(r["scenario"], r["status"], r["failed_stage"]) for r in records],
+                         [("s1", "ok", None), ("s2", "interrupted", "fixed_order")])
+
+
+if __name__ == "__main__":
+    unittest.main()
