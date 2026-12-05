@@ -4,12 +4,22 @@ from evaluation_config import get_config
 import csv
 import yaml
 import numpy as np
-from grid_utils import coordinate_to_index
+from grid_utils import aligned_cells
+import sys
 import matplotlib.pyplot as plt
 
 from PIL import Image
 from matplotlib.colors import ListedColormap
 from matplotlib.patches import Patch
+
+# The obstacle test is shared with the autonomous mapping evaluation
+# so both evaluations treat wall edges in the same way.
+sys.path.append(
+    str(Path(__file__).resolve().parent.parent
+        / "autonomous_mapping_evaluation")
+)
+
+from ground_truth_grid import classify_obstacles
 
 
 # 1. Define file paths
@@ -70,41 +80,44 @@ x_max = 4.95
 y_min = -6.0
 y_max = 6.0
 
-reference_width = round((x_max - x_min) / resolution)
-reference_height = round((y_max - y_min) / resolution)
+# Score the SLAM map on its own cells. Each cell is used once, at
+# its own centre. Cells of the care home that lie outside the saved
+# map are kept as unknown.
 
-x = x_min + (np.arange(reference_width) + 0.5) * resolution
-y = y_min + (np.arange(reference_height) + 0.5) * resolution
+slam_col_index, x = aligned_cells(
+    x_min, x_max, slam_x_min, resolution
+)
+
+slam_row_index, y = aligned_cells(
+    y_min, y_max, slam_y_min, resolution
+)
 
 X, Y = np.meshgrid(x, y)
 
+slam_cols, slam_rows = np.meshgrid(
+    slam_col_index,
+    height - 1 - slam_row_index
+)
+
+# Outer edges of the evaluated cells, used when plotting
+plot_extent = [
+    x[0] - resolution / 2,
+    x[-1] + resolution / 2,
+    y[0] - resolution / 2,
+    y[-1] + resolution / 2
+]
+
 
 # 6. Identify ground-truth obstacles
-obstacle_mask = np.zeros(X.shape, dtype=bool)
+# A cell is an obstacle when its centre is inside one. The lower
+# edges count as inside and the upper edges as outside.
 
-for obj in geometry:
-
-    inside_object = (
-        (X >= float(obj["x_min"]))
-        & (X <= float(obj["x_max"]))
-        & (Y >= float(obj["y_min"]))
-        & (Y <= float(obj["y_max"]))
-    )
-
-    obstacle_mask |= inside_object
+obstacle_mask = classify_obstacles(X, Y, geometry)
 
 
 # Reference floor excludes walls, beds and counters
 reference_free = ~obstacle_mask
 
-
-slam_cols = coordinate_to_index(
-    X, slam_x_min, resolution
-)
-
-slam_rows = height - 1 - coordinate_to_index(
-    Y, slam_y_min, resolution
-)
 
 inside_slam = (
     (slam_cols >= 0)
@@ -194,7 +207,7 @@ ax.imshow(
     vmin=0,
     vmax=2,
     origin="lower",
-    extent=[x_min, x_max, y_min, y_max],
+    extent=plot_extent,
     interpolation="nearest"
 )
 

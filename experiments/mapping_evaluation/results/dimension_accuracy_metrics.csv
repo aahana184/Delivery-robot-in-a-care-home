@@ -3,9 +3,9 @@ Eligible measurement locations,26.0
 Successful measurements,13.0
 Measurement availability (%),50.0
 Mean actual width (m),2.4
-Mean SLAM width (m),2.3
-Mean signed error (cm),-10.0
-Mean absolute error (cm),10.0
-RMSE (cm),10.0
-Maximum absolute error (cm),10.0
-Mean percentage error (%),4.1667
+Mean SLAM width (m),2.35
+Mean signed error (cm),-5.0
+Mean absolute error (cm),5.0
+RMSE (cm),5.0
+Maximum absolute error (cm),5.0
+Mean percentage error (%),2.0833
