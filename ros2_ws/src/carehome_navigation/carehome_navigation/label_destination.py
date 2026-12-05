@@ -2,17 +2,21 @@
 import argparse
 import json
 import math
+from pathlib import Path
 import time
 
 import rclpy
+import yaml
+from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import OccupancyGrid
 from rclpy.node import Node
 from std_msgs.msg import String
 from carehome_task_manager.node import durable_qos
 from carehome_simulation.robots import mission_default_robot, robot_names, robot_profile
-from .labels import save_label
+from .labels import readiness_margin_problem, save_label
 from .mission_node import grid_from_message
+from .robot_params import nav2_params_text
 
 
 class LabelNode(Node):
@@ -54,6 +58,10 @@ class LabelNode(Node):
             save_label(self.options.file, self.state['map_session_id'], self.grid,
                        self.options.room, pose, self.options.clearance)
             self.get_logger().info('saved %s in %s' % (self.options.room, self.options.file))
+            problem = readiness_margin_problem(self.grid, pose, self.options.clearance,
+                                               self.options.stop_tolerance)
+            if problem:
+                self.get_logger().warning('%s: %s' % (self.options.room, problem))
             self.done = True
         except (OSError, ValueError, TypeError, KeyError) as exc:
             self.get_logger().error(str(exc))
@@ -68,9 +76,17 @@ def main(args=None):
                              'sets the clear floor a label needs')
     parser.add_argument('--clearance', type=float, default=None,
                         help="clear radius a label needs in metres; default is the robot's")
+    parser.add_argument('--stop-tolerance', type=float, default=None,
+                        help="Nav2 XY stop tolerance the mission adds for readiness; default is the robot's")
     options, ros_args = parser.parse_known_args(args)
     if options.clearance is None:
         options.clearance = robot_profile(options.robot)['exploration_clearance_m']
+    if options.stop_tolerance is None:
+        # The same value mission.launch.py passes to the mission as goal_position_tolerance_m.
+        share = Path(get_package_share_directory('carehome_navigation'))
+        controller = yaml.safe_load(nav2_params_text(share/'config', options.robot))[
+            'controller_server']['ros__parameters']
+        options.stop_tolerance = float(controller['general_goal_checker']['xy_goal_tolerance'])
     rclpy.init(args=ros_args)
     node = LabelNode(options)
     try:

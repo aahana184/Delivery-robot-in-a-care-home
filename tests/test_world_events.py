@@ -60,12 +60,48 @@ class RemoveModelTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn('still in world', detail)
 
+    def test_listing_timeout_becomes_a_runtime_error(self):
+        timeout = world_events.subprocess.TimeoutExpired('gz', world_events.LIST_TIMEOUT_S)
+        with self.run_returning(timeout):
+            with self.assertRaises(RuntimeError):
+                world_events.model_names()
+
+    def test_listing_timeout_after_removal_keeps_checking(self):
+        timeout = world_events.subprocess.TimeoutExpired('gz', world_events.LIST_TIMEOUT_S)
+        with self.run_returning(result('- doorway_trolley\n'), result('data: true\n'),
+                                timeout, timeout, result('No models in world [1]\n')), \
+                self.no_sleep():
+            ok, _ = world_events.remove_model('carehome', 'doorway_trolley')
+        self.assertTrue(ok)
+
+    def test_retry_after_an_unconfirmed_removal_succeeds_if_model_is_now_gone(self):
+        state = {}
+        failures = [result(stderr='timed out', code=255)] * world_events.GONE_CHECKS
+        with self.run_returning(result('- doorway_trolley\n'), result('data: true\n'),
+                                *failures), self.no_sleep():
+            ok, _ = world_events.remove_model('carehome', 'doorway_trolley', state)
+        self.assertFalse(ok)
+        self.assertTrue(state['remove_call_ok'])
+        self.assertEqual((state['accepted_calls'], state['listed_after_accept']), (1, False))
+        with self.run_returning(result('No models in world [1]\n')):
+            ok, detail = world_events.remove_model('carehome', 'doorway_trolley', state)
+        self.assertTrue(ok)
+        self.assertIn('already gone', detail)
+        self.assertEqual((state['accepted_calls'], state['listed_after_accept']), (1, False))  # no new call
+
+    def test_missing_model_still_fails_if_no_remove_call_worked(self):
+        state = {}
+        with self.run_returning(result('- other_model\n')):
+            ok, _ = world_events.remove_model('carehome', 'doorway_trolley', state)
+        self.assertFalse(ok)
+        self.assertFalse(state.get('remove_call_ok'))
+
     def test_missing_gz_tool_is_reported_not_raised(self):
         with mock.patch.object(world_events.subprocess, 'run', side_effect=FileNotFoundError('gz')):
             ok, detail = world_events.remove_model('carehome', 'doorway_trolley')
         self.assertFalse(ok)
         self.assertIn('gz', detail)
-        
+
 
 if __name__ == '__main__':
     unittest.main()

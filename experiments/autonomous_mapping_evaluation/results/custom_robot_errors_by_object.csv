@@ -1,0 +1,14 @@
+nearest_object,cells,mean_error_cm,max_error_cm
+north_wall,140,24.2392,27.7749
+kitchen_counter,118,9.7783,27.7749
+resident_corridor_wall_3,61,8.161,23.9269
+service_corridor_wall_2,88,8.158,23.9269
+nurse_kitchen_partition,214,5.545,15.2749
+resident_corridor_wall_2,120,5.1216,17.9276
+resident_corridor_wall_0,62,4.8381,7.7009
+west_wall,182,4.6356,27.6649
+service_corridor_wall_0,79,4.1419,7.6649
+service_corridor_wall_1,416,4.0704,7.3351
+south_wall,201,3.3878,7.2251
+resident_corridor_wall_1,115,2.6262,7.3351
+nurse_counter,69,2.5189,3.4717

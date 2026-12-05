@@ -33,6 +33,19 @@ class MissionPolicyModesTests(unittest.TestCase):
                 except RuntimeError as exc:
                     self.fail('implemented policy refused at mission entry: ' + str(exc))
 
+    def test_shared_attempt_limit_can_be_enabled(self):
+        # Without it a fixed_order vs adaptive mission comparison runs under different
+        # retry and attempt-time rules (the pair runner always enables it).
+        root = Path(__file__).resolve().parents[1] / 'ros2_ws/src'
+        for launch in ('carehome_navigation/launch/mission.launch.py',
+                       'carehome_task_manager/launch/delivery.launch.py'):
+            text = (root / launch).read_text()
+            with self.subTest(launch=launch):
+                self.assertEqual(text.count('enforce_adaptive_attempt_timeout'), 3)
+                self.assertIn('attempt_timeout_s', text)
+        self.assertIn('"result_timeout_s", default_value="300.0"',
+                      (root / 'carehome_task_manager/launch/delivery.launch.py').read_text())
+
     def test_invalid_policy_is_still_rejected(self):
         from launch import LaunchContext
         context = LaunchContext()

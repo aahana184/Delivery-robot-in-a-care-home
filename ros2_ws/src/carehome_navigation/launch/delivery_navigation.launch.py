@@ -10,7 +10,6 @@ With world:=care_home_people it also starts people_walker, which walks the two S
 people once readiness is granted. If CAREHOME_LOG_DIR is set, the walker keeps a
 summary (including the closest robot-person distance) in people.json there.
 """
-import os
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
@@ -21,20 +20,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
-from carehome_simulation.robots import circumscribed_radius, default_robot, robot_names, robot_profile
-
-
-def people_walker(context):
-    """The S2 people walker, only for the people world."""
-    if LaunchConfiguration('world').perform(context) != 'care_home_people':
-        return []
-    robot = robot_profile(LaunchConfiguration('robot').perform(context))
-    log_dir = os.environ.get('CAREHOME_LOG_DIR', '')
-    return [Node(package='carehome_task_manager', executable='people_walker',
-                 name='people_walker', output='screen',
-                 parameters=[{'use_sim_time': True,
-                              'robot_radius_m': circumscribed_radius(robot),
-                              'summary_file': str(Path(log_dir) / 'people.json') if log_dir else ''}])]
+from carehome_navigation.people_launch import people_walker
+from carehome_simulation.robots import default_robot, robot_names
 
 
 def generate_launch_description():

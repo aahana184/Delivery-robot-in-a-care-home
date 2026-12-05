@@ -94,7 +94,15 @@ The evaluator checks that the requested robot matches the recorded
 metadata before calculating results.
 
 The robot identity is supplied through the command-line configuration
-rather than independently detected from the simulation.
+rather than independently detected from the simulation. If `--robot` is
+not given, the recorder and the evaluator use the `CAREHOME_ROBOT`
+environment variable (the launch files follow it too), then the default
+in `robots.json`. metadata.json also records which of these was used
+(`robot_source`).
+
+If the recorder finishes without any estimated pose or without any
+plan, it prints a warning that says what is missing instead of
+"Recording complete".
 
 The plotting script checks that its required inputs exist before
 generating figures. Existing figures are preserved when inputs
@@ -312,6 +320,9 @@ evaluation period was defined differently.
 | Nav2 reported success | Yes | Yes | Yes |
 | Ground-truth room entry | Yes | Yes | Yes |
 | Within physical goal tolerance | No | No | No |
+
+These three trials were recorded on 1 December 2026 at commit 5a87659,
+before the SLAM start-up change in 5cb0e10.
 
 ### 10.2 Combined results
 
@@ -534,10 +545,12 @@ Historical geometric intersection checks identified intersections
 between the initial planned paths and resident_corridor_wall_1
 and service_corridor_wall_1.
 
-These detailed drift measurements and wall intersection checks
-were derived from locally retained raw recordings. They cannot
-be independently recomputed using only the committed summary
-CSVs and figures.
+These drift measurements and wall intersection checks were derived
+from the raw recordings, which are now committed in
+[raw_historical/](raw_historical/README.md).
+`python3 experiments/localisation_evaluation/historical_drift.py`
+recomputes the drift table above and the 2303 matched samples exactly
+(checked by `tests/test_historical_drift.py`).
 
 ### Historical supporting files
 
@@ -590,8 +603,11 @@ an experimental baseline for isolating the effect of robot size.
 - Robot identity is declared through command-line configuration.
 - No controlled alternative localisation or navigation baseline
   was evaluated.
-- Raw recordings are retained locally, limiting independent
-  reproduction of sample-level findings from GitHub alone.
+- The raw recordings of the primary custom-robot trials are
+  retained locally, so their sample-level findings cannot be
+  reproduced from GitHub alone. The historical TurtleBot3 raw
+  trials are now committed in
+  [raw_historical/](raw_historical/README.md).
 - The small number of trials limits statistical generalisation.
 
 ## 15. Reproduction instructions
@@ -652,7 +668,10 @@ cat experiments/localisation_evaluation/data/delivery_room_2_repeat_1/navigation
 ```
 
 Identify the goal timestamp and terminal status receipt timestamp
-for the same goal ID.
+for the same goal ID. A typed time may be up to 0.5 s away from the
+recorded one; the evaluator then uses the recorded time and prints it.
+If no recorded event is that close, it stops with an error that lists
+the nearest recorded times.
 
 Status 2 indicates execution, status 4 indicates success,
 status 5 indicates cancellation and status 6 indicates abortion.
@@ -715,8 +734,10 @@ Evaluation outputs are stored under results/<trial>/:
 - [Trial 3 summary](results/delivery_room_2_trial_3/summary_metrics.csv)
 - [Combined results](results/delivery_combined/combined_trial_metrics.csv)
 
-Large raw recordings and sample-level evaluation CSVs are
-retained locally rather than included in the current Git tree.
+Large raw recordings of the custom robot trials and sample-level
+evaluation CSVs are retained locally rather than included in the
+current Git tree. The historical TurtleBot3 raw trials are the
+exception: they are in [raw_historical/](raw_historical/README.md).
 
 Compact summary CSVs and formal trial figures are retained
 to support inspection of the reported findings.
@@ -727,7 +748,12 @@ automatically generated results.
 
 ## 17. Software validation
 
-Seven numerical unit tests were implemented and passed:
+The first version had seven numerical unit tests. The suite
+in `test_evaluate_trajectory.py` now has 44 tests, which also
+cover event-time matching, recorder warnings, robot choice,
+robot footprints and the trial summary. All 44 pass with NumPy
+and Shapely installed (checked on 5 December 2026). The first
+seven cover:
 
 - Coordinate alignment.
 - Positional localisation error.

@@ -1,0 +1,11 @@
+{
+    "scenario": "s7",
+    "description": "Urgent request stuck behind a blocked lower-priority room. The Room 2 doorway is blocked for the whole run (as in S4). Room 2 (priority 2) and Room 3 (priority 1) are sent at the grant, so both controllers start with the blocked Room 2. The urgent Room 1 request (priority 3) arrives 30 s later, while that first Room 2 attempt is still running; neither controller interrupts a running attempt. Fixed order keeps Room 2 at the head of its frozen order until its attempts are used up (up to three attempts of up to 180 s each, 20 s apart), so the urgent request waits behind it. Adaptive puts Room 2 aside once the blockage has lasted 20 s and then picks the highest-priority request it has. In Gazebo the blockage is confirmed only after the robot has driven to the doorway (about 120 s into the attempt in the S4 runs), so Room 1 is already waiting and goes next. In the mock the blockage is seen from the first second, so adaptive starts Room 3 at about 20 s, before Room 1 has been sent, and serves Room 1 straight after that trip; the urgent delay is still far shorter than with fixed order. Compare the delay of s7-r3.",
+    "world": "care_home_blocked",
+    "request_timeout_s": 900,
+    "requests": [
+        {"request_id": "s7-r1", "destination_id": "room_2", "priority": 2, "send_at_s": 0},
+        {"request_id": "s7-r2", "destination_id": "room_3", "priority": 1, "send_at_s": 0},
+        {"request_id": "s7-r3", "destination_id": "room_1", "priority": 3, "send_at_s": 30}
+    ]
+}

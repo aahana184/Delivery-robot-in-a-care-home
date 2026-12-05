@@ -4,7 +4,10 @@ from evaluation_config import get_config
 import csv
 import yaml
 import numpy as np
-from grid_utils import coordinate_to_index
+from grid_utils import (
+    coordinate_to_index,
+    corridor_width_between_centres
+)
 import matplotlib.pyplot as plt
 
 from PIL import Image
@@ -131,46 +134,17 @@ for y in sample_positions:
         measurements.append(result)
         continue
 
-    occupied = map_data[row] == 0
-
-    left_candidates = x_coordinates[
-        occupied
-        & (np.abs(x_coordinates - actual_left)
-           <= search_tolerance)
-    ]
-
-    right_candidates = x_coordinates[
-        occupied
-        & (np.abs(x_coordinates - actual_right)
-           <= search_tolerance)
-    ]
-
-    # Both walls must have been detected
-    if len(left_candidates) == 0 or len(right_candidates) == 0:
-        measurements.append(result)
-        continue
-
-    # Estimate the corridor-facing edges
-    measured_left = np.max(left_candidates) + resolution / 2
-    measured_right = np.min(right_candidates) - resolution / 2
-
-    measured_width = measured_right - measured_left
-
-    if measured_width <= 0:
-        measurements.append(result)
-        continue
-
-    # Require a continuous free-space cross-section
-    interior = (
-        (x_coordinates > measured_left)
-        & (x_coordinates < measured_right)
+    # Measure between the centres of the innermost wall cells
+    measured_width = corridor_width_between_centres(
+        x_coordinates,
+        map_data[row] == 0,
+        map_data[row] == 254,
+        actual_left,
+        actual_right,
+        search_tolerance
     )
 
-    if not np.any(interior):
-        measurements.append(result)
-        continue
-
-    if not np.all(map_data[row, interior] == 254):
+    if measured_width is None:
         measurements.append(result)
         continue
 

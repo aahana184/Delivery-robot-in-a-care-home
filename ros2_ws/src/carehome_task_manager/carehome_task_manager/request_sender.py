@@ -1,7 +1,7 @@
 """Request sender: publishes a scenario's delivery requests on schedule.
 
 Run with use_sim_time:=true. Waits for delivery readiness, then publishes each
-request send_at_s after the grant. Scenarios are normally run through the 
+request send_at_s after the grant. Scenarios are normally run through the
 experiment runner (experiments/ros_pair.py), which grants readiness, applies the
 scenario's request_timeout_s to the task manager and starts this node.
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import rclpy
 from ament_index_python.packages import get_package_share_directory
-from carehome_interfaces.msg import (DecisionEvent, DeliveryRequest, DeliveryStatus, 
+from carehome_interfaces.msg import (DecisionEvent, DeliveryRequest, DeliveryStatus,
                                      NavigationOwnership)
 
 from rclpy.executors import ExternalShutdownException
@@ -36,7 +36,7 @@ def durable_qos(depth):
                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
 
-def resolve_scenario_path(scenario,scenario_file):
+def resolve_scenario_path(scenario, scenario_file):
     if scenario_file:
         path = Path(scenario_file)
     elif scenario:
@@ -66,7 +66,7 @@ class RequestSender(Node):
         require_sim_time = self.declare_parameter('require_sim_time', True).value
         if require_sim_time and not self.get_parameter('use_sim_time').value:
             raise RuntimeError('run with use_sim_time:=true so request times match the '
-                               ' simulation clock (require_sim_time:=false for wall-clock mocks)')
+                               'simulation clock (require_sim_time:=false for wall-clock mocks)')
         self.gz_world = self.declare_parameter('gz_world', 'carehome').value
         self.trolley_model = self.declare_parameter('trolley_model', 'doorway_trolley').value
 
@@ -92,11 +92,13 @@ class RequestSender(Node):
         self.trolley_failed = False
         self.trolley_attempts = 0
         self.trolley_retry_at = None
+        self.trolley_remove_state = {}
+        self.trolley_removed_at = None
         self.fatal = None
         self.published = set()
 
         self.publisher = self.create_publisher(DeliveryRequest, 'delivery/requests', 100)
-        self.create_subscription(NavigationOwnership, 'delivery/ownership', 
+        self.create_subscription(NavigationOwnership, 'delivery/ownership',
                                  self._on_ownership, durable_qos(1))
         self.create_subscription(DecisionEvent, 'delivery/events',
                                  self._on_event, durable_qos(100))
@@ -109,7 +111,7 @@ class RequestSender(Node):
             f'world {self.scenario.metadata.get("world", "unspecified")}, '
             f'request_timeout_s {self.scenario.metadata.get("request_timeout_s", "unspecified")} '
             '(check these match the launched world and task manager); waiting for delivery readiness')
-       
+
 
     @staticmethod
     def run_identity(message):
@@ -147,7 +149,7 @@ class RequestSender(Node):
         elif message.state in ('DELIVERED', 'FAILED', 'CANCELLED'):
             self.get_logger().info(
                 f'{message.request_id} finished: {message.state} ({message.reason})')
-            
+
     def _restart(self, reason):
         self.get_logger().warning(f'{reason}; discarding the current schedule')
         self.schedule.reset()
@@ -163,6 +165,8 @@ class RequestSender(Node):
         self.trolley_failed = False
         self.trolley_attempts = 0
         self.trolley_retry_at = None
+        self.trolley_remove_state = {}
+        self.trolley_removed_at = None
         self.fatal = None
 
     def run_now(self):
@@ -192,11 +196,9 @@ class RequestSender(Node):
                 if self.exit_when_done:
                     self.fatal = message
                 return False
-                                
-                return False
             granted_at = owner.timestamp
             self.get_logger().warning(
-                f'no grant event for {owner.ownership_id}; anchoring to ownership'
+                f'no grant event for {owner.ownership_id}; anchoring to ownership '
                 f'timestamp {granted_at:.1f} s, which may be later than the grant')
         late_by = now - granted_at
         if late_by > LATE_START_WARN_S and any(r.send_at_s > 0 for r in self.scenario.requests):
@@ -209,7 +211,7 @@ class RequestSender(Node):
             f'grant {owner.ownership_id} for run {owner.run_id} made at run time '
             f'{granted_at:.1f} s; starting schedule')
         return True
-        
+
     def _tick(self):
         if self.ownership is None:
             return
@@ -243,12 +245,21 @@ class RequestSender(Node):
         if self.trolley_retry_at is not None and now < self.trolley_retry_at:
             return
         self.trolley_attempts += 1
-        ok, detail = remove_model(self.gz_world, self.trolley_model)
+        state = self.trolley_remove_state
+        calls_before = state.get('accepted_calls', 0)
+        ok, detail = remove_model(self.gz_world, self.trolley_model, state)
+        if state.get('accepted_calls', 0) > calls_before:
+            self.trolley_removed_at = now  # Gazebo accepted a remove call in this attempt
         if ok:
             self.trolley_cleared = True
+            # The last accepted call removed it, unless the trolley was listed
+            # again after that call; then all we know is when it was confirmed gone.
+            # Each time is the run time at the start of that attempt.
+            removed_at = (self.trolley_removed_at if self.trolley_removed_at is not None
+                          and not state.get('listed_after_accept') else now)
             self.get_logger().info(
-                f'removed {self.trolley_model} from world {self.gz_world} at run time {now:.1f} s '
-                f'({self.clear_after:.0f} s after the grant)')
+                f'removed {self.trolley_model} from world {self.gz_world} at run time {removed_at:.1f} s '
+                f'({removed_at - self.schedule.started_at:.0f} s after the grant)')
             return
         if self.trolley_attempts < TROLLEY_ATTEMPTS:
             self.trolley_retry_at = now + TROLLEY_RETRY_S
@@ -288,7 +299,7 @@ class RequestSender(Node):
         if self.rejected:
             self.get_logger().error(f'rejected by the task manager: {sorted(self.rejected)}')
             return 1
-        missing = self.our_ids - self.acknowledged 
+        missing = self.our_ids - self.acknowledged
         if missing:
             self.get_logger().error(f'no reply from the task manager for: {sorted(missing)}')
             return 1
@@ -296,7 +307,7 @@ class RequestSender(Node):
             return 1
         return 0
 
-        
+
 def main(args=None):
     rclpy.init(args=args)
     node = None
@@ -306,7 +317,7 @@ def main(args=None):
         while rclpy.ok() and not (node.exit_when_done and (node.ready_to_exit() or node.fatal)):
             rclpy.spin_once(node, timeout_sec=0.1)
         if node.exit_when_done:
-            code =  2 if node.fatal else node.outcome()
+            code = 2 if node.fatal else node.outcome()
     except (ValueError, RuntimeError, OSError) as error:
         print(f'request_sender: {error}', file=sys.stderr)
         code = 2

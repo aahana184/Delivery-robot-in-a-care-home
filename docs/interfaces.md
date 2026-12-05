@@ -298,7 +298,9 @@ remains postponed for another cooldown; `KNOWN`/`UNKNOWN` returns to normal
 selection. The timer can poll cheaply, but it does not requery unavailable paths
 or resubmit during cooldown. All-blocked waiting emits one entry event, never
 mission completion. Readiness revocation cancels active work; in adaptive mode a
-confirmed cancellation leaves it postponed for a future valid grant. Revocation
+confirmed cancellation leaves it postponed for a future valid grant. The cancelled
+attempt still counts against the attempt budget, so on a request's last attempt it
+ends `FAILED` (`attempt_budget_exhausted`) instead; fixed order does the same. Revocation
 during policy cancellation retains that intent; explicit `cancel(request_id)`
 suppresses further retries for every non-success result.
 
@@ -369,15 +371,37 @@ Jinda records run manifests and unfinished states as defined in
 [experiments](../experiments/README.md). An absolute `CAREHOME_LOG_DIR` enables persistence for core and ROS events.
 Production namespaces and staff notification transport remain integration work.
 
+The paired runner (`experiments/ros_pair.py`) and the mock runner accept nine
+scenarios, one JSON file each in
+`ros2_ws/src/carehome_task_manager/config/scenarios/`: `s1`, `s2`, `s3`,
+`s3_60`, `s3_300`, `s4`, `s5`, `s6` and `s7`. `s3_60` and `s3_300` are S3 with
+the trolley removed after 60 s and 300 s instead of 180 s; `s7` puts an urgent
+request behind a blocked lower-priority room. Gazebo run manifests now also
+have these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `launch_args` | Extra launch arguments given with `--launch-arg`, as an object of name to value; `{}` when none. Both runs of a pair must have the same. Metrics turns them into the `variant` column. |
+| `arrivals` | For each request first reported `DELIVERED`: `room`, run-clock time `at`, ground-truth world position `x`, `y`, the room goal in the world frame `goal_x`, `goal_y`, their distance `error_m`, and `inside_room` (true, false, or null when the room has no bounds). A request without an entry was not checked. |
+| `arrival_map_origin_world` | Where the SLAM `map` frame sits in the simulator world (`x`, `y`, `yaw`), measured once before the readiness grant. The map-frame room goals are converted to world coordinates with it. Missing when it could not be measured. |
+| `arrivals_error` | The first problem in the arrival check, as text; present only when there was one. The check never ends a run. |
+
+The arrival check reads simulator ground truth for evaluation only; it is never
+a controller input. Field details are in
+[experiments](../experiments/README.md#arrival-check).
+
 ## Configuration and shared Jazzy checks
 
 `delivery.launch.py` defaults to no configured rooms, no readiness grant and the
 standard `navigate_to_pose` action. Parameters: `destinations_file`,
 `navigation_action`, `use_sim_time`, `policy_mode` (`baseline` default, `fixed_order` or `adaptive`),
-`blockage_threshold_s`, `retry_cooldown_s`, `max_attempts`, `attempt_timeout_s` (fixed order and paired adaptive runs), `request_timeout_s`;
-the executable also accepts `run_id`
-(default: unique per startup), `allow_test_fixtures` (false), `response_timeout_s`
-(30) and `result_timeout_s` (120). Transport timeouts alert and retain the goal; they never
+`blockage_threshold_s`, `retry_cooldown_s`, `max_attempts`, `attempt_timeout_s` (fixed order and paired adaptive runs),
+`enforce_adaptive_attempt_timeout` (false; set true so adaptive gets the same attempt limit and code-104 retry
+as fixed order), `request_timeout_s`, `response_timeout_s` (30) and `result_timeout_s` (300, because a clear
+Room 3 trip takes about 135 s); the executable also accepts `run_id`
+(default: unique per startup) and `allow_test_fixtures` (false), and its own defaults are
+`response_timeout_s` 30 and `result_timeout_s` 120. `mission.launch.py` also accepts
+`enforce_adaptive_attempt_timeout` and `attempt_timeout_s`. Transport timeouts alert and retain the goal; they never
 start a replacement. Destination files are JSON with `map_session_id`, `frame_id`,
 `provenance`, `test_fixture`, and `destinations` mapping labels to `x`, `y`, `yaw`.
 Real poses must be labelled in the current robot-built map, not simulator ground
@@ -856,7 +880,12 @@ does not assert complete environmental coverage or validate a semantic room labe
 
 `mission/state` is a reliable/transient-local `std_msgs/String` JSON heartbeat
 with run/session IDs, phase, exploration outcome, health/configuration reason,
-mission clock origin and observed navigation quiescence. `mission/events` uses
+mission clock origin and observed navigation quiescence. While exploring it also
+shows `last_readiness_rejection`, the latest reason the readiness check rejected
+handover (for example a label too close to a wall); it never changes a decision.
+It stays after exploration stops without handover (TIMEOUT, PARTIAL, FAILED), as
+the reason handover never came, and is empty after exploration COMPLETE, when
+`destinations` explains any wait. `mission/events` uses
 `DecisionEvent`, source `mission`, its own sequence and seconds relative to that
 mission origin. Delivery event sources and the delivery clock origin are unchanged.
 Exploration core events are prefixed `exploration_` so exploration arrivals never

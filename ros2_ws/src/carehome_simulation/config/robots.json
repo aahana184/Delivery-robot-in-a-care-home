@@ -1,6 +1,6 @@
 {
   "default_robot": "carehome_delivery_robot",
-  "mission_default_robot": "turtlebot3_burger",
+  "mission_default_robot": "carehome_delivery_robot",
   "robots": {
     "carehome_delivery_robot": {
       "description": "Custom differential-drive delivery robot from the project proposal: 0.60 x 0.50 m body, 1.10 m tall, one compartment per resident plus a locked medication compartment, 360 degree LiDAR, wheel encoders and IMU.",

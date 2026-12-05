@@ -21,7 +21,15 @@ world="${WORLD:-care_home}"
 # Sets the default robot for the launch files (robots.json otherwise). The trolley
 # checks read the robot from the running simulation, so robot:= in LAUNCH_ARGS works too.
 if [ -n "${ROBOT:-}" ]; then export CAREHOME_ROBOT="$ROBOT"; fi
-log_dir="$(mktemp -d "$repo_dir/ros2_ws/log/navigation-check.XXXXXX")"
+# launch.log and result.jsonl go to a fresh folder under ros2_ws/log. With
+# CAREHOME_LOG_DIR set (the paired runner sets it to the leg's folder) they go to
+# "$CAREHOME_LOG_DIR/navigation-check" instead, so they stay with the run's other logs.
+if [ -n "${CAREHOME_LOG_DIR:-}" ]; then
+  log_dir="$CAREHOME_LOG_DIR/navigation-check"
+  mkdir -p "$log_dir"
+else
+  log_dir="$(mktemp -d "$repo_dir/ros2_ws/log/navigation-check.XXXXXX")"
+fi
 
 # Force-stopped runs leave Fast DDS shared-memory segments behind; after a day of
 # testing they filled the container's 64 MB /dev/shm and nodes could no longer

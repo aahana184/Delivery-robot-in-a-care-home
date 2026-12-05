@@ -14,6 +14,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
+from carehome_navigation.people_launch import people_walker
 from carehome_navigation.robot_params import nav2_params_text
 from carehome_simulation.robots import mission_default_robot, robot_names, robot_profile
 
@@ -59,8 +60,8 @@ def generate_launch_description():
                        parameters=[{'use_sim_time': True, 'publish_records': True}])
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='care_home', choices=['care_home', 'care_home_blocked', 'care_home_all_blocked', 'care_home_people']),
-        # Retain the demonstrated TurtleBot default; select the custom robot
-        # explicitly for the validated bounded-bootstrap mission.
+        # The custom delivery robot by default (robots.json mission_default_robot);
+        # robot:=turtlebot3_burger selects the TurtleBot.
         DeclareLaunchArgument('robot', default_value=mission_default_robot(), choices=robot_names()),
         DeclareLaunchArgument('gui', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='true'),
@@ -76,6 +77,10 @@ def generate_launch_description():
         DeclareLaunchArgument('blockage_threshold_s', default_value='20.0'),
         DeclareLaunchArgument('retry_cooldown_s', default_value='20.0'),
         DeclareLaunchArgument('max_attempts', default_value='3'),
+        # Set true for any fixed_order vs adaptive comparison: both controllers then get
+        # the same per-attempt limit and the same Nav2 code-104 retry (as the pair runner does).
+        DeclareLaunchArgument('enforce_adaptive_attempt_timeout', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('attempt_timeout_s', default_value='180.0'),
         GroupAction(scoped=True, actions=[IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(share/'launch/navigation.launch.py')),
             launch_arguments={'world': arg('world'), 'robot': arg('robot'),
@@ -95,9 +100,13 @@ def generate_launch_description():
                           'request_timeout_s': value('request_timeout_s'),
                           'blockage_threshold_s': value('blockage_threshold_s'),
                           'retry_cooldown_s': value('retry_cooldown_s'),
-                          'max_attempts': value('max_attempts', int)}]),
+                          'max_attempts': value('max_attempts', int),
+                          'enforce_adaptive_attempt_timeout': value('enforce_adaptive_attempt_timeout', bool),
+                          'attempt_timeout_s': value('attempt_timeout_s')}]),
         Node(package='carehome_navigation', executable='blockage_detector', output='screen',
              parameters=[{'use_sim_time': True, 'destinations_file': value('destinations_file', str),
                           'watch_destinations': True}]),
         OpaqueFunction(function=mission_node),
+        # S2 people stand still while the robot explores and walk once delivery starts.
+        OpaqueFunction(function=people_walker),
     ])

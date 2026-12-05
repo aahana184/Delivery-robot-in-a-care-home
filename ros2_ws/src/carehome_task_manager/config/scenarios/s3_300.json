@@ -1,0 +1,12 @@
+{
+    "scenario": "s3_300",
+    "description": "S3 with a late removal: Room 2 doorway blocked by a trolley that the sender removes 300 s after the grant (temporary blockage). Everything else is the same as s3.",
+    "world": "care_home_blocked",
+    "request_timeout_s": 900,
+    "trolley_clear_after_s": 300,
+    "requests": [
+        {"request_id": "s3_300-r1", "destination_id": "room_2", "priority":3, "send_at_s":0},
+        {"request_id": "s3_300-r2", "destination_id": "room_1", "priority":2, "send_at_s":0},
+        {"request_id": "s3_300-r3", "destination_id": "room_3", "priority":1, "send_at_s":0}
+    ]
+}

@@ -153,6 +153,15 @@ Cells were classified as:
 
 Unknown SLAM cells were excluded from this comparison.
 
+The comparison is made on the SLAM map's own cells: each
+map cell is used once and is compared with the ground truth
+at the cell's own centre. A cell counts as a ground-truth
+obstacle when its centre is inside one, where the lower
+edges of an obstacle count as inside and the upper edges
+as outside (the same rule as
+`autonomous_mapping_evaluation/ground_truth_grid.py`), so a
+15 cm wall is always exactly three cells thick.
+
 The following metrics were calculated:
 
 - Occupied-space Intersection over Union (IoU)
@@ -182,6 +191,11 @@ near doorways and wall boundaries.
 A measurement was considered successful when both
 corridor boundaries could be identified and the
 intervening cells were classified as free.
+
+The width is measured between the centres of the innermost
+occupied cells on the two sides. A lidar hit only shows that
+the wall face is somewhere inside that cell, so the cell
+centre is the fair estimate of where the face is.
 
 The following metrics were calculated:
 
@@ -221,10 +235,10 @@ corridor wall boundaries and doorway regions.
 | Metric | Result |
 |---|---:|
 | Total reference floor area | 104.76 m² |
-| Observed floor area | 27.59 m² |
-| Unexplored floor area | 77.17 m² |
-| Mapping completeness | 26.33% |
-| Unexplored environment | 73.67% |
+| Observed floor area | 27.65 m² |
+| Unexplored floor area | 77.11 m² |
+| Mapping completeness | 26.39% |
+| Unexplored environment | 73.61% |
 
 The relatively low completeness reflects the limited
 exploration undertaken during the preliminary
@@ -234,18 +248,18 @@ experiment.
 
 | Metric | Result |
 |---|---:|
-| True positives | 429 |
-| True negatives | 10,485 |
-| False positives | 550 |
-| False negatives | 0 |
+| True positives | 396 |
+| True negatives | 10,476 |
+| False positives | 583 |
+| False negatives | 9 |
 | Evaluated cells | 11,464 |
 | Unknown cells excluded | 38,720 |
-| Occupied-space IoU | 0.4382 |
-| Free-space IoU | 0.9502 |
-| Mean IoU | 0.6942 |
-| Classification accuracy | 95.20% |
-| Occupied-space precision | 43.82% |
-| Occupied-space recall | 100% |
+| Occupied-space IoU | 0.4008 |
+| Free-space IoU | 0.9465 |
+| Mean IoU | 0.6737 |
+| Classification accuracy | 94.84% |
+| Occupied-space precision | 40.45% |
+| Occupied-space recall | 97.78% |
 
 Free-space agreement was substantially higher than
 occupied-space agreement.
@@ -254,9 +268,23 @@ The high overall classification accuracy should be
 interpreted alongside the imbalance between free
 and occupied cells.
 
-The 100% occupied-space recall applies only to
+The 97.78% occupied-space recall applies only to
 evaluated cells and does not demonstrate that all
-obstacles in the environment were detected.
+obstacles in the environment were detected. Nine wall
+cells that the map marks as free are counted as missed.
+(An earlier version of this page reported 100%; see
+"Corrections of 5 December 2026" below.)
+
+The low precision and IoU are mostly an effect of the
+method, not of bad mapping. The ground truth fills whole
+walls, while a lidar map draws only the thin surface it
+can see, and the inside of a wall stays unknown. About half
+of those surface cells have their centre just outside the
+wall and are counted as false obstacles, so even a perfect
+lidar map scores only about 0.5 occupied-space IoU here.
+With this map's alignment the cell centres also sit exactly
+on the wall faces in X, so a face on the upper side of a
+wall is counted as outside it.
 
 ### Corridor Dimension Accuracy
 
@@ -266,19 +294,24 @@ obstacles in the environment were detected.
 | Successful measurements | 13 |
 | Measurement availability | 50% |
 | Actual corridor width | 2.40 m |
-| Mean reconstructed width | 2.30 m |
-| Mean signed error | -10.00 cm |
-| Mean absolute error | 10.00 cm |
-| RMSE | 10.00 cm |
-| Mean percentage error | 4.17% |
+| Mean reconstructed width | 2.35 m |
+| Mean signed error | -5.00 cm |
+| Mean absolute error | 5.00 cm |
+| RMSE | 5.00 cm |
+| Mean percentage error | 2.08% |
 
-The reconstructed corridor width was consistently
-underestimated by 10 cm at the successfully measured
-locations in this preliminary map.
+The reconstructed corridor width was 5 cm (one map cell)
+narrower than the true width at every successfully
+measured location in this preliminary map.
 
-Possible contributing factors include occupancy grid
-resolution, boundary discretisation and SLAM
-reconstruction errors.
+An earlier version of this page reported an underestimate
+of 10 cm. Half of that was caused by the measurement
+itself: it measured to the corridor-side edge of the wall
+cells, which makes any corridor look one cell too narrow.
+Measured between cell centres, the remaining difference
+is a single cell, which is the smallest difference a 5 cm
+grid can show. It should be read as "correct to within the
+map resolution", not as a measured SLAM error.
 
 ## 7. Python Scripts
 
@@ -293,7 +326,9 @@ reconstruction errors.
 | occupancy_agreement.py | Calculates occupancy classification metrics |
 | dimension_accuracy.py | Evaluates corridor width reconstruction |
 | evaluation_config.py | Provides configurable map inputs, output directories and coordinate offsets |
+| grid_utils.py | Shared grid helpers: coordinate to cell index, SLAM-aligned cells, corridor width |
 | test_mapping_accuracy.py | Tests the obstacle surface distance calculation |
+| test_grid_utils.py | Tests the coordinate to cell index conversion |
 
 ## 8. Software Validation
 
@@ -390,7 +425,18 @@ each experiment to avoid overwriting previous results.
 ### Run the Unit Tests
 
 ```bash
+python3 -m unittest discover -s tests -p test_mapping_evaluation.py -v
+```
+
+This runs both self-test scripts in this folder
+(`test_mapping_accuracy.py` and `test_grid_utils.py`) and
+the tests for the grid helpers. It is also part of the
+project's normal `python3 -m unittest discover -s tests`.
+The two scripts can still be run on their own:
+
+```bash
 python3 experiments/mapping_evaluation/test_mapping_accuracy.py
+python3 experiments/mapping_evaluation/test_grid_utils.py
 ```
 
 ## 10. Limitations
@@ -414,8 +460,12 @@ interpreting the preliminary results:
   simulation rather than recorded during the original trial.
 - The dimension evaluation currently focuses on corridor
   width rather than complete room dimensions.
-- Unit testing currently validates the obstacle distance
-  function rather than every evaluation calculation.
+- Unit testing validates the obstacle distance function,
+  the grid helpers and the corridor width measurement
+  rather than every evaluation calculation.
+- Occupied-space IoU and precision are capped near 0.5 for
+  any lidar map, because solid ground-truth walls are
+  compared with surface-only SLAM walls.
 - The evaluation assumes the current care-home geometry
   and an axis-aligned coordinate transformation.
 
@@ -485,6 +535,10 @@ cell boundaries.
 The mapping completeness, occupancy agreement and
 dimension accuracy scripts were updated to use this
 function. All affected results were regenerated.
+(Since 5 December 2026 the completeness and occupancy
+scripts use `aligned_cells` from the same file instead;
+see "Corrections of 5 December 2026" below. The dimension
+accuracy script still uses this function.)
 
 Regression testing confirmed that no cells were skipped
 or duplicated along either axis of the tested reference
@@ -513,3 +567,126 @@ Both validation scenarios passed successfully.
 The corrected numerical results reflect improvements
 to the evaluation methodology rather than changes
 in the robot's mapping performance.
+
+## Corrections of 5 December 2026
+
+Three more issues in the evaluation scripts were corrected.
+The SLAM map and the ground truth are unchanged. Only the
+numbers listed here were recomputed, by rerunning the
+scripts on the committed map (`maps/preliminary_slam_map.*`)
+and the committed ground truth
+(`data/ground_truth_geometry.csv`) with the default offsets.
+
+### Corridor width measured one cell too narrow
+
+`dimension_accuracy.py` measured the corridor from the
+corridor-side edge of the innermost wall cell on each side.
+That is half a cell too far in on both sides, so every
+corridor came out one cell (5 cm) too narrow. The width is
+now measured between the centres of those cells
+(`corridor_width_between_centres` in `grid_utils.py`).
+
+| Metric | Before | Now |
+|---|---:|---:|
+| Mean reconstructed width | 2.30 m | 2.35 m |
+| Mean signed error | -10.00 cm | -5.00 cm |
+| RMSE | 10.00 cm | 5.00 cm |
+| Mean percentage error | 4.17% | 2.08% |
+
+The number of eligible (26) and successful (13) measurement
+locations did not change.
+
+### Obstacle edges and half-cell sampling
+
+`occupancy_agreement.py` and `mapping_completeness.py` had
+two problems:
+
+- The scripts built their own reference grid and looked up
+  the SLAM value under each reference cell. In X that grid
+  sat half a cell away from the SLAM cells, so the ground
+  truth and the SLAM value being compared belonged to
+  points 2.5 cm apart. This is the problem that changed the
+  results.
+- An obstacle included both of its edges (`>=` and `<=`).
+  On the old reference grid this did not change any count:
+  the cell centres sat 2.5 cm away from the wall faces in
+  X, and every obstacle covered the same cells with either
+  edge rule. It becomes a real problem once the SLAM map's
+  own cells are used (explained below the table).
+
+Both scripts now score the SLAM map on its own cells, at
+each cell's own centre (`aligned_cells` in `grid_utils.py`),
+and use the shared obstacle rule from
+`autonomous_mapping_evaluation/ground_truth_grid.py`. In
+that rule the lower edge of an obstacle counts as inside
+and the upper edge as outside. The rule also rounds away
+floating-point noise first. On the old grid that noise made
+`room_2_3_partition` (15 cm) four cells thick and
+`nurse_kitchen_partition` (15 cm) two cells thick in the
+occupancy script; both are now three cells thick.
+
+| Metric | Before | Now |
+|---|---:|---:|
+| True positives | 429 | 396 |
+| False positives | 550 | 583 |
+| False negatives | 0 | 9 |
+| True negatives | 10,485 | 10,476 |
+| Occupied-space IoU | 0.4382 | 0.4008 |
+| Free-space IoU | 0.9502 | 0.9465 |
+| Classification accuracy | 95.20% | 94.84% |
+| Occupied-space precision | 43.82% | 40.45% |
+| Occupied-space recall | 100% | 97.78% |
+| Observed floor area | 27.59 m² | 27.65 m² |
+| Mapping completeness | 26.33% | 26.39% |
+
+Every change in this table comes from scoring the SLAM map
+on its own cells instead of on a reference grid half a cell
+off. That includes the recall: the earlier 100% became
+97.78% because 9 wall cells that the map shows as free are
+now counted as missed. The reference floor area
+(104.76 m², 41,904 cells), the number of evaluated cells
+(11,464) and the number of unknown cells (38,720) did not
+change.
+
+Two extra reruns on the same committed files were used to
+check which fix caused the change. Their output is not
+committed.
+
+- Old reference grid, with only the edge rule changed:
+  the numbers stayed exactly as in the "Before" column
+  (429 / 550 / 0 / 10,485 and 26.33% completeness). So the
+  edge rule on its own changed nothing.
+- SLAM map's own cells, but still with both edges included:
+  the 9 missed cells already appear. So the missed cells
+  come from the half-cell fix.
+
+The new edge rule is still needed. On the SLAM map's own
+cells the cell centres sit exactly on the wall faces in X.
+With both edges included, a 15 cm wall would be four cells
+thick instead of three. The second rerun above showed what
+that does: 613 true positives and 366 false positives
+instead of 396 and 583, and a reference floor of 40,900
+cells instead of 41,904. With the lower edge inside and the
+upper edge outside, every 15 cm wall is exactly three cells
+thick.
+
+### Self-tests now run with the project tests
+
+`test_mapping_accuracy.py` and `test_grid_utils.py` are plain
+scripts, so the project's test command never ran them.
+`tests/test_mapping_evaluation.py` now runs both and adds
+tests for the new grid helpers. It also runs
+`occupancy_agreement.py`, `mapping_completeness.py` and
+`dimension_accuracy.py` on the committed map and checks
+that they write the same CSV files as the ones committed
+in `results/`.
+
+### What was not changed
+
+The mapping accuracy results (section "Mapping Accuracy",
+`mapping_accuracy_metrics.csv`, `occupied_cell_errors.csv`)
+were rerun and came out identical, so they are unchanged.
+The regenerated result files are the corridor, occupancy
+and completeness CSV files and their figures in `results/`.
+The scripts write into `results/<output name>/`; the
+committed files were copied from there into `results/`.
