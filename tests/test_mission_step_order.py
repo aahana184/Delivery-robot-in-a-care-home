@@ -134,6 +134,19 @@ class FakePlanner:
                       cancel_goal_async=lambda: done(None)))
 
 
+class SettledLocalisation:
+    """A committed scan-time pose that agrees with live TF, as after SLAM has settled."""
+    reason = ''
+    correction = (0., 0., 0.)
+    estimate = S(stamp=10.)
+
+    def drain(self, lookup, now):
+        return []
+
+    def coherent(self, live_transform):
+        return True
+
+
 class MissionHarness:
     """A MissionNode built without ROS. Call step() to run one real _step()."""
     position = (0.8, 1.0)
@@ -299,6 +312,51 @@ class EndedGoalOrderTests(MissionStepTestCase):
         self.assertAlmostEqual(runner.policy.eligible[G.pose_key], 30.+runner.policy.retry_s)
         self.assertEqual(self.send_next_goal(mission), H)
         self.assertEqual(mission.planner.goals, [G, H])
+
+
+class ReadinessRejectionStateTests(MissionStepTestCase):
+    """mission/state reports why readiness keeps saying no, without changing anything."""
+
+    def run_until_assessed(self, labels):
+        mission = self.harness(TWO_STAND_OFFS, labels=labels, localisation=SettledLocalisation())
+        for _ in range(3):
+            mission.step()
+            if mission.node.last_residual_decision is not None:
+                return mission
+        self.fail('readiness was never assessed')
+
+    def test_label_too_close_to_a_wall_is_reported_while_exploring(self):
+        # 0.3 m from the wall: clear for the 0.22 m robot, so the label is
+        # accepted, but too close for the 0.42 m stopping disk readiness needs.
+        mission = self.run_until_assessed({'room_1': (.4, 1.)})
+        state = mission.states[-1]
+        assessments = [d for kind, d in mission.events if kind == 'residual_readiness_assessment']
+        self.assertFalse(assessments[-1]['ready'])
+        self.assertIn('room_1 destination stopping disk', state['last_readiness_rejection'])
+        self.assertEqual(state['last_readiness_rejection'], assessments[-1]['reason'])
+        # Before this field nothing in mission/state explained the wait.
+        self.assertEqual((state['phase'], state['reason'], state['destinations']),
+                         ('EXPLORING', '', ''))
+        # Reporting it changes no decision: exploration simply carries on.
+        self.assertEqual(mission.node.runner.outcome, '')
+        self.assertFalse(mission.node.runner.stopped)
+        # The first states, before any readiness check, report no rejection.
+        self.assertEqual(mission.states[0]['last_readiness_rejection'], '')
+        # mission_state events still only follow phase/reason/health/destinations.
+        self.assertEqual(sum(kind == 'mission_state' for kind, _ in mission.events), 1)
+
+    def test_passed_readiness_check_reports_no_rejection(self):
+        mission = self.run_until_assessed({'room_1': (.8, 1.)})
+        self.assertTrue(mission.node.last_residual_decision.ready)
+        self.assertEqual(mission.node.runner.outcome, 'READY_FOR_DELIVERY_WITH_RESIDUALS')
+        self.assertEqual(mission.states[-1]['last_readiness_rejection'], '')
+
+    def test_other_rejections_such_as_unsettled_localisation_are_reported(self):
+        mission = self.harness(TWO_STAND_OFFS, labels={'room_1': (.8, 1.)})
+        for _ in range(3):
+            mission.step()
+        self.assertEqual(mission.states[-1]['last_readiness_rejection'],
+                         'waiting for coherent scan-time localisation')
 
 
 class LoaderTests(unittest.TestCase):
