@@ -1,0 +1,824 @@
+[INFO] [launch]: All log files can be found below /workspaces/Robot-carehome/ros2_ws/log/ros/2026-12-06-13-57-05-510533-d4cc898fd511-127
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [gz-1]: process started with pid [217]
+[INFO] [parameter_bridge-2]: process started with pid [218]
+[INFO] [robot_state_publisher-3]: process started with pid [219]
+[INFO] [async_slam_toolbox_node-4]: process started with pid [220]
+[INFO] [exploration_path_check-5]: process started with pid [221]
+[INFO] [tf_ownership_probe-6]: process started with pid [222]
+[INFO] [delivery_task_manager-7]: process started with pid [223]
+[INFO] [blockage_detector-8]: process started with pid [224]
+[INFO] [carehome_mission-9]: process started with pid [225]
+[robot_state_publisher-3] [INFO] [1796565426.312250170] [robot_state_publisher]: Robot initialized
+[tf_ownership_probe-6] {"parent":"base_footprint","child":"base_link","gid":"010feb7ddb0080200000000000001603"}
+[tf_ownership_probe-6] {"parent":"base_link","child":"imu_link","gid":"010feb7ddb0080200000000000001603"}
+[tf_ownership_probe-6] {"parent":"base_link","child":"base_scan","gid":"010feb7ddb0080200000000000001603"}
+[blockage_detector-8] [INFO] [1796565426.696246587] [blockage_detector]: blockage detector ready: DetectorConfig(period_s=1.0, validity_s=3.0, no_progress_s=30.0, progress_epsilon_m=0.25, stale_feedback_s=5.0, detour_ratio=1.6, detour_margin_m=3.0, near_m=2.5, retreat_m=1.5, clock_margin_s=0.1); straight-line goals for none (route distance only)
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="carehome_delivery_robot"]/link[@name="imu_link"]/sensor[@name="imu"]/gz_frame_id:/workspaces/Robot-carehome/ros2_ws/install/carehome_simulation/share/carehome_simulation/models/carehome_delivery_robot/model.sdf:L200]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="carehome_delivery_robot"]/link[@name="base_scan"]/sensor[@name="lidar"]/gz_frame_id:/workspaces/Robot-carehome/ros2_ws/install/carehome_simulation/share/carehome_simulation/models/carehome_delivery_robot/model.sdf:L249]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[parameter_bridge-2] [INFO] [1796565427.450677046] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/clock (gz.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
+[parameter_bridge-2] [INFO] [1796565427.455470087] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/cmd_vel (geometry_msgs/msg/Twist) -> /cmd_vel (gz.msgs.Twist)] (Lazy 0)
+[parameter_bridge-2] [INFO] [1796565427.461619962] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/scan (gz.msgs.LaserScan) -> /scan (sensor_msgs/msg/LaserScan)] (Lazy 0)
+[parameter_bridge-2] [INFO] [1796565427.467084129] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/odom (gz.msgs.Odometry) -> /odom (nav_msgs/msg/Odometry)] (Lazy 0)
+[parameter_bridge-2] [INFO] [1796565427.469922212] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/tf (gz.msgs.Pose_V) -> /tf (tf2_msgs/msg/TFMessage)] (Lazy 0)
+[parameter_bridge-2] [INFO] [1796565427.473894921] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/joint_states (gz.msgs.Model) -> /joint_states (sensor_msgs/msg/JointState)] (Lazy 0)
+[parameter_bridge-2] [INFO] [1796565427.474414712] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/model/carehome_robot/pose (gz.msgs.Pose_V) -> /simulation/ground_truth (tf2_msgs/msg/TFMessage)] (Lazy 0)
+[carehome_mission-9] [INFO] [1796565428.599613713] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "WAITING", "exploration_outcome": "", "reason": "", "health": "ROS clock unavailable or paused", "destinations": "[Errno 2] No such file or directory: '/workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-135704/manual-destinations.json'", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}
+[carehome_mission-9] [INFO] [1796565429.057877130] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "WAITING", "exploration_outcome": "", "reason": "", "health": "map-to-odom TF publisher not observed", "destinations": "[Errno 2] No such file or directory: '/workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-135704/manual-destinations.json'", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}
+[tf_ownership_probe-6] {"parent":"odom","child":"base_footprint","gid":"010feb7dda00b05b0000000000001903"}
+[tf_ownership_probe-6] {"parent":"base_link","child":"wheel_left_link","gid":"010feb7ddb0080200000000000001503"}
+[tf_ownership_probe-6] {"parent":"base_link","child":"wheel_right_link","gid":"010feb7ddb0080200000000000001503"}
+[async_slam_toolbox_node-4] [INFO] [1796565429.674862463] [slam_toolbox]: Configuring
+[async_slam_toolbox_node-4] [INFO] [1796565429.722552005] [slam_toolbox]: Using solver plugin solver_plugins::CeresSolver
+[INFO] [launch.user]: [LifecycleLaunch] Slamtoolbox node is activating.
+[async_slam_toolbox_node-4] [INFO] [1796565429.770594713] [slam_toolbox]: Activating
+[async_slam_toolbox_node-4] Info: clipped range threshold to be within minimum and maximum range!
+[async_slam_toolbox_node-4] Registering sensor: [Custom Described Lidar]
+[tf_ownership_probe-6] {"parent":"map","child":"odom","gid":"010feb7ddc0024730000000000002603"}
+[carehome_mission-9] [INFO] [1796565430.062849172] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "WAITING", "exploration_outcome": "", "reason": "", "health": "map missing, stale or future-dated (stamp_age_s=inf, received_age_s=inf)", "destinations": "[Errno 2] No such file or directory: '/workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-135704/manual-destinations.json'", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}
+[carehome_mission-9] [INFO] [1796565431.060417589] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "WAITING", "exploration_outcome": "", "reason": "", "health": "controller_server lifecycle not active/fresh", "destinations": "[Errno 2] No such file or directory: '/workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-135704/manual-destinations.json'", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}
+[INFO] [controller_server-10]: process started with pid [403]
+[INFO] [planner_server-11]: process started with pid [404]
+[INFO] [behavior_server-12]: process started with pid [405]
+[INFO] [velocity_smoother-13]: process started with pid [406]
+[INFO] [collision_monitor-14]: process started with pid [407]
+[INFO] [bt_navigator-15]: process started with pid [408]
+[velocity_smoother-13] [INFO] [1796565434.235309549] [velocity_smoother]: 
+[velocity_smoother-13] 	velocity_smoother lifecycle node launched. 
+[velocity_smoother-13] 	Waiting on external lifecycle transitions to activate
+[velocity_smoother-13] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[collision_monitor-14] [INFO] [1796565434.269545674] [collision_monitor]: 
+[collision_monitor-14] 	collision_monitor lifecycle node launched. 
+[collision_monitor-14] 	Waiting on external lifecycle transitions to activate
+[collision_monitor-14] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[behavior_server-12] [INFO] [1796565434.273452007] [behavior_server]: 
+[behavior_server-12] 	behavior_server lifecycle node launched. 
+[behavior_server-12] 	Waiting on external lifecycle transitions to activate
+[behavior_server-12] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[planner_server-11] [INFO] [1796565434.618690216] [planner_server]: 
+[planner_server-11] 	planner_server lifecycle node launched. 
+[planner_server-11] 	Waiting on external lifecycle transitions to activate
+[planner_server-11] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[bt_navigator-15] [INFO] [1796565434.632658716] [bt_navigator]: 
+[bt_navigator-15] 	bt_navigator lifecycle node launched. 
+[bt_navigator-15] 	Waiting on external lifecycle transitions to activate
+[bt_navigator-15] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[planner_server-11] [INFO] [1796565434.638255424] [planner_server]: Creating
+[bt_navigator-15] [INFO] [1796565434.645394257] [bt_navigator]: Creating
+[planner_server-11] [INFO] [1796565434.650216382] [global_costmap.global_costmap]: 
+[planner_server-11] 	global_costmap lifecycle node launched. 
+[planner_server-11] 	Waiting on external lifecycle transitions to activate
+[planner_server-11] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[planner_server-11] [INFO] [1796565434.655025174] [global_costmap.global_costmap]: Creating Costmap
+[controller_server-10] [INFO] [1796565435.288524799] [controller_server]: 
+[controller_server-10] 	controller_server lifecycle node launched. 
+[controller_server-10] 	Waiting on external lifecycle transitions to activate
+[controller_server-10] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[controller_server-10] [INFO] [1796565435.309485633] [controller_server]: Creating controller server
+[controller_server-10] [INFO] [1796565435.315921383] [local_costmap.local_costmap]: 
+[controller_server-10] 	local_costmap lifecycle node launched. 
+[controller_server-10] 	Waiting on external lifecycle transitions to activate
+[controller_server-10] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[controller_server-10] [INFO] [1796565435.318837216] [local_costmap.local_costmap]: Creating Costmap
+[INFO] [lifecycle_manager-16]: process started with pid [495]
+[INFO] [nav2_bringup-17]: process started with pid [496]
+[lifecycle_manager-16] [INFO] [1796565440.176561802] [lifecycle_manager_navigation]: Creating
+[lifecycle_manager-16] [INFO] [1796565440.184588010] [lifecycle_manager_navigation]: [34m[1mCreating and initializing lifecycle service clients[0m[0m
+[nav2_bringup-17] [INFO] [1796565443.242598678] [nav2_bringup]: all 6 Nav2 nodes responsive; startup attempt 1
+[lifecycle_manager-16] [INFO] [1796565443.243452720] [lifecycle_manager_navigation]: [34m[1mStarting managed nodes bringup...[0m[0m
+[lifecycle_manager-16] [INFO] [1796565443.243482720] [lifecycle_manager_navigation]: [34m[1mConfiguring controller_server[0m[0m
+[controller_server-10] [INFO] [1796565443.243998887] [controller_server]: Configuring controller interface
+[controller_server-10] [INFO] [1796565443.244058762] [controller_server]: getting progress checker plugins..
+[controller_server-10] [INFO] [1796565443.244233970] [controller_server]: getting goal checker plugins..
+[controller_server-10] [INFO] [1796565443.244245220] [controller_server]: Controller frequency set to 10.0000Hz
+[controller_server-10] [INFO] [1796565443.244357178] [local_costmap.local_costmap]: Configuring
+[controller_server-10] [INFO] [1796565443.258779845] [local_costmap.local_costmap]: Using plugin "obstacle_layer"
+[controller_server-10] [INFO] [1796565443.268606887] [local_costmap.local_costmap]: Subscribed to Topics: scan
+[controller_server-10] [INFO] [1796565443.272556637] [local_costmap.local_costmap]: Initialized plugin "obstacle_layer"
+[controller_server-10] [INFO] [1796565443.272578803] [local_costmap.local_costmap]: Using plugin "inflation_layer"
+[controller_server-10] [INFO] [1796565443.272803887] [local_costmap.local_costmap]: Initialized plugin "inflation_layer"
+[controller_server-10] [INFO] [1796565443.292850512] [controller_server]: Created progress_checker : progress_checker of type nav2_controller::SimpleProgressChecker
+[controller_server-10] [INFO] [1796565443.293009428] [controller_server]: Controller Server has progress_checker  progress checkers available.
+[controller_server-10] [INFO] [1796565443.294746970] [controller_server]: Created goal checker : general_goal_checker of type nav2_controller::SimpleGoalChecker
+[controller_server-10] [INFO] [1796565443.294949470] [controller_server]: Controller Server has general_goal_checker  goal checkers available.
+[controller_server-10] [INFO] [1796565443.298185887] [controller_server]: Created controller : FollowPath of type nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController
+[controller_server-10] [INFO] [1796565443.395473012] [controller_server]: Created controller : Transition of type carehome_navigation::TransitionController
+[controller_server-10] [INFO] [1796565443.416139053] [controller_server]: Controller Server has FollowPath Transition  controllers available.
+[lifecycle_manager-16] [INFO] [1796565443.428655178] [lifecycle_manager_navigation]: [34m[1mConfiguring planner_server[0m[0m
+[planner_server-11] [INFO] [1796565443.429086595] [planner_server]: Configuring
+[planner_server-11] [INFO] [1796565443.429180053] [global_costmap.global_costmap]: Configuring
+[planner_server-11] [INFO] [1796565443.440425637] [global_costmap.global_costmap]: Using plugin "static_layer"
+[planner_server-11] [INFO] [1796565443.444691137] [global_costmap.global_costmap]: Subscribing to the map topic (/map) with transient local durability
+[planner_server-11] [INFO] [1796565443.446909178] [global_costmap.global_costmap]: Initialized plugin "static_layer"
+[planner_server-11] [INFO] [1796565443.446922553] [global_costmap.global_costmap]: Using plugin "obstacle_layer"
+[planner_server-11] [INFO] [1796565443.451167512] [global_costmap.global_costmap]: Subscribed to Topics: scan
+[planner_server-11] [INFO] [1796565443.457179803] [global_costmap.global_costmap]: Initialized plugin "obstacle_layer"
+[planner_server-11] [INFO] [1796565443.457444220] [global_costmap.global_costmap]: Using plugin "inflation_layer"
+[planner_server-11] [INFO] [1796565443.457984595] [global_costmap.global_costmap]: Initialized plugin "inflation_layer"
+[planner_server-11] [INFO] [1796565443.474130428] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 174 X 120 at 0.050000 m/pix
+[planner_server-11] [INFO] [1796565443.476923220] [planner_server]: Created global planner plugin GridBased of type nav2_navfn_planner::NavfnPlanner
+[planner_server-11] [INFO] [1796565443.476942345] [planner_server]: Configuring plugin GridBased of type NavfnPlanner
+[planner_server-11] [INFO] [1796565443.477719095] [planner_server]: Planner Server has GridBased  planners available.
+[lifecycle_manager-16] [INFO] [1796565443.488299762] [lifecycle_manager_navigation]: [34m[1mConfiguring behavior_server[0m[0m
+[behavior_server-12] [INFO] [1796565443.488581678] [behavior_server]: Configuring
+[behavior_server-12] [INFO] [1796565443.495671345] [behavior_server]: Creating behavior plugin spin of type nav2_behaviors::Spin
+[behavior_server-12] [INFO] [1796565443.497955553] [behavior_server]: Creating behavior plugin backup of type nav2_behaviors::BackUp
+[behavior_server-12] [INFO] [1796565443.499674803] [behavior_server]: Creating behavior plugin drive_on_heading of type nav2_behaviors::DriveOnHeading
+[behavior_server-12] [INFO] [1796565443.501508053] [behavior_server]: Creating behavior plugin wait of type nav2_behaviors::Wait
+[behavior_server-12] [INFO] [1796565443.512434012] [behavior_server]: Configuring spin
+[behavior_server-12] [INFO] [1796565443.520778095] [behavior_server]: Configuring backup
+[behavior_server-12] [INFO] [1796565443.525157720] [behavior_server]: Configuring drive_on_heading
+[behavior_server-12] [INFO] [1796565443.527731220] [behavior_server]: Configuring wait
+[lifecycle_manager-16] [INFO] [1796565443.532716553] [lifecycle_manager_navigation]: [34m[1mConfiguring velocity_smoother[0m[0m
+[velocity_smoother-13] [INFO] [1796565443.533069512] [velocity_smoother]: Configuring velocity smoother
+[lifecycle_manager-16] [INFO] [1796565443.538821845] [lifecycle_manager_navigation]: [34m[1mConfiguring collision_monitor[0m[0m
+[collision_monitor-14] [INFO] [1796565443.539128095] [collision_monitor]: Configuring
+[collision_monitor-14] [INFO] [1796565443.549389762] [collision_monitor]: [scan]: Creating Scan
+[collision_monitor-14] [INFO] [1796565443.553091220] [collision_monitor]: [FootprintApproach]: Creating Polygon
+[collision_monitor-14] [INFO] [1796565443.553259970] [collision_monitor]: [FootprintApproach]: Polygon points are not defined. Using dynamic subscription instead.
+[collision_monitor-14] [INFO] [1796565443.553450178] [collision_monitor]: [FootprintApproach]: Making footprint subscriber on /local_costmap/published_footprint topic
+[lifecycle_manager-16] [INFO] [1796565443.566973012] [lifecycle_manager_navigation]: [34m[1mConfiguring bt_navigator[0m[0m
+[bt_navigator-15] [INFO] [1796565443.567517928] [bt_navigator]: Configuring
+[bt_navigator-15] [INFO] [1796565443.575554012] [bt_navigator]: Creating navigator id navigate_to_pose of type nav2_bt_navigator::NavigateToPoseNavigator
+[bt_navigator-15] [INFO] [1796565443.854429012] [bt_navigator]: Creating navigator id navigate_through_poses of type nav2_bt_navigator::NavigateThroughPosesNavigator
+[lifecycle_manager-16] [INFO] [1796565443.879556012] [lifecycle_manager_navigation]: [34m[1mActivating controller_server[0m[0m
+[controller_server-10] [INFO] [1796565443.879842679] [controller_server]: Activating
+[controller_server-10] [INFO] [1796565443.879872387] [local_costmap.local_costmap]: Activating
+[controller_server-10] [INFO] [1796565443.879878970] [local_costmap.local_costmap]: Checking transform
+[controller_server-10] [INFO] [1796565443.880135387] [local_costmap.local_costmap]: start
+[controller_server-10] [INFO] [1796565444.081364512] [controller_server]: Activating controller: Transition of type regulated_pure_pursuit_controller::RegulatedPurePursuitController
+[controller_server-10] [INFO] [1796565444.081406804] [controller_server]: Activating controller: FollowPath of type regulated_pure_pursuit_controller::RegulatedPurePursuitController
+[controller_server-10] [INFO] [1796565444.081422095] [controller_server]: Creating bond (controller_server) to lifecycle manager.
+[lifecycle_manager-16] [INFO] [1796565444.190329804] [lifecycle_manager_navigation]: Server controller_server connected with bond.
+[lifecycle_manager-16] [INFO] [1796565444.190357845] [lifecycle_manager_navigation]: [34m[1mActivating planner_server[0m[0m
+[planner_server-11] [INFO] [1796565444.190588470] [planner_server]: Activating
+[planner_server-11] [INFO] [1796565444.190615554] [global_costmap.global_costmap]: Activating
+[planner_server-11] [INFO] [1796565444.190620512] [global_costmap.global_costmap]: Checking transform
+[planner_server-11] [INFO] [1796565444.190712387] [global_costmap.global_costmap]: start
+[planner_server-11] [INFO] [1796565445.241983388] [planner_server]: Activating plugin GridBased of type NavfnPlanner
+[planner_server-11] [INFO] [1796565445.243044304] [planner_server]: Creating bond (planner_server) to lifecycle manager.
+[lifecycle_manager-16] [INFO] [1796565445.353673221] [lifecycle_manager_navigation]: Server planner_server connected with bond.
+[lifecycle_manager-16] [INFO] [1796565445.353715971] [lifecycle_manager_navigation]: [34m[1mActivating behavior_server[0m[0m
+[behavior_server-12] [INFO] [1796565445.354147304] [behavior_server]: Activating
+[behavior_server-12] [INFO] [1796565445.354184429] [behavior_server]: Activating spin
+[behavior_server-12] [INFO] [1796565445.354199513] [behavior_server]: Activating backup
+[behavior_server-12] [INFO] [1796565445.354208513] [behavior_server]: Activating drive_on_heading
+[behavior_server-12] [INFO] [1796565445.354213346] [behavior_server]: Activating wait
+[behavior_server-12] [INFO] [1796565445.354231054] [behavior_server]: Creating bond (behavior_server) to lifecycle manager.
+[lifecycle_manager-16] [INFO] [1796565445.463184013] [lifecycle_manager_navigation]: Server behavior_server connected with bond.
+[lifecycle_manager-16] [INFO] [1796565445.463211471] [lifecycle_manager_navigation]: [34m[1mActivating velocity_smoother[0m[0m
+[velocity_smoother-13] [INFO] [1796565445.463436471] [velocity_smoother]: Activating
+[velocity_smoother-13] [INFO] [1796565445.463514554] [velocity_smoother]: Creating bond (velocity_smoother) to lifecycle manager.
+[carehome_mission-9] [INFO] [1796565445.557543763] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "WAITING", "exploration_outcome": "", "reason": "", "health": "behavior_server lifecycle not active/fresh", "destinations": "[Errno 2] No such file or directory: '/workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-135704/manual-destinations.json'", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}
+[lifecycle_manager-16] [INFO] [1796565445.570828929] [lifecycle_manager_navigation]: Server velocity_smoother connected with bond.
+[lifecycle_manager-16] [INFO] [1796565445.570858888] [lifecycle_manager_navigation]: [34m[1mActivating collision_monitor[0m[0m
+[collision_monitor-14] [INFO] [1796565445.571125263] [collision_monitor]: Activating
+[collision_monitor-14] [INFO] [1796565445.571198679] [collision_monitor]: Creating bond (collision_monitor) to lifecycle manager.
+[lifecycle_manager-16] [INFO] [1796565445.676534013] [lifecycle_manager_navigation]: Server collision_monitor connected with bond.
+[lifecycle_manager-16] [INFO] [1796565445.676634554] [lifecycle_manager_navigation]: [34m[1mActivating bt_navigator[0m[0m
+[bt_navigator-15] [INFO] [1796565445.677047721] [bt_navigator]: Activating
+[bt_navigator-15] [INFO] [1796565445.733237179] [bt_navigator]: Creating bond (bt_navigator) to lifecycle manager.
+[lifecycle_manager-16] [INFO] [1796565445.842036596] [lifecycle_manager_navigation]: Server bt_navigator connected with bond.
+[lifecycle_manager-16] [INFO] [1796565445.842084929] [lifecycle_manager_navigation]: [34m[1mManaged nodes are active[0m[0m
+[lifecycle_manager-16] [INFO] [1796565445.842098138] [lifecycle_manager_navigation]: [34m[1mCreating bond timer...[0m[0m
+[nav2_bringup-17] [INFO] [1796565445.844066304] [nav2_bringup]: Nav2 is active
+[INFO] [nav2_bringup-17]: process has finished cleanly [pid 496]
+[carehome_mission-9] [INFO] [1796565447.058152347] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "EXPLORING", "exploration_outcome": "", "reason": "", "health": "", "destinations": "[Errno 2] No such file or directory: '/workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-135704/manual-destinations.json'", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}
+[bt_navigator-15] Warning: BehaviorTree ID [MainTree] in [/tmp/carehome-exploration-drvhaabn/exploration.xml] replaces the one previously registered from [/opt/ros/jazzy/share/nav2_bt_navigator/behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml]
+[bt_navigator-15] [INFO] [1796565448.877861125] [bt_navigator]: Begin navigating from current location (-0.00, 0.00) to (0.00, 0.50)
+[controller_server-10] [INFO] [1796565448.947279333] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [WARN] [1796565448.947397458] [controller_server]: No goal checker was specified in parameter 'current_goal_checker'. Server will use only plugin loaded general_goal_checker . This warning will appear once.
+[controller_server-10] [WARN] [1796565448.947416167] [controller_server]: No progress checker was specified in parameter 'current_progress_checker'. Server will use only plugin loaded progress_checker . This warning will appear once.
+[parameter_bridge-2] [INFO] [1796565448.983863625] [ros_gz_bridge]: Passing message from ROS geometry_msgs/msg/Twist to Gazebo gz.msgs.Twist (showing msg only once per type)
+[controller_server-10] [INFO] [1796565450.048087626] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565451.047595751] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565451.189271001] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 174 X 120 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565452.647681585] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565453.647595377] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565454.747644461] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565455.747791670] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565456.847983962] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565457.191872712] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 174 X 120 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565457.947620629] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565458.189994671] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 174 X 120 at 0.050000 m/pix
+[controller_server-10] [WARN] [1796565459.099586671] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 500.0000 Hz.
+[bt_navigator-15] [ERROR] [1796565459.141353463] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[bt_navigator-15] [WARN] [1796565459.150666130] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565459.151949838] [bt_navigator]: Goal failed
+[controller_server-10] [INFO] [1796565459.200132047] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565459.200872880] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [INFO] [1796565460.573681381] [bt_navigator]: Begin navigating from current location (0.09, 0.26) to (-0.30, 1.04)
+[controller_server-10] [INFO] [1796565460.639696547] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565461.739948131] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565462.189010840] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 197 X 120 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565462.739923340] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565463.739906257] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565464.188981549] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 197 X 120 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565464.839969633] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565465.193669216] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 197 X 120 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565465.939916716] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565466.939884300] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565467.939886509] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565469.039900343] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565469.240122260] [controller_server]: Reached the goal!
+[bt_navigator-15] [INFO] [1796565469.327007468] [bt_navigator]: Goal succeeded
+[planner_server-11] [INFO] [1796565470.189099427] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 197 X 120 at 0.050000 m/pix
+[bt_navigator-15] [INFO] [1796565470.483633469] [bt_navigator]: Begin navigating from current location (-0.16, 0.88) to (-1.06, 1.68)
+[controller_server-10] [INFO] [1796565470.538094927] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565471.638340927] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565472.638367386] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565473.638354553] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565474.738401554] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565475.738329304] [controller_server]: Passing new path to controller.
+[bt_navigator-15] [ERROR] [1796565475.808030513] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[bt_navigator-15] [WARN] [1796565475.808803679] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565475.809047054] [bt_navigator]: Goal failed
+[controller_server-10] [INFO] [1796565475.838676263] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565475.838798346] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [INFO] [1796565478.046654833] [bt_navigator]: Begin navigating from current location (-0.49, 1.31) to (-0.31, -0.97)
+[controller_server-10] [INFO] [1796565478.104698875] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565479.209350375] [controller_server]: Passing new path to controller.
+[controller_server-10] [WARN] [1796565480.132496959] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 20.8333 Hz.
+[controller_server-10] [INFO] [1796565480.332918459] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565481.332890126] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565482.432879543] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565483.532868002] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565484.533373086] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565485.635434337] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565486.632939045] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565487.232848587] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565487.232901879] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [WARN] [1796565487.233753546] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565487.234194504] [bt_navigator]: Goal failed
+[bt_navigator-15] [INFO] [1796565488.518431005] [bt_navigator]: Begin navigating from current location (-0.42, 1.34) to (-0.36, -1.32)
+[controller_server-10] [INFO] [1796565488.576928421] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565489.677154047] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565490.777748131] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565491.777164839] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565492.777163090] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565493.777129674] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565494.877126216] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565495.877183300] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565496.977145092] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565497.977122717] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565498.978221718] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565499.977222802] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565501.077204886] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565502.077146844] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565503.077145511] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565504.077158637] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565505.177179262] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565506.177138888] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565506.190646680] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 197 X 120 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565507.277609597] [controller_server]: Passing new path to controller.
+[controller_server-10] [WARN] [1796565507.707733889] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 500.0000 Hz.
+[controller_server-10] [INFO] [1796565508.218584416] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565509.418579834] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565510.118685167] [controller_server]: Reached the goal!
+[bt_navigator-15] [INFO] [1796565510.140306376] [bt_navigator]: Goal succeeded
+[bt_navigator-15] [INFO] [1796565511.479251001] [bt_navigator]: Begin navigating from current location (-0.29, -1.15) to (1.94, -0.12)
+[controller_server-10] [INFO] [1796565511.530463043] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565512.630659127] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565513.630746044] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565514.630732253] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565515.730639670] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565516.730646920] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565517.830979046] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565518.181796129] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 197 X 121 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565518.830648088] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565519.830644797] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565520.930679631] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565521.930664214] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565522.930666007] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565523.181164632] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 197 X 121 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565523.930668382] [controller_server]: Passing new path to controller.
+[carehome_mission-9] [INFO] [1796565524.051667965] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "EXPLORING", "exploration_outcome": "", "reason": "", "health": "", "destinations": "label required rooms in RViz before handover", "navigation_quiescent": false, "clock_origin": 0.0, "last_readiness_rejection": "required same-session manual room labels not valid"}
+[controller_server-10] [INFO] [1796565525.030640591] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565525.181365966] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 198 X 121 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565526.030732591] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565526.181218383] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 199 X 121 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565527.130940300] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565528.231126592] [controller_server]: Passing new path to controller.
+[controller_server-10] [WARN] [1796565529.381650676] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 500.0000 Hz.
+[planner_server-11] [INFO] [1796565529.405615176] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 199 X 154 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565529.782273968] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565530.781998469] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565531.185529386] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 199 X 158 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565531.782000303] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565532.181445594] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 199 X 161 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565532.982208803] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565533.681949678] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565533.682048845] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [WARN] [1796565533.682463220] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565533.682855470] [bt_navigator]: Goal failed
+[bt_navigator-15] [INFO] [1796565535.995576430] [bt_navigator]: Begin navigating from current location (1.43, -0.14) to (2.37, -0.27)
+[controller_server-10] [INFO] [1796565536.092150971] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565537.195314680] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565538.188257250] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 199 X 191 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565538.300374625] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565539.187630208] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 199 X 196 at 0.050000 m/pix
+[controller_server-10] [WARN] [1796565540.209885167] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 500.0000 Hz.
+[controller_server-10] [INFO] [1796565540.415537959] [controller_server]: Passing new path to controller.
+[controller_server-10] [WARN] [1796565540.518745584] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 17.2414 Hz.
+[controller_server-10] [INFO] [1796565540.819445126] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565541.198673334] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 199 X 199 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565542.019026043] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565543.119222460] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565543.188270710] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 199 X 200 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565544.119008336] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565545.121467628] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565545.187968170] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 200 at 0.050000 m/pix
+[controller_server-10] [WARN] [1796565546.977769879] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 12.1951 Hz.
+[bt_navigator-15] [ERROR] [1796565547.731328379] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[bt_navigator-15] [WARN] [1796565547.795783879] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[controller_server-10] [WARN] [1796565547.798414462] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 29.4118 Hz.
+[controller_server-10] [INFO] [1796565547.798673587] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565547.801747754] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [ERROR] [1796565547.803709171] [bt_navigator]: Goal failed
+[bt_navigator-15] [INFO] [1796565550.004070755] [bt_navigator]: Begin navigating from current location (2.17, -0.12) to (2.57, -1.07)
+[controller_server-10] [INFO] [1796565550.090070589] [controller_server]: Received a goal, begin computing control effort.
+[bt_navigator-15] [ERROR] [1796565551.250715214] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[bt_navigator-15] [WARN] [1796565551.251944339] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565551.252890756] [bt_navigator]: Goal failed
+[controller_server-10] [INFO] [1796565551.291983297] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565551.294988172] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [INFO] [1796565554.533997091] [bt_navigator]: Begin navigating from current location (2.29, -0.20) to (2.62, -1.27)
+[controller_server-10] [INFO] [1796565554.629288174] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565555.730363300] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565556.730295175] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565557.831002467] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565558.930305551] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565559.930386385] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565561.030306469] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565562.032494011] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565563.132975261] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565564.536600970] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565565.830293679] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565567.031522013] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565568.030483014] [controller_server]: Passing new path to controller.
+[controller_server-10] [WARN] [1796565569.077779458] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 250.0000 Hz.
+[controller_server-10] [WARN] [1796565569.513541958] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 125.0000 Hz.
+[bt_navigator-15] [ERROR] [1796565569.651775167] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[controller_server-10] [INFO] [1796565569.652386000] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565569.652617584] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [WARN] [1796565569.672171625] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565569.687237084] [bt_navigator]: Goal failed
+[bt_navigator-15] [INFO] [1796565573.179360085] [bt_navigator]: Begin navigating from current location (2.66, -1.11) to (3.62, -0.52)
+[controller_server-10] [INFO] [1796565573.270621919] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [WARN] [1796565575.054402128] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 13.1579 Hz.
+[controller_server-10] [INFO] [1796565575.363269753] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565576.064624378] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565576.074585587] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [WARN] [1796565576.075240712] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565576.079045087] [bt_navigator]: Goal failed
+[bt_navigator-15] [INFO] [1796565578.592113463] [bt_navigator]: Begin navigating from current location (2.69, -1.10) to (3.62, 0.58)
+[controller_server-10] [INFO] [1796565578.724840213] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565579.925678172] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565581.326380297] [controller_server]: Passing new path to controller.
+[controller_server-10] [WARN] [1796565581.833509631] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is inf Hz.
+[controller_server-10] [WARN] [1796565582.147080048] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 15.1515 Hz.
+[controller_server-10] [INFO] [1796565583.148052215] [controller_server]: Passing new path to controller.
+[bt_navigator-15] [ERROR] [1796565584.952180216] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[bt_navigator-15] [WARN] [1796565584.959175633] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565584.969960174] [bt_navigator]: Goal failed
+[controller_server-10] [WARN] [1796565584.968638508] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 11.6279 Hz.
+[controller_server-10] [INFO] [1796565584.968837466] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [WARN] [1796565584.968872008] [controller_server]: [follow_path] [ActionServer] Aborting handle.
+[controller_server-10] [INFO] [1796565584.968986299] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [INFO] [1796565588.164297092] [bt_navigator]: Begin navigating from current location (2.66, -1.10) to (2.67, 2.78)
+[controller_server-10] [INFO] [1796565588.325581926] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [WARN] [1796565589.309504385] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 125.0000 Hz.
+[bt_navigator-15] [ERROR] [1796565589.492244551] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[controller_server-10] [INFO] [1796565589.504625051] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565589.505758926] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [WARN] [1796565589.526682093] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565589.554385718] [bt_navigator]: Goal failed
+[bt_navigator-15] [INFO] [1796565592.640842220] [bt_navigator]: Begin navigating from current location (2.65, -1.11) to (2.62, 3.28)
+[controller_server-10] [INFO] [1796565592.747666470] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [WARN] [1796565593.515513262] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 125.0000 Hz.
+[controller_server-10] [WARN] [1796565594.157393679] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is inf Hz.
+[controller_server-10] [INFO] [1796565595.781745013] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565596.581757888] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565597.683666805] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565598.899531667] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565599.795071959] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565600.895029167] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565601.995479085] [controller_server]: Passing new path to controller.
+[bt_navigator-15] [ERROR] [1796565602.444812210] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[bt_navigator-15] [WARN] [1796565602.450963793] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565602.451436918] [bt_navigator]: Goal failed
+[controller_server-10] [INFO] [1796565602.495037252] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565602.495193502] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [INFO] [1796565604.406880586] [bt_navigator]: Begin navigating from current location (2.53, -0.66) to (2.62, 2.18)
+[controller_server-10] [INFO] [1796565604.489156169] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565605.589588211] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565606.589626545] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565607.689565879] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565608.789553088] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565609.789540380] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565610.187181880] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 202 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565610.889538547] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565611.186856881] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 204 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565611.989540881] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565612.186572465] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 207 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565612.989538965] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565613.186850257] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 209 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565613.989513840] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565614.186595590] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 212 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565614.989463841] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565615.188281174] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 216 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565616.089493008] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565616.186801133] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 219 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565617.089523300] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565617.186536675] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 221 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565618.089510801] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565618.186618759] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 223 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565619.089535468] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565619.186739593] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 226 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565620.089546552] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565620.186500843] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 230 at 0.050000 m/pix
+[planner_server-11] [INFO] [1796565621.186611219] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 233 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565621.189514260] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565622.186531553] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 235 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565622.189506469] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565623.186558011] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 237 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565623.189497761] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565624.186615762] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 239 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565624.189528679] [controller_server]: Passing new path to controller.
+[controller_server-10] [WARN] [1796565624.712221262] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is inf Hz.
+[bt_navigator-15] [ERROR] [1796565624.841781512] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[bt_navigator-15] [WARN] [1796565624.847830387] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565624.848571679] [bt_navigator]: Goal failed
+[controller_server-10] [INFO] [1796565624.857541221] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565624.857747721] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [INFO] [1796565626.241481930] [bt_navigator]: Begin navigating from current location (2.66, 1.97) to (2.57, 3.88)
+[controller_server-10] [INFO] [1796565626.312239096] [controller_server]: Received a goal, begin computing control effort.
+[bt_navigator-15] [ERROR] [1796565627.349763472] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[bt_navigator-15] [WARN] [1796565627.353861930] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565627.355524680] [bt_navigator]: Goal failed
+[controller_server-10] [INFO] [1796565627.413877888] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565627.414080888] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[planner_server-11] [INFO] [1796565628.189333305] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 241 at 0.050000 m/pix
+[bt_navigator-15] [INFO] [1796565629.195980125] [bt_navigator]: Begin navigating from current location (2.66, 2.13) to (3.57, 3.48)
+[controller_server-10] [INFO] [1796565629.242866167] [controller_server]: Received a goal, begin computing control effort.
+[planner_server-11] [INFO] [1796565630.188216917] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 242 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565630.349427584] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565631.351360168] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565632.349486835] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565633.349464835] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] WARNING: Logging before InitGoogleLogging() is written to STDERR
+[async_slam_toolbox_node-4] W20261206 14:00:33.788601   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[planner_server-11] [INFO] [1796565634.188542377] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 242 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565634.449580336] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:00:34.634708   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[controller_server-10] [INFO] [1796565635.550124586] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:00:36.031931   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[controller_server-10] [INFO] [1796565636.650305420] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565637.749600837] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565638.749534630] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565639.749456547] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565640.188116047] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 242 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565640.749645755] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565641.849799131] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565642.849453965] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565643.849649049] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565645.049451258] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565645.149594049] [controller_server]: Reached the goal!
+[bt_navigator-15] [INFO] [1796565645.192116799] [bt_navigator]: Goal succeeded
+[bt_navigator-15] [INFO] [1796565646.509379133] [bt_navigator]: Begin navigating from current location (3.44, 3.35) to (3.61, 4.56)
+[controller_server-10] [INFO] [1796565646.586984842] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565647.687655300] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565648.688383176] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565649.188069676] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 242 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565649.687577968] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565650.787544344] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565651.887607302] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565652.987529178] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565653.987681928] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565654.188417804] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 242 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565655.087757096] [controller_server]: Passing new path to controller.
+[controller_server-10] [WARN] [1796565656.275728596] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 500.0000 Hz.
+[controller_server-10] [INFO] [1796565656.478334013] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565657.177841888] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565658.182212305] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565659.278230208] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565660.275953917] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565661.185871168] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 242 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565661.275565501] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565661.875667543] [controller_server]: Reached the goal!
+[bt_navigator-15] [INFO] [1796565661.933869168] [bt_navigator]: Goal succeeded
+[bt_navigator-15] [INFO] [1796565663.151013752] [bt_navigator]: Begin navigating from current location (3.59, 4.38) to (3.66, 7.44)
+[controller_server-10] [INFO] [1796565663.207492669] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565664.307753419] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565665.307742420] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565666.309770753] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565667.307934837] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565668.407773379] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565669.407783921] [controller_server]: Passing new path to controller.
+[bt_navigator-15] [ERROR] [1796565670.232868797] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[bt_navigator-15] [WARN] [1796565670.233662172] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565670.233876547] [bt_navigator]: Goal failed
+[controller_server-10] [INFO] [1796565670.307790089] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565670.307857839] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [INFO] [1796565672.830700131] [bt_navigator]: Begin navigating from current location (3.54, 5.09) to (3.81, 7.84)
+[controller_server-10] [INFO] [1796565672.882231673] [controller_server]: Received a goal, begin computing control effort.
+[controller_server-10] [INFO] [1796565673.982716549] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565674.982502924] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565676.082463383] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565677.082530342] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565678.082528967] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565679.082530343] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565680.082518593] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565681.182505719] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565682.283624928] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565683.282494803] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565684.282851429] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565685.282526179] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565686.186384721] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565686.282669138] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565687.382487972] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565688.370287625] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565689.371413167] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565690.470304417] [controller_server]: Passing new path to controller.
+[bt_navigator-15] [ERROR] [1796565691.250597584] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[bt_navigator-15] [WARN] [1796565691.251443418] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565691.251955043] [bt_navigator]: Goal failed
+[controller_server-10] [INFO] [1796565691.274112543] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565691.274207084] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[planner_server-11] [INFO] [1796565692.173452876] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[bt_navigator-15] [INFO] [1796565692.475161835] [bt_navigator]: Begin navigating from current location (3.53, 7.57) to (3.61, 8.54)
+[controller_server-10] [INFO] [1796565692.507373127] [controller_server]: Received a goal, begin computing control effort.
+[bt_navigator-15] [ERROR] [1796565693.361110127] [bt_navigator_navigate_to_pose_rclcpp_node]: Failed to get result for follow_path in node halt!
+[bt_navigator-15] [WARN] [1796565693.362420460] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-15] [ERROR] [1796565693.362517044] [bt_navigator]: Goal failed
+[controller_server-10] [INFO] [1796565693.407591794] [controller_server]: Cancellation was successful. Stopping the robot.
+[controller_server-10] [INFO] [1796565693.407700544] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[bt_navigator-15] [INFO] [1796565694.510511252] [bt_navigator]: Begin navigating from current location (3.58, 7.66) to (2.56, 7.24)
+[controller_server-10] [INFO] [1796565694.553021586] [controller_server]: Received a goal, begin computing control effort.
+[carehome_mission-9] [INFO] [1796565695.044523461] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "EXPLORING", "exploration_outcome": "", "reason": "", "health": "", "destinations": "", "navigation_quiescent": false, "clock_origin": 0.0, "last_readiness_rejection": "required same-session manual room labels not valid"}
+[controller_server-10] [INFO] [1796565695.653170003] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565696.173509753] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565696.653173337] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565697.653216504] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565698.653190421] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565699.753193672] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565700.173449838] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565700.753249380] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565701.753280714] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565702.753285506] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565703.853193965] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565704.173571215] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565704.853230549] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565705.173727799] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 201 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565705.853170966] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565706.953302300] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565707.953247717] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565708.953214218] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565709.653235676] [controller_server]: Reached the goal!
+[bt_navigator-15] [INFO] [1796565709.670701218] [bt_navigator]: Goal succeeded
+[carehome_mission-9] [INFO] [1796565711.356628677] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "WAITING_DESTINATIONS", "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS", "reason": "exploration ready_for_delivery_with_residuals", "health": "", "destinations": "", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}
+[carehome_mission-9] [INFO] [1796565711.669667802] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "GRANTING", "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS", "reason": "exploration ready_for_delivery_with_residuals", "health": "", "destinations": "", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}
+[carehome_mission-9] [INFO] [1796565712.040336677] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "DELIVERING", "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS", "reason": "exploration ready_for_delivery_with_residuals", "health": "", "destinations": "", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}
+[bt_navigator-15] Warning: BehaviorTree ID [MainTree] in [/opt/ros/jazzy/share/nav2_bt_navigator/behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml] replaces the one previously registered from [/tmp/carehome-exploration-drvhaabn/exploration.xml]
+[bt_navigator-15] [INFO] [1796565712.404644886] [bt_navigator]: Begin navigating from current location (2.69, 7.37) to (5.60, 4.00)
+[controller_server-10] [INFO] [1796565712.425878969] [controller_server]: Received a goal, begin computing control effort.
+[blockage_detector-8] [INFO] [1796565712.560243178] [blockage_detector]: room_2 PROGRESS (af7955c36a0042deb68003ebbe720043/navigation/1): last improvement 0 s ago
+[controller_server-10] [INFO] [1796565713.526101803] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565714.526151470] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565715.526116679] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565716.626124096] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565717.626134805] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565718.646396750] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565719.646264500] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565720.646232542] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565721.746404126] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565722.746347752] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565723.746397294] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565724.746298919] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565725.847958420] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565726.846400962] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565727.846295046] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565728.846238255] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565729.946389880] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565730.946287297] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565731.946473464] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:02:12.907914   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[controller_server-10] [INFO] [1796565732.946387631] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565733.946239715] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565734.193744715] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 201 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565735.046483591] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565736.046265133] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565737.046338258] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565738.146292717] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565739.146240301] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565740.146241802] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565741.146270844] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565742.246264844] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565743.246275678] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565744.246261429] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565745.246273304] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565746.346240263] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565747.346400597] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565748.346241930] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565749.345717958] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565750.445681500] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565751.446461334] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565752.445694501] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565753.445654252] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565754.045714711] [controller_server]: Reached the goal!
+[bt_navigator-15] [INFO] [1796565754.074914419] [bt_navigator]: Goal succeeded
+[bt_navigator-15] [INFO] [1796565754.094528627] [bt_navigator]: Begin navigating from current location (5.41, 3.96) to (5.60, 0.00)
+[controller_server-10] [INFO] [1796565754.115669377] [controller_server]: Received a goal, begin computing control effort.
+[blockage_detector-8] [INFO] [1796565754.845956086] [blockage_detector]: room_1 PROGRESS (af7955c36a0042deb68003ebbe720043/navigation/2): last improvement 1 s ago
+[controller_server-10] [INFO] [1796565755.215930003] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565756.315861003] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565757.328490087] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565758.315971713] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565759.315833838] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565760.415857339] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565761.415850297] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565762.415903256] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565763.415859673] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565764.515840674] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565765.515919341] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565766.515843591] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565767.516600675] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565768.615894884] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565769.615860010] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565770.615909302] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565771.615917969] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565772.715946428] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565773.716106220] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565774.715943304] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565775.715947138] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565776.815893471] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565777.815892430] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565778.818264291] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565779.818146334] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565780.818060417] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565781.918241585] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565782.918207543] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:03:02.960873   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[controller_server-10] [INFO] [1796565783.918242377] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565784.195413044] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 201 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565785.018200503] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565786.018242086] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565787.018076795] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565788.018179254] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565789.118080380] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565790.118063547] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565791.118067089] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565792.118107673] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565793.218154257] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:03:13.430097   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[planner_server-11] [INFO] [1796565794.195630924] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 201 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565794.218131715] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:03:14.249030   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[async_slam_toolbox_node-4] W20261206 14:03:15.048233   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[planner_server-11] [INFO] [1796565795.195328633] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565795.218076591] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:03:15.880347   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[planner_server-11] [INFO] [1796565796.195310050] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565796.218061425] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:03:16.673281   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[planner_server-11] [INFO] [1796565797.195220300] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565797.318197509] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:03:17.487491   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[planner_server-11] [INFO] [1796565798.195236717] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[async_slam_toolbox_node-4] W20261206 14:03:18.284027   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[controller_server-10] [INFO] [1796565798.318066009] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:03:19.086015   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[planner_server-11] [INFO] [1796565799.195358843] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565799.318149009] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:03:19.882328   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[planner_server-11] [INFO] [1796565800.195213968] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565800.318548177] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:03:20.683158   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[planner_server-11] [INFO] [1796565801.195263427] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565801.418094469] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565802.418061344] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565803.418070678] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565804.418101429] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565805.518117679] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565806.518092805] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565807.518552472] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565808.517419875] [controller_server]: Passing new path to controller.
+[controller_server-10] [WARN] [1796565809.257405333] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 500.0000 Hz.
+[controller_server-10] [INFO] [1796565809.660133917] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565810.660048126] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565811.760030043] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565812.760036918] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565813.760125627] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565814.862060878] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565815.860093420] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565816.860126045] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565817.060134795] [controller_server]: Reached the goal!
+[bt_navigator-15] [INFO] [1796565817.082255295] [bt_navigator]: Goal succeeded
+[bt_navigator-15] [INFO] [1796565817.094607837] [bt_navigator]: Begin navigating from current location (5.41, -0.04) to (5.60, 8.00)
+[controller_server-10] [INFO] [1796565817.116676879] [controller_server]: Received a goal, begin computing control effort.
+[blockage_detector-8] [INFO] [1796565817.412789837] [blockage_detector]: room_3 PROGRESS (af7955c36a0042deb68003ebbe720043/navigation/3): last improvement 0 s ago
+[controller_server-10] [INFO] [1796565818.217413004] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565819.217345588] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565820.217552838] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565821.317548589] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565822.317371881] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565823.317348757] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565824.317321507] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565825.417373549] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565826.417337508] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565827.417339925] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565828.517336884] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565829.517559010] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565830.517451052] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565831.194387927] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565831.517338302] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565832.617387428] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565833.617319053] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565834.617468387] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565835.717321846] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565836.717345930] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:03:57.445017   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[controller_server-10] [INFO] [1796565837.717560138] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565838.194404264] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565838.716015666] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565839.816025459] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565840.815997584] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:04:01.447479   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[controller_server-10] [INFO] [1796565841.816161876] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565842.193086960] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565842.816232418] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:04:03.844291   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[controller_server-10] [INFO] [1796565843.916229752] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:04:04.644400   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[controller_server-10] [INFO] [1796565844.915993586] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565845.193116419] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565845.916223795] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565846.916159212] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565848.016263046] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565849.016038880] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565850.016122922] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565851.016361256] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565852.116092923] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565853.115997590] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565854.116062715] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:04:15.084434   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[controller_server-10] [INFO] [1796565855.116030424] [controller_server]: Passing new path to controller.
+[async_slam_toolbox_node-4] W20261206 14:04:15.879925   220 preprocessor.cc:67] Specified options.num_threads: 50 exceeds maximum available from the threading model Ceres was compiled with: 8.  Bounding to maximum number available.
+[planner_server-11] [INFO] [1796565856.193162216] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565856.216037258] [controller_server]: Passing new path to controller.
+[planner_server-11] [INFO] [1796565857.193219175] [global_costmap.global_costmap]: StaticLayer: Resizing static layer to 200 X 243 at 0.050000 m/pix
+[controller_server-10] [INFO] [1796565857.215984842] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565858.216016926] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565859.316234926] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565860.315993510] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565861.315997677] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565862.315998178] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565863.415987595] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565864.416012720] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565865.415997262] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565866.516005930] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565867.516086013] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565868.516149791] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565869.516374667] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565870.616235626] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565871.616158793] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565872.618159001] [controller_server]: Passing new path to controller.
+[controller_server-10] [WARN] [1796565873.411588502] [controller_server]: Control loop missed its desired rate of 10.0000 Hz. Current loop rate is 500.0000 Hz.
+[controller_server-10] [INFO] [1796565873.812952377] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565874.812979711] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565875.813028961] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565876.913058170] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565877.912927462] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565878.912965879] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565880.012946422] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565881.012939630] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565882.013098006] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565883.012940090] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565884.113120299] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565885.112973757] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565886.112909050] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565887.112946092] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565888.213007634] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565889.213121218] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565890.213153468] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565891.213108385] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565892.312902844] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565893.313031178] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565894.313180887] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565895.413055471] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565896.413060513] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565897.413030597] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565898.412999597] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565899.414001542] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565900.514020125] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565901.513828626] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565902.513938085] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565903.513928127] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565904.613898669] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565905.613835170] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565906.613853295] [controller_server]: Passing new path to controller.
+[controller_server-10] [INFO] [1796565906.813977670] [controller_server]: Reached the goal!
+[bt_navigator-15] [INFO] [1796565906.839433962] [bt_navigator]: Goal succeeded
+[carehome_mission-9] [INFO] [1796565910.583353172] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "STOPPING", "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS", "reason": "operator requested mission stop", "health": "", "destinations": "", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}
+[carehome_mission-9] [INFO] [1796565911.061894256] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "STOPPING", "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS", "reason": "operator requested mission stop", "health": "", "destinations": "waiting for fresh dual-grid route validation before handover", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}
+[carehome_mission-9] [INFO] [1796565911.562701047] [carehome_mission]: {"run_id": "af7955c36a0042deb68003ebbe720043", "map_session_id": "bdc83e7bdd384fca8fe88de3d0e4796e", "phase": "STOPPED", "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS", "reason": "operator requested mission stop", "health": "", "destinations": "waiting for fresh dual-grid route validation before handover", "navigation_quiescent": true, "clock_origin": 0.0, "last_readiness_rejection": ""}

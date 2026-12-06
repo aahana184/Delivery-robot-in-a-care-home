@@ -57,7 +57,9 @@ Autonomous:
 Manual or scripted:
 
 - **Room names.** During exploration an operator marks each room in RViz with
-  `label_destination`. There is no automatic room recognition.
+  `label_destination`; in the official final missions an AI agent operator chose
+  the poses from the live map and sent them through the same tool. There is no
+  automatic room recognition.
 - **Paired experiments skip exploration.** They use fixed room coordinates from
   a test fixture (`ros2_ws/src/carehome_navigation/config/carehome_destinations.json`)
   on a fresh SLAM map, and the runner grants delivery readiness itself.
@@ -161,15 +163,16 @@ per request and the same 180 s limit per attempt.
 | `s1` | `care_home` | Clear building; three requests (Room 2 urgent, Room 1, Room 3). Both controllers should behave the same. | 476 s |
 | `s2` | `care_home_people` | Two people walk the corridor. Short blocks should not cause reordering. | 617 s |
 | `s3` | `care_home_blocked` | Trolley in the Room 2 doorway, removed 180 s after the grant (temporary blockage). | 739 s |
-| `s3_60`, `s3_300` | `care_home_blocked` | S3 with the trolley removed after 60 s or 300 s. | not timed yet |
+| `s3_60`, `s3_300` | `care_home_blocked` | S3 with the trolley removed after 60 s or 300 s. | 777 s, 1411 s (6 Dec) |
 | `s4` | `care_home_blocked` | Urgent Room 2 blocked for the whole run. | 1093 s |
 | `s5` | `care_home` | Urgent Room 2 request arrives 30 s in. A control: both should pick the same order. | 390 s |
 | `s6` | `care_home_all_blocked` | All three doorways blocked; nothing can be delivered. | 1272 s |
-| `s7` | `care_home_blocked` | Urgent Room 1 request sent at 30 s while the robot is already committed to the blocked, lower-priority Room 2. Designed so that adaptive can shorten the urgent delay. | not timed yet |
+| `s7` | `care_home_blocked` | Urgent Room 1 request sent at 30 s while the robot is already committed to the blocked, lower-priority Room 2. Designed so that adaptive can shorten the urgent delay. | 1318 s (6 Dec) |
 
-Wall times are for one pair each (seed 1), measured on 5 December 2026. S1 to S6
-take about 75 minutes for one seed, so five seeds take about six and a half
-hours. S3 removes the trolley at 180 s, which is also the attempt limit;
+Wall times are for one pair each (seed 1): S1 to S6 measured on 5 December 2026;
+`s3_60`, `s3_300` and `s7` on 6 December 2026, from the final batch records (kept
+outside Git), when the same computer ran slower (S1 took 747 s that day). The
+final batch, nine scenarios for five seeds, took about 13 hours. S3 removes the trolley at 180 s, which is also the attempt limit;
 `s3_60` and `s3_300` show whether the S3 result depends on that one point.
 Details are in [experiments/README.md](experiments/README.md#scenarios).
 
@@ -237,21 +240,28 @@ Package paths are under `ros2_ws/src/`.
 
 ## Evidence in this repository
 
-The custom robot's LiDAR range was 3.5 m until 5 December 2026 and is 8 m since
-(SLAM uses the same limit per robot). Every custom-robot result listed below was
-recorded with the 3.5 m sensor, except run 3 of the 5 December missions.
+The first four rows were all run on the frozen tag `experiments-final`
+(`993d4d3`) with the custom robot's 8 m LiDAR: three final results and the
+diagnostic runs. The paired runs and official missions record the commit; for the
+localisation trials and the diagnostic runs it was checked when they were run.
+The rows after them are development history. The custom robot's LiDAR range was 3.5 m until
+5 December 2026 (SLAM uses the same limit per robot): rows dated before then, and
+runs 1-2 of the first 5 December missions, used 3.5 m.
 
 | Result | What was run | Robot | n | Where | Status |
 | --- | --- | --- | --- | --- | --- |
-| Paired Gazebo experiments | `fixed_order` and `adaptive` per scenario and seed; delivery only, fresh SLAM map, fixture room coordinates | Custom | none committed | `experiments/outputs/` (ignored); report from `experiments/reported/<date>/` | Runner, metrics and figures are ready. No paired results are committed yet. |
+| **Paired Gazebo experiments, final** | `fixed_order` and `adaptive` for 9 scenarios × 5 seeds; delivery only, fresh SLAM map, fixture room coordinates | Custom | 45 pairs (90 runs) | [experiments/reported/2026-12-06/](experiments/reported/2026-12-06/README.md) | All 90 runs on the tag; none excluded or repeated. With one room permanently blocked, adaptive settled every request (delivered or failed) sooner in 5 of 5 pairs (mean S4: 380 vs 627 s; S7: 384 vs 635 s) and delivered S7's urgent request in 5 of 5 pairs (mean 106 s), against fixed order's 2 of 5 (about 580 s). When the doorway trolley left after 60 s (S3_60), adaptive served the urgent room later on average (mean 159 vs 130 s): in 2 of 5 pairs it went to Room 1 first and was 54 and 108 s later; in the other three it was within 20 s either way. Totals: 108 vs 96 of 135 delivered (110 were reachable). All 14 reachable requests that fixed order lost ended in a Nav2 transform-timing abort (error 102) 470–687 s after the robot was ready, which neither policy retries. No adaptive run recorded this abort, and every adaptive run with a reachable room had finished by 456 s, so these totals do not separate scheduling from run length. Adaptive lost 2 reachable urgent requests that fixed order delivered (S2 and S3_300, seed 5), each after three blockage cancellations. Raw runs outside Git. |
+| **End-to-end missions, final, 6 Dec 2026** | Exploration; room labels chosen from the live map by an AI agent operator through the label tool (missions 02-05; mission_01 got no labels while that change awaited approval); S1 requests; RViz, a 30-topic bag and screen recording | Custom | 5 (+1 supplementary) | [experiments/final_missions/2026-12-06-nur/](experiments/final_missions/2026-12-06-nur/README.md) | 4 of 5 reached readiness; 2 of 5 handed over and delivered 3/3 (supplementary mission_06 also did). The three failures were stops by the mission node's own checks, not Nav2 aborts (root causes were not established in these runs): odometry stamped more than 0.5 s ahead of the node's clock (01), the node's clock reported unavailable or not advancing for over 3 s of wall time (03), and the readiness re-check at the grant (04). |
+| **Diagnostic missions, 6 Dec 2026** | The same code with RViz and recording off, scripted labels, and a clock-lag probe | Custom | 2 | [experiments/diagnostics/2026-12-06/](experiments/diagnostics/2026-12-06/README.md) | Both handed over and delivered 3/3. The mission node's clock lagged the simulator by up to 1.37 s on a busy computer and 0.74 s on a quiet one (the future-stamp limit is 0.5 s), and one gap between mission ticks was 2.93 s (the clock-pause check fires after 3 s). This fits the stops of missions 01 and 03 but did not reproduce them; mission 04 is not explained. |
+| **Mapping, exploration and localisation, final** | SLAM maps of official missions 02-05 at readiness; three Room 2 navigation trials from the start pose | Custom | 4 / 3 | [experiments/final_evaluation/](experiments/final_evaluation/README.md) | Floor mapped 92.70 ± 1.99%, mapping RMSE 4.81 ± 0.71 cm (mapped occupied cells to the nearest true surface), exploration to readiness 335.8 ± 32.0 sim s; localisation RMSE 1.56 ± 0.47 cm, room entry 3/3, final goal error 21.03 ± 0.75 cm (0/3 within 20 cm). |
 | End-to-end mission, 30 Nov 2026 | Exploration, handover, one Room 1 delivery | TurtleBot3 Burger | 1 | [simulation/README.md](simulation/README.md#autonomous-mission) | Delivered 0.15 m from the labelled target. Manual labels. Raw data outside Git. |
 | End-to-end mission, 1 Dec 2026 | Exploration, handover, one Room 1 delivery | Custom | 1 | [experiments/README.md](experiments/README.md#recorded-end-to-end-missions) | Inside the room, but 0.20209 m from the target, outside the strict 0.20 m check. Raw data outside Git. |
 | End-to-end mission, 1–2 Dec 2026 | Exploration, then three deliveries with a trolley placed and removed by hand | Custom | 1 | [experiments/README.md](experiments/README.md#recorded-end-to-end-missions) | All three delivered inside their rooms; two of the three were outside the 0.20 m point check. Room 2 was postponed on a planner error, not on detector evidence. Raw data outside Git. |
 | End-to-end missions, 5 Dec 2026 | Exploration with the room labels given through the label tool by a scripted stand-in for the operator, then S1 requests | Custom | 3 | [simulation/README.md](simulation/README.md#exploration-with-the-custom-robot) | None reached handover: one TIMEOUT (Room 2 route never validated) and two PARTIAL (exploration ran out of admissible goals before Room 3's stopping disk was seen clear). Runs 1 and 2 used the committed robot; run 3 tested an uncommitted 8 m lidar. Causes and logs summarised there. Raw data outside Git. |
-| End-to-end missions, 5 Dec 2026, after the fix | The same, with the 8 m lidar and corridor first | Custom | 6 | [simulation/README.md](simulation/README.md#exploration-with-the-custom-robot) | All six handed over (239–327 s) and delivered 3/3, the last two on the final commit. Scripted labels, one world. Raw data outside Git. |
-| Mapping evaluation | Partial map, robot driven by hand | TurtleBot3 Burger | 1 | [experiments/mapping_evaluation/](experiments/mapping_evaluation/README.md) | Preliminary pipeline check; 26% of the floor mapped; older code. |
-| Autonomous mapping evaluation | One exploration mission, recorded 1 Dec 2026 | Custom | 1 | [experiments/autonomous_mapping_evaluation/](experiments/autonomous_mapping_evaluation/README.md) | Recorded before the start-up change in `5cb0e10`. Summary results committed; raw recording outside Git. |
-| Localisation evaluation | Navigation to Room 2 on a fresh map, no exploration | Custom | 3 | [experiments/localisation_evaluation/](experiments/localisation_evaluation/README.md) | Recorded at `5a87659`, before `5cb0e10`. Summary CSVs and figures committed; raw recordings outside Git. |
+| End-to-end missions, 5 Dec 2026, after the fix | The same, with the 8 m lidar and corridor first | Custom | 6 | [simulation/README.md](simulation/README.md#exploration-with-the-custom-robot) | All six handed over (239–327 s after launch, wall clock) and delivered 3/3, the last two on the final commit. Development runs: scripted labels, RViz off and no ROS bag, so not comparable with the official runs above. Raw data outside Git. |
+| Mapping evaluation | Partial map, robot driven by hand | TurtleBot3 Burger | 1 | [experiments/mapping_evaluation/](experiments/mapping_evaluation/README.md) | Preliminary pipeline check; 26% of the floor mapped; older code. Superseded by the final evaluation. |
+| Autonomous mapping evaluation | One exploration mission, recorded 1 Dec 2026 | Custom | 1 | [experiments/autonomous_mapping_evaluation/](experiments/autonomous_mapping_evaluation/README.md) | Recorded before the start-up change in `5cb0e10`, with the 3.5 m LiDAR. Superseded by the final evaluation. Summary results committed; raw recording outside Git. |
+| Localisation evaluation | Navigation to Room 2 on a fresh map, no exploration | Custom | 3 | [experiments/localisation_evaluation/](experiments/localisation_evaluation/README.md) | Recorded at `5a87659`, before `5cb0e10`, with the 3.5 m LiDAR. Superseded by the final evaluation. Summary CSVs and figures committed; raw recordings outside Git. |
 | Localisation evaluation, historical | Same, earlier code | TurtleBot3 Burger | 3 | [raw_historical/](experiments/localisation_evaluation/raw_historical/README.md) | Raw recordings committed; `historical_drift.py` reproduces the drift table exactly. |
 
 ## Repository map
@@ -279,7 +289,11 @@ Detailed documents:
 - [experiments/README.md](experiments/README.md): paired experiments, scenarios,
   metrics and the recorded end-to-end missions.
 - [docs/interfaces.md](docs/interfaces.md): module and ROS contracts.
-- Evaluations: [mapping](experiments/mapping_evaluation/README.md),
+- Final results: [paired delivery](experiments/reported/2026-12-06/README.md),
+  [missions](experiments/final_missions/2026-12-06-nur/README.md),
+  [mapping, exploration and localisation](experiments/final_evaluation/README.md),
+  [diagnostics](experiments/diagnostics/2026-12-06/README.md).
+- Earlier evaluations (historical): [mapping](experiments/mapping_evaluation/README.md),
   [autonomous mapping](experiments/autonomous_mapping_evaluation/README.md),
   [localisation](experiments/localisation_evaluation/README.md).
 - [docs/development-log.md](docs/development-log.md): the earlier README, with

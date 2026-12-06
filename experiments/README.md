@@ -10,6 +10,25 @@ The [6 December 2026 final mission evidence](final_missions/2026-12-06-nur/READM
 
 [Watch the final demonstration video — 2 minutes 55 seconds](https://drive.google.com/drive/folders/1njpYzDpGR9ENbQEY_7guJtXy0v-Zo7Ym?usp=sharing). It uses genuine **mission_02** footage recorded on `experiments-final` at commit `993d4d345f67cdfec36c7ea147eedd452080e2bc`, showing 3/3 physical room arrivals. This successful demonstration is distinct from the **2/5 (40%) official full-mission success rate**; failures remain included and supplementary mission_06 stays separate. The [main README thumbnail](../README.md#demonstration-video) links to the same video folder.
 
+## Final paired results
+
+The [final paired results](reported/2026-12-06/README.md) are 45 matched pairs
+(9 scenarios × 5 seeds, 90 Gazebo runs) on `experiments-final` with the custom
+robot. None was excluded or repeated, and `metrics.py` reproduces every committed
+CSV from the raw runs. Both batches (seeds 1-3, then seeds 4-5) ran one after the
+other in one container, and Jinda committed the results (raw runs are outside Git).
+
+## Final evaluation and diagnostics
+
+- [final_evaluation/](final_evaluation/README.md): mapping and exploration on
+  official missions 02-05, and three Room 2 localisation trials, all with the 8 m
+  LiDAR.
+- [diagnostics/2026-12-06/](diagnostics/2026-12-06/README.md): two diagnostic
+  missions with a clock-lag probe; the lag they measured fits the timing-check
+  stops of official missions 01 and 03 (mission 04 is not explained).
+
+## Tools
+
 | File | What it does |
 | --- | --- |
 | `ros_pair.py` | Runs matched Gazebo pairs (one `fixed_order` leg, one `adaptive` leg), one pair or a batch. |
@@ -19,7 +38,6 @@ The [6 December 2026 final mission evidence](final_missions/2026-12-06-nur/READM
 | `scenario_input.py` | Reads and checks the scenario files. |
 | `mapping_evaluation/`, `autonomous_mapping_evaluation/`, `localisation_evaluation/` | Offline evaluations against Gazebo ground truth. |
 
-No paired Gazebo results are committed yet. See [Not done](#not-done).
 
 ## Paired experiments
 
@@ -275,8 +293,11 @@ In the mock pair the urgent delay is 186 s with adaptive and 600 s with fixed
 order (`tests/test_scenario_pair.py` checks these numbers). In the mock the
 blockage is seen from the first second, so adaptive puts Room 2 aside at about
 20 s and starts Room 3 before the urgent request arrives. In Gazebo the robot
-must first drive to the doorway before the blockage is seen. No Gazebo result
-for `s7` is recorded yet.
+must first drive to the doorway before the blockage is seen. In Gazebo (6 December,
+five seeds; [reported/2026-12-06](reported/2026-12-06/README.md)) adaptive delivered
+the urgent request in 5 of 5 pairs (mean delay 106 s) and fixed order in 2 of 5
+(about 580 s); fixed order's other three urgent requests ended in a late Nav2
+transform abort (error 102).
 
 ### Why the S3 sweep exists
 
@@ -698,7 +719,10 @@ earlier one ran with 3.5 m. The two build different SLAM maps and costmaps, so
 do not pool or compare them: run both legs of every reported pair, and every
 batch, on one side of the change, and state the range with the results. The
 TurtleBot keeps 3.5 m. The recorded missions and the mapping and localisation
-evaluations described below all used the 3.5 m sensor. The event log keeps
+evaluations described below used the 3.5 m sensor; the final ones in
+[final_missions/](final_missions/2026-12-06-nur/README.md),
+[final_evaluation/](final_evaluation/README.md) and
+[reported/2026-12-06/](reported/2026-12-06/README.md) used 8 m. The event log keeps
 request state changes, attempt IDs, navigation results, blockage evidence and
 staff alerts.
 
@@ -973,11 +997,6 @@ those of the primary custom-robot trials are kept locally.
   controllers never order by path cost. The proposed live cost query in
   [docs/interfaces.md](../docs/interfaces.md#destinations-and-path-costs) is not
   built.
-- **A committed repeated-results set.** No paired Gazebo results are committed.
-  The runner, metrics and figures are ready.
-- **Gazebo timing of `s7`, `s3_60` and `s3_300`.** No Gazebo wall time or
-  result is recorded for these three yet; they are checked only in the mock and
-  the unit tests.
 - **Automatic arrival checks in full missions.** The runner's arrival check
   covers the paired runs only. The mission arrivals above were measured offline
   with a frozen start-up alignment.

@@ -1,5 +1,9 @@
 # Mapping Accuracy Evaluation
 
+> **Historical.** This is the preliminary pipeline check on older code.
+> The final results on `experiments-final` (custom robot, 8 m LiDAR) are in
+> [../final_evaluation/](../final_evaluation/README.md).
+
 ## 1. Aim
 
 The aim of this evaluation is to quantitatively assess the

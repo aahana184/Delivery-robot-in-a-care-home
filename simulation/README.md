@@ -204,7 +204,12 @@ missions on the final commit c47f156, which includes it, also handed over (at 28
 and 239 s) and delivered 3/3, so six of six in all. On the same code a TurtleBot
 mission still handed over and delivered 3/3, and the paired delivery runs S1, S2,
 S3, S4 and S7 (seed 1, custom robot) all completed with every delivery inside its
-room.
+room. The six missions were development runs with scripted labels, RViz off and no
+ROS bag. The five official missions on the tag (6 December), with RViz, a 30-topic
+bag, screen capture and labels chosen from the live map by an AI agent operator
+(missions 02-05; mission_01 got none), gave 2 of 5: see the
+[final mission evidence](../experiments/final_missions/2026-12-06-nur/README.md)
+and the [diagnostic runs](../experiments/diagnostics/2026-12-06/README.md).
 
 The rest of this section is the earlier history.
 

@@ -1,0 +1,24 @@
+=== experiments/diagnostics/2026-12-06/run1-busy
+origin: recorded 0.000 (estimate -0.014, difference -0.014 s)
+phases: WAITING@1s -> EXPLORING@17s -> WAITING_DESTINATIONS@243s -> GRANTING@243s -> DELIVERING@243s
+node clock lag per second (max within each second): median 0.006 s, p95 0.414 s, max 1.366 s; seconds with lag > 0.5 s: 14
+real-time factor: median 0.99, p5 0.50, min 0.01
+longest wall gap between mission ticks: 2.93 s; ticks > 1.0 s: 18; > 3.0 s: 0
+max wall gap between /clock messages: 1.67 s
+  worst lag 1.366 s at wall 163.1 s, sim 134.02, phase EXPLORING, rtf 0.59, tick gap 2.929
+  worst lag 1.298 s at wall 147.9 s, sim 125.39, phase EXPLORING, rtf 0.871, tick gap 2.263
+  worst lag 1.186 s at wall 167.1 s, sim 136.186, phase EXPLORING, rtf 0.731, tick gap 2.218
+  worst lag 1.132 s at wall 153.0 s, sim 128.624, phase EXPLORING, rtf 0.796, tick gap 1.925
+  worst lag 1.064 s at wall 124.6 s, sim 109.966, phase EXPLORING, rtf 0.827, tick gap 1.833
+=== experiments/diagnostics/2026-12-06/run2-quiet
+origin: recorded 0.000 (estimate 0.000, difference +0.000 s)
+phases: WAITING@0s -> EXPLORING@17s -> WAITING_DESTINATIONS@221s -> GRANTING@221s -> DELIVERING@222s
+node clock lag per second (max within each second): median 0.004 s, p95 0.032 s, max 0.738 s; seconds with lag > 0.5 s: 2
+real-time factor: median 1.00, p5 0.92, min 0.00
+longest wall gap between mission ticks: 1.23 s; ticks > 1.0 s: 3; > 3.0 s: 0
+max wall gap between /clock messages: 1.51 s
+  worst lag 0.738 s at wall 229.3 s, sim 220.962, phase WAITING_DESTINATIONS, rtf 1.0, tick gap 1.225
+  worst lag 0.608 s at wall 108.2 s, sim 102.674, phase EXPLORING, rtf 0.723, tick gap 0.903
+  worst lag 0.460 s at wall 112.2 s, sim 106.666, phase EXPLORING, rtf 0.999, tick gap 0.951
+  worst lag 0.458 s at wall 195.3 s, sim 187.384, phase EXPLORING, rtf 0.729, tick gap 1.084
+  worst lag 0.442 s at wall 140.2 s, sim 134.088, phase EXPLORING, rtf 0.995, tick gap 0.942

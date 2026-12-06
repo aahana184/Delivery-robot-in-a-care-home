@@ -1,5 +1,10 @@
 # Autonomous Exploration and Mapping Evaluation
 
+> **Historical.** These results were recorded with the 3.5 m LiDAR, before
+> 5 December 2026. The final results on `experiments-final` (custom robot, 8 m
+> LiDAR) are in [../final_evaluation/](../final_evaluation/README.md), whose
+> mapping evaluation reuses the scripts in this folder.
+
 ## Objective
 
 Evaluate the custom care-home delivery robot's autonomous exploration performance, mapping accuracy, completeness and efficiency.

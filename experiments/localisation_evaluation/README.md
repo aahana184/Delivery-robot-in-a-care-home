@@ -1,6 +1,10 @@
 
 # Localisation and Navigation Performance Evaluation
 
+> **Historical.** These results were recorded with the 3.5 m LiDAR, before 5 December 2026.
+> The final results on `experiments-final` (custom robot, 8 m LiDAR) are in
+> [../final_evaluation/](../final_evaluation/README.md).
+
 ## 1. Overview
 
 This evaluation investigates localisation accuracy, navigation path
