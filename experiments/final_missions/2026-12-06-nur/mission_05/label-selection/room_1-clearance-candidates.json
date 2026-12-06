@@ -1,0 +1,52 @@
+{
+  "room": "room_1",
+  "snapshot": "/evidence/mission_05/label-selection/live-map-review-early.json",
+  "map_stamp": {
+    "sec": 71,
+    "nanosec": 200000000
+  },
+  "visually_selected_map_bounds": [
+    4.9,
+    6.4,
+    -0.25,
+    0.3
+  ],
+  "selection_basis": "Operator identified the observed room in this live SLAM plot; rank known-free points by distance to nonfree cells and verify with frozen Grid.clear. No fixture or ground-truth inputs.",
+  "candidates": [
+    {
+      "x": 5.8818431514308,
+      "y": -0.08979420959363305,
+      "clear_0_62_m": true,
+      "clear_0_70_m": true,
+      "nearest_nonfree_cell_centre_m": 0.88600227053593
+    },
+    {
+      "x": 5.731843149195626,
+      "y": -0.08979420959363305,
+      "clear_0_62_m": true,
+      "clear_0_70_m": true,
+      "nearest_nonfree_cell_centre_m": 0.8558621511845242
+    },
+    {
+      "x": 5.581843146960452,
+      "y": -0.08979420959363305,
+      "clear_0_62_m": true,
+      "clear_0_70_m": true,
+      "nearest_nonfree_cell_centre_m": 0.8381527432014595
+    },
+    {
+      "x": 5.431843144725278,
+      "y": -0.08979420959363305,
+      "clear_0_62_m": true,
+      "clear_0_70_m": true,
+      "nearest_nonfree_cell_centre_m": 0.8062257868435552
+    },
+    {
+      "x": 5.981843152920916,
+      "y": -0.23979421182880722,
+      "clear_0_62_m": true,
+      "clear_0_70_m": true,
+      "nearest_nonfree_cell_centre_m": 0.7826238037869298
+    }
+  ]
+}

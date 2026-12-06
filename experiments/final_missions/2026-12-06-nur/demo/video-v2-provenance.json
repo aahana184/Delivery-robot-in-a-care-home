@@ -1,0 +1,34 @@
+{
+  "file": "presentation-demo-v2.mp4",
+  "source_mission": "mission_02",
+  "frozen_tag": "experiments-final",
+  "frozen_commit": "993d4d345f67cdfec36c7ea147eedd452080e2bc",
+  "duration_s": 175.36,
+  "display_duration": "2 minutes 55 seconds",
+  "dimensions": [
+    1920,
+    1080
+  ],
+  "fps": 25,
+  "sha256": "f4aa2f0c025c33e735d4726be9fc5b081610d636e7cbcef851d73fb52bd01763",
+  "bytes": 17744166,
+  "shared_folder_url": "https://drive.google.com/drive/folders/1njpYzDpGR9ENbQEY_7guJtXy0v-Zo7Ym?usp=sharing",
+  "drive_listing_file_name_verified": "presentation-demo-v2.mp4",
+  "uploaded_payload_independently_rehashed": false,
+  "thumbnail": {
+    "file": "presentation-demo-v2-thumbnail.png",
+    "source_edited_video_s": 157.36,
+    "dimensions": [
+      1280,
+      720
+    ],
+    "sha256": "85788223459648eddb1a6e3f60b909141380b688adc10899bb67dc174c1d06fc",
+    "method": "Direct FFmpeg frame extraction and uniform resize from verified final MP4; no synthetic image content."
+  },
+  "mission_02_physical_room_arrivals": "3/3",
+  "official_five_full_mission_success": "2/5 (40%)",
+  "supplementary_mission_06": "separate; excluded from official denominator",
+  "full_decode_verified_locally": true,
+  "total_decoded_frames": 4384,
+  "source_verification_record": "demo/v2/verification-v2.json in complete external archive"
+}

@@ -1,0 +1,16 @@
+{
+  "room": "room_2",
+  "snapshot": "/evidence/mission_06/label-selection/live-map-review-room2.json",
+  "map_stamp": {
+    "sec": 182,
+    "nanosec": 600000000
+  },
+  "visually_selected_map_bounds": [
+    4.8,
+    5.8,
+    4.7,
+    5.35
+  ],
+  "selection_basis": "Operator identified the observed room in this live SLAM plot; rank known-free points by distance to nonfree cells and verify with frozen Grid.clear. No fixture or ground-truth inputs.",
+  "candidates": []
+}

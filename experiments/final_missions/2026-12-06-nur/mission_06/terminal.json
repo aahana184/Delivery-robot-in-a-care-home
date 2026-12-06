@@ -1,0 +1,16 @@
+{
+  "condition": "mission_stopped",
+  "state": {
+    "run_id": "dde759ec025748e2bc23622e37bd9e8f",
+    "map_session_id": "38c743321117439290da08d67ccc8316",
+    "phase": "STOPPED",
+    "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS",
+    "reason": "operator requested mission stop",
+    "health": "",
+    "destinations": "waiting for fresh dual-grid route validation before handover",
+    "navigation_quiescent": true,
+    "clock_origin": 0.0,
+    "last_readiness_rejection": ""
+  },
+  "wall_utc": "2026-12-06T02:25:27.288179+00:00"
+}

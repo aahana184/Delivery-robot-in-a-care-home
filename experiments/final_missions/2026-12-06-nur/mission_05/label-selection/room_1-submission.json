@@ -1,0 +1,61 @@
+{
+  "operator": "Codex agent, user-approved semantic labelling",
+  "selection_basis": "Visual inspection of this run's live SLAM map and observed room layout; no ground-truth/fixture destination coordinates",
+  "wall_utc": "2026-12-06T01:25:53.082058+00:00",
+  "map_stamp": {
+    "sec": 112,
+    "nanosec": 200000000
+  },
+  "mission_state": {
+    "run_id": "204a80d27ac34ac2870823500cec5439",
+    "map_session_id": "767567ad68654b3ba07cee4264262654",
+    "phase": "EXPLORING",
+    "exploration_outcome": "",
+    "reason": "",
+    "health": "",
+    "destinations": "[Errno 2] No such file or directory: '/evidence/mission_05/manual-destinations.json'",
+    "navigation_quiescent": false,
+    "clock_origin": 0.0,
+    "last_readiness_rejection": "required same-session manual room labels not valid"
+  },
+  "known_free_clearance_0_62_m": true,
+  "room": "room_1",
+  "goal_pose": {
+    "header": {
+      "stamp": {
+        "sec": 113,
+        "nanosec": 30000000
+      },
+      "frame_id": "map"
+    },
+    "pose": {
+      "position": {
+        "x": 5.8818431514308,
+        "y": -0.08979420959363305,
+        "z": 0.0
+      },
+      "orientation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      }
+    }
+  },
+  "interface": "One volatile /goal_pose PoseStamped to existing label_destination process",
+  "accepted": true,
+  "accepted_wall_utc": "2026-12-06T01:25:53.094094+00:00",
+  "accepted_labels": {
+    "map_session_id": "767567ad68654b3ba07cee4264262654",
+    "frame_id": "map",
+    "test_fixture": false,
+    "provenance": "Operator-labelled RViz 2D Goal Pose in the current live SLAM map",
+    "destinations": {
+      "room_1": {
+        "x": 5.8818431514308,
+        "y": -0.08979420959363305,
+        "yaw": 0.0
+      }
+    }
+  }
+}

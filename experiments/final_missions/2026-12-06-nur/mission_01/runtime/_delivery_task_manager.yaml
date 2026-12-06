@@ -1,0 +1,20 @@
+/delivery_task_manager:
+  ros__parameters:
+    allow_test_fixtures: false
+    attempt_timeout_s: 180.0
+    blockage_threshold_s: 20.0
+    defer_destinations: true
+    destinations_file: /evidence/mission_01/manual-destinations.json
+    enforce_adaptive_attempt_timeout: false
+    max_attempts: 3
+    navigation_action: navigate_to_pose
+    policy_mode: adaptive
+    readiness_lease_s: 3.0
+    request_timeout_s: 900.0
+    response_timeout_s: 30.0
+    result_timeout_s: 300.0
+    retry_cooldown_s: 20.0
+    run_id: f639a0661c5346c78361c0205bb3d0b4
+    start_type_description_service: true
+    use_sim_time: true
+

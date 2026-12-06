@@ -1,0 +1,6 @@
+{
+  "approved": true,
+  "scope": "mission_02 through mission_05; agent-operated semantic labels selected independently from each live SLAM map, submitted through existing /goal_pose and label_destination interface; all frozen checks retained",
+  "user_instruction": "Handle room labelling autonomously as approved, without waiting for further confirmation.",
+  "recorded_wall_utc": "2026-12-06T00:59:17.658888+00:00"
+}

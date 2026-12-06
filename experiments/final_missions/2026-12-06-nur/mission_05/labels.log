@@ -1,0 +1,12 @@
+{"room": "room_1", "status": "armed", "wall_utc": "2026-12-06T01:23:51.652092+00:00", "instruction": "Observe the actual room in RViz, then select 2D Goal Pose and click-drag on free interior floor with a 0.62 m clear disc."}
+[INFO] [1796520232.171765595] [label_destination]: Use RViz 2D Goal Pose inside room_1; this tool only labels the map
+[INFO] [1796520353.095388387] [label_destination]: saved room_1 in /evidence/mission_05/manual-destinations.json
+ACCEPTED room_1
+{"room": "room_2", "status": "armed", "wall_utc": "2026-12-06T01:25:53.492649+00:00", "instruction": "Observe the actual room in RViz, then select 2D Goal Pose and click-drag on free interior floor with a 0.62 m clear disc."}
+[INFO] [1796520358.705793917] [label_destination]: Use RViz 2D Goal Pose inside room_2; this tool only labels the map
+[INFO] [1796520561.851906886] [label_destination]: saved room_2 in /evidence/mission_05/manual-destinations.json
+ACCEPTED room_2
+{"room": "room_3", "status": "armed", "wall_utc": "2026-12-06T01:29:22.198088+00:00", "instruction": "Observe the actual room in RViz, then select 2D Goal Pose and click-drag on free interior floor with a 0.62 m clear disc."}
+[INFO] [1796520563.496532054] [label_destination]: Use RViz 2D Goal Pose inside room_3; this tool only labels the map
+[INFO] [1796520568.914919500] [label_destination]: saved room_3 in /evidence/mission_05/manual-destinations.json
+ACCEPTED room_3

@@ -1,0 +1,16 @@
+{
+  "condition": "mission_stopped",
+  "state": {
+    "run_id": "6a76749954b94f61ba393f3ecf6182d1",
+    "map_session_id": "3e83da5d167645e2bb8482aae3ed19c0",
+    "phase": "STOPPED",
+    "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS",
+    "reason": "required navigation/localisation health lost",
+    "health": "ROS clock unavailable or paused",
+    "destinations": "current fresh coherent mapping/sensor evidence unavailable",
+    "navigation_quiescent": true,
+    "clock_origin": 0.0,
+    "last_readiness_rejection": ""
+  },
+  "wall_utc": "2026-12-06T01:15:11.221086+00:00"
+}

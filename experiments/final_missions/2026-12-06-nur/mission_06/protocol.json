@@ -1,0 +1,39 @@
+{
+  "mission_id": "mission_06",
+  "cohort": "supplementary",
+  "official_trial": false,
+  "frozen_commit": "993d4d345f67cdfec36c7ea147eedd452080e2bc",
+  "approved_by_user": true,
+  "purpose": "Assess one supplementary attempt without mission_01 approval delay or interface interruption; original five official outcomes and 2/5 rate remain unchanged.",
+  "configuration": "Same retained container, image, robot/world, mission defaults, recording topics and approved agent-operated label procedure; no code/configuration/experimental parameter edits.",
+  "success_criteria": "Confirmed DELIVERING handover with real ownership, three matching S1 DELIVERED/Nav2 successes and independent physical room arrivals. Strict sampled <=0.20 m point accuracy reported separately.",
+  "label_procedure": "Inspect this live SLAM map; select only observed resident-room interiors with 0.62 m known-free clearance; use existing label_destination via /goal_pose, retain all production checks. No fixtures/ground-truth targets or robot driving.",
+  "recorded_wall_utc": "2026-12-06T02:14:58.773595+00:00",
+  "original_five_hashes": {
+    "mission_results.csv": "f2c12169e544fcdd6229200702531e3e03b79d70a6a35835d887d037cf226254",
+    "aggregate_metrics.json": "91fc99e7cde6843c0d9f118935ce2afdec4c78bc056b98d275505bfdd0575e11",
+    "mission_01/SHA256SUMS": "bac5e18c7bb7c971a27c0cc932b5b6d177f7bc4a00adcc8a4543801c78a6de46",
+    "mission_02/SHA256SUMS": "643e8f320c1f653b3dd2deb0c7728e2d2366f3f2d0ac4e40fac2ed3d2ef2dab1",
+    "mission_03/SHA256SUMS": "a26c216904c1b43dbec07423646e70be7bd0e6cf0c31f3c4a4447f9fe8e467a6",
+    "mission_04/SHA256SUMS": "a948cb475503d3c99c3bf7c95e920b75f731469a372506118c2870e337347ecb",
+    "mission_05/SHA256SUMS": "95c126d49cde3069b7c16cfafb4fc50250e12d9c33c818e2013a29f064af6b37"
+  },
+  "existing_orchestration_code_sha256": {
+    "package_run.py": "ce248d0597263f8c36f265b8b6de167e567f7404d5b19e035561841c9fab4ccf",
+    "finish_run.py": "e352d6b6cd4ddf6128a417b85c6f6acc170b312fb19f2c7235997856474a972c",
+    "submit_observed_label.py": "fc7f828e035595664e75d0f33275d4d7987715a3cd7c4637813db926be1872c4",
+    "start_run.py": "1f2da6f76a16325aa9aa6856dce1e373ea50b766cedcd6f19698220fef3cf579",
+    "finalise_archive.py": "40caf638bd60dccfda084fafd3d5f32039ef23855307fd5f757a4b35dc5785f7",
+    "validate_labels_and_maps.py": "0b8fda3e8b3e8c5042236ac8bf3c55642ae9bcd4347f88b7986d82eaa8f6dc3d",
+    "map_view.py": "283d5557e608f24a0c0181a92a32acde353d35f1aaa90812612971b4f99e87c0",
+    "verify_result_statuses.py": "6f4bb6c4f32b3f78c93fd507ee8317f5679784cba42506f15c4fee1e98f91036",
+    "label_candidates.py": "bef9df2d1dd91fe79686bf46d4f5a976c256780ba2d8f810a5e8a381b892847a",
+    "observe.py": "dd5fb0c4c7ae55de77fa0ca60a5cc252c5d92db549c5ad19b271fb8336ef8e44",
+    "verify_termination_maps.py": "fddba7f486f7dfea5d3a1e0dfee31849915095bc1ee422a31fb614d9e0cf383f",
+    "make_demo.py": "a068543ddfbef35b717394a52c4214a1c03a852738e74ddba375abbea212b30d",
+    "summarise.py": "60e60bcc02dc4ac244e0d7f6860cd127c5d63d0e1a534e191954e86d0a425727",
+    "stop_run.py": "7922f9bec86c6edb1541482ff68d41d70c524895e64270311ba9e001dc7e3f02",
+    "manual_labels.py": "dcc94d02f1568fcd73ab4aa9f1d5b02d5707f2fe6ef4eaccfe1311f7db8ef012",
+    "audit_bag.py": "ba1b83ea2f6e3adb8484c1b17ecc598924169ff9d3b86fe7a39d9db795106f1d"
+  }
+}

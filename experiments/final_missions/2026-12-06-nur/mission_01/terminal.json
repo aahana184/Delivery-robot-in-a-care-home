@@ -1,0 +1,16 @@
+{
+  "condition": "mission_stopped",
+  "state": {
+    "run_id": "f639a0661c5346c78361c0205bb3d0b4",
+    "map_session_id": "7f92324759074eb9bf2548eef080e631",
+    "phase": "STOPPED",
+    "exploration_outcome": "STOPPED",
+    "reason": "required navigation/localisation health lost",
+    "health": "odom missing, stale or future-dated (stamp_age_s=-0.560, received_age_s=0.005)",
+    "destinations": "[Errno 2] No such file or directory: '/evidence/mission_01/manual-destinations.json'",
+    "navigation_quiescent": true,
+    "clock_origin": 0.0,
+    "last_readiness_rejection": "required same-session manual room labels not valid"
+  },
+  "wall_utc": "2026-12-06T00:54:11.318177+00:00"
+}

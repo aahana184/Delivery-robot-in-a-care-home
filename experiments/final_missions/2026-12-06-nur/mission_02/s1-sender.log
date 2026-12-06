@@ -1,0 +1,6 @@
+[INFO] [1796518763.662425096] [request_sender]: scenario s1: 3 requests from /workspaces/Robot-carehome/ros2_ws/install/carehome_task_manager/share/carehome_task_manager/config/scenarios/s1.json; world care_home, request_timeout_s 900 (check these match the launched world and task manager); waiting for delivery readiness
+[INFO] [1796519094.857113430] [request_sender]: grant delivery/bbb820a015644d9986f4e50f9d93af26 for run 807d72ac81024a1abac2370038bfa603 made at run time 314.8 s; starting schedule
+[INFO] [1796519095.357684305] [request_sender]: sent s1-r1: room_2, priority 3, schedule created_at 314.8 s, published at 315.3 s
+[INFO] [1796519095.358866388] [request_sender]: sent s1-r2: room_1, priority 2, schedule created_at 314.8 s, published at 315.3 s
+[INFO] [1796519095.359612888] [request_sender]: sent s1-r3: room_3, priority 1, schedule created_at 314.8 s, published at 315.3 s
+[INFO] [1796519095.360598972] [request_sender]: all 3 requests sent

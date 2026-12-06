@@ -1,0 +1,41 @@
+
+Files:             bag_0.mcap
+Bag size:          172.6 MiB
+Storage id:        mcap
+ROS Distro:        jazzy
+Duration:          510.160000000s
+Start:             Jan  1 1970 00:00:00.004000000 (0.004000000)
+End:               Jan  1 1970 00:08:30.164000000 (510.164000000)
+Messages:          501719
+Topic information: Topic: /clock | Type: rosgraph_msgs/msg/Clock | Count: 255007 | Serialization Format: cdr
+                   Topic: /cmd_vel | Type: geometry_msgs/msg/Twist | Count: 9796 | Serialization Format: cdr
+                   Topic: /cmd_vel_nav | Type: geometry_msgs/msg/Twist | Count: 4727 | Serialization Format: cdr
+                   Topic: /cmd_vel_smoothed | Type: geometry_msgs/msg/Twist | Count: 9813 | Serialization Format: cdr
+                   Topic: /collision_monitor_state | Type: nav2_msgs/msg/CollisionMonitorState | Count: 0 | Serialization Format: cdr
+                   Topic: /delivery/blockage | Type: carehome_interfaces/msg/BlockageObservation | Count: 188 | Serialization Format: cdr
+                   Topic: /delivery/events | Type: carehome_interfaces/msg/DecisionEvent | Count: 19228 | Serialization Format: cdr
+                   Topic: /delivery/ownership | Type: carehome_interfaces/msg/NavigationOwnership | Count: 519 | Serialization Format: cdr
+                   Topic: /delivery/requests | Type: carehome_interfaces/msg/DeliveryRequest | Count: 3 | Serialization Format: cdr
+                   Topic: /delivery/status | Type: carehome_interfaces/msg/DeliveryStatus | Count: 12 | Serialization Format: cdr
+                   Topic: /goal_pose | Type: geometry_msgs/msg/PoseStamped | Count: 3 | Serialization Format: cdr
+                   Topic: /map | Type: nav_msgs/msg/OccupancyGrid | Count: 523 | Serialization Format: cdr
+                   Topic: /mission/events | Type: carehome_interfaces/msg/DecisionEvent | Count: 22676 | Serialization Format: cdr
+                   Topic: /mission/path_validation | Type: std_msgs/msg/String | Count: 1530 | Serialization Format: cdr
+                   Topic: /mission/preflight_path | Type: nav_msgs/msg/Path | Count: 19 | Serialization Format: cdr
+                   Topic: /mission/state | Type: std_msgs/msg/String | Count: 1130 | Serialization Format: cdr
+                   Topic: /mission/tf_ownership | Type: std_msgs/msg/String | Count: 7 | Serialization Format: cdr
+                   Topic: /mission/transition_state | Type: std_msgs/msg/String | Count: 24777 | Serialization Format: cdr
+                   Topic: /mission/validated_path | Type: nav_msgs/msg/Path | Count: 281 | Serialization Format: cdr
+                   Topic: /navigate_to_pose/_action/feedback | Type: nav2_msgs/action/NavigateToPose_FeedbackMessage | Count: 40744 | Serialization Format: cdr
+                   Topic: /navigate_to_pose/_action/status | Type: action_msgs/msg/GoalStatusArray | Count: 44 | Serialization Format: cdr
+                   Topic: /odom | Type: nav_msgs/msg/Odometry | Count: 25501 | Serialization Format: cdr
+                   Topic: /plan | Type: nav_msgs/msg/Path | Count: 489 | Serialization Format: cdr
+                   Topic: /pose | Type: geometry_msgs/msg/PoseWithCovarianceStamped | Count: 622 | Serialization Format: cdr
+                   Topic: /received_global_plan | Type: nav_msgs/msg/Path | Count: 4704 | Serialization Format: cdr
+                   Topic: /scan | Type: sensor_msgs/msg/LaserScan | Count: 2550 | Serialization Format: cdr
+                   Topic: /simulation/ground_truth | Type: tf2_msgs/msg/TFMessage | Count: 15000 | Serialization Format: cdr
+                   Topic: /tf | Type: tf2_msgs/msg/TFMessage | Count: 61825 | Serialization Format: cdr
+                   Topic: /tf_static | Type: tf2_msgs/msg/TFMessage | Count: 1 | Serialization Format: cdr
+                   Topic: /transition_controller/events | Type: std_msgs/msg/String | Count: 0 | Serialization Format: cdr
+Service:           0
+Service information: 

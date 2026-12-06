@@ -1,0 +1,70 @@
+{
+  "verified_wall_utc": "2026-12-06T07:20:09.943312+00:00",
+  "publication_base_main_commit": "993d4d345f67cdfec36c7ea147eedd452080e2bc",
+  "frozen_experimental_commit": "993d4d345f67cdfec36c7ea147eedd452080e2bc",
+  "author": {
+    "name": "Nurmuhammad Nazmi",
+    "email": "nmnazmi2@gmail.com",
+    "github_login": "nurmuhdnazmi",
+    "email_verified_primary_on_github": true
+  },
+  "official_attempts": 5,
+  "official_successes": 2,
+  "official_full_success_and_handover_rate": 0.4,
+  "supplementary_attempts": 1,
+  "supplementary_successes": 1,
+  "cohorts_pooled": false,
+  "official_deliveries_completed_planned_admitted": [
+    6,
+    15,
+    9
+  ],
+  "supplementary_deliveries_and_room_arrivals": [
+    3,
+    3
+  ],
+  "strict_point_passes_official_supplementary": [
+    4,
+    1
+  ],
+  "canonical_maps_passed_unchanged_loader": 14,
+  "adapter_results_matching_action_evidence": 151,
+  "observed_event_sequence_gaps": 0,
+  "actual_labels_hash_bound": 15,
+  "missing_original_raw_label_inputs_disclosed": [
+    [
+      "mission_03",
+      "room_1"
+    ],
+    [
+      "mission_05",
+      "room_3"
+    ]
+  ],
+  "unchanged_archive_file_copies": 241,
+  "all_export_hashes_verified_against_source_archive": true,
+  "raw_media_files_rehashed_this_publication": 13,
+  "archived_media_and_demo_decoding_records_retained": true,
+  "documented_map_loader_and_supplementary_commands_executed": true,
+  "all_python_analysis_snapshots_compile": true,
+  "mapping_wrapper_ubuntu_bash_5_2_21_syntax_passed": true,
+  "mapping_wrapper_macos_bash_3_2_limitation_documented": true,
+  "relative_markdown_links_checked": true,
+  "large_bags_videos_build_files_excluded": true,
+  "frozen_tree_clean_and_tag_unchanged": true,
+  "original_checkout_head_status_diff_dirty_files_stash_unchanged": true,
+  "historical_provenance_hashes_unchanged": true,
+  "archive_untouched": true,
+  "production_changes": false,
+  "existing_modified_files": [
+    "README.md",
+    "experiments/README.md"
+  ],
+  "new_publication_directory": "experiments/final_missions/2026-12-06-nur",
+  "shared_drive_uploads_performed": false,
+  "publication_checksum_scope": "All regular files in this compact directory except SHA256SUMS itself. The copied archive manifests have distinct external roots.",
+  "exact_duplicate_label_history_files_omitted": 15,
+  "incidental_screenshots_and_empty_parameter_outputs_omitted": 5,
+  "archived_output_whitespace_retained": true,
+  "directory_local_attributes_for_archived_formats_and_generated_map_review": true
+}

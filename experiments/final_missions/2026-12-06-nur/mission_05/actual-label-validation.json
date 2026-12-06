@@ -1,0 +1,68 @@
+{
+  "mission": "mission_05",
+  "actual_labels": {
+    "room_1": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.8818431514308,
+        "y": -0.08979420959363305,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [
+        113.054
+      ],
+      "helper_acknowledged": true,
+      "recorded_goal_pose_match": true,
+      "acceptance_authorities": [
+        "production label log",
+        "actual same-session destination file",
+        "destination-file SHA256 in recorded mission events",
+        "recorded /goal_pose"
+      ],
+      "raw_input_gap_disclosed": false
+    },
+    "room_2": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.577887509418459,
+        "y": 4.060205852246186,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [
+        301.556
+      ],
+      "helper_acknowledged": true,
+      "recorded_goal_pose_match": true,
+      "acceptance_authorities": [
+        "production label log",
+        "actual same-session destination file",
+        "destination-file SHA256 in recorded mission events",
+        "recorded /goal_pose"
+      ],
+      "raw_input_gap_disclosed": false
+    },
+    "room_3": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.577887509418459,
+        "y": 8.810205923026702,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [],
+      "helper_acknowledged": true,
+      "recorded_goal_pose_match": false,
+      "acceptance_authorities": [
+        "production label log",
+        "actual same-session destination file",
+        "destination-file SHA256 in recorded mission events"
+      ],
+      "raw_input_gap_disclosed": true
+    }
+  },
+  "no_labels_submitted": false,
+  "destination_file_sha256": "61e626be771ecd5f23868df8c083f13ad31f41c6fc6caac5a07c7a72c049c516",
+  "destination_file_hash_verified_in_bag": true,
+  "missing_raw_goal_pose_inputs": [
+    "room_3"
+  ]
+}

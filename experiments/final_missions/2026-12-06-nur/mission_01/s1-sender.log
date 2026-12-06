@@ -1,0 +1,2 @@
+[INFO] [1796517958.510296793] [request_sender]: scenario s1: 3 requests from /workspaces/Robot-carehome/ros2_ws/install/carehome_task_manager/share/carehome_task_manager/config/scenarios/s1.json; world care_home, request_timeout_s 900 (check these match the launched world and task manager); waiting for delivery readiness
+[ros2run]: Process exited with failure 3

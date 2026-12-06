@@ -1,0 +1,63 @@
+{
+  "original_five": {
+    "mission_ids": [
+      "mission_01",
+      "mission_02",
+      "mission_03",
+      "mission_04",
+      "mission_05"
+    ],
+    "full_mission_successes": 2,
+    "attempts": 5,
+    "success_rate": 0.4,
+    "mission_01_preserved_as_failed": true,
+    "metrics_files_unchanged": true
+  },
+  "supplementary_result": {
+    "cohort": "supplementary",
+    "mission_id": "mission_06",
+    "official_trial": false,
+    "frozen_commit": "993d4d345f67cdfec36c7ea147eedd452080e2bc",
+    "mission_success": true,
+    "handover": true,
+    "exploration_start_sim_s": 18.116,
+    "exploration_end_sim_s": 286.65,
+    "exploration_duration_sim_s": 268.534,
+    "handover_sim_s": 288.092,
+    "exploration_goals_attempted": 20,
+    "exploration_goals_succeeded": 10,
+    "exploration_goals_aborted": 10,
+    "exploration_goals_cancelled": 0,
+    "exploration_goals_rejected": 0,
+    "preflight_candidates_rejected": 7,
+    "readiness_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS",
+    "requests_published": 3,
+    "requests_admitted": 3,
+    "deliveries_completed": 3,
+    "delivery_order": "room_2;room_1;room_3",
+    "physical_room_arrivals": 3,
+    "strict_position_passes": 1,
+    "strict_position_observations": 3,
+    "delivery_completion_sim_s": "{\"s1-r1\": 343.582, \"s1-r2\": 405.602, \"s1-r3\": 495.68}",
+    "point_errors_m": "{\"room_2\": 0.24124602096663927, \"room_1\": 0.17827451349254061, \"room_3\": 0.289063263996837}",
+    "residual_frontier_cells": 402,
+    "residual_unknown_m2": 20.832500620856887,
+    "recording_bytes": 170648652,
+    "recording_location": "mission_06/bag",
+    "raw_video_location": "mission_06/screen-original.mkv",
+    "mission_wall_until_terminal_s": 524.126606,
+    "missing_raw_label_inputs": ""
+  },
+  "cohorts_pooled": false,
+  "approved_agent_labelling_without_further_user_interaction": true,
+  "code_and_existing_orchestration_unchanged": true,
+  "configuration_and_experimental_parameters_unchanged": true,
+  "adapter_results_verified": 23,
+  "map_stages_compatible": 3,
+  "label_publications_sim_s": {
+    "room_1": 117.162,
+    "room_2": 275.31,
+    "room_3": 281.084
+  },
+  "interpretation": "Single unmatched supplementary observation. Success without approval waiting does not establish that approval delay caused mission_01 failure; labels, realised map/navigation and timing differ."
+}

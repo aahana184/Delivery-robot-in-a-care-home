@@ -3,6 +3,20 @@
 A University of Birmingham Intelligent Robotics group project, built with
 ROS 2 Jazzy, Gazebo Harmonic, Nav2 and SLAM Toolbox.
 
+## Demonstration Video
+
+[![Watch the final mission_02 demonstration: labelled occupancy map and three verified room arrivals](experiments/final_missions/2026-12-06-nur/demo/presentation-demo-v2-thumbnail.png)](https://drive.google.com/drive/folders/1njpYzDpGR9ENbQEY_7guJtXy0v-Zo7Ym?usp=sharing)
+
+[**Watch the final demonstration — 2 minutes 55 seconds**](https://drive.google.com/drive/folders/1njpYzDpGR9ENbQEY_7guJtXy0v-Zo7Ym?usp=sharing)
+
+Genuine **mission_02** footage, recorded on the frozen `experiments-final` tag at commit [`993d4d345f67cdfec36c7ea147eedd452080e2bc`](https://github.com/aahana184/Delivery-robot-in-a-care-home/commit/993d4d345f67cdfec36c7ea147eedd452080e2bc). The 1080p edit shows autonomous exploration, observed-map room labelling, confirmed handover and **3/3 physical room arrivals** with the custom delivery robot.
+
+This successful demonstration is one of the five official attempts. The official full-mission success rate remains **2/5 (40%)**, with all three failures retained. Supplementary mission_06 is reported separately.
+
+## Final autonomous mission evidence (Nur)
+
+[Final frozen-configuration mission results](experiments/final_missions/2026-12-06-nur/README.md): five official attempts, **2/5 full successes (40%)**, plus a separately reported successful supplementary mission_06. Includes failed trials, actual labels, map extracts, configuration provenance, checksums and reproduction instructions. Raw recordings are external; see [Fatima's shared evaluation bundle and media availability](experiments/final_missions/2026-12-06-nur/RAW_RECORDINGS.md).
+
 ## Summary
 
 A simulated robot delivers items to three resident rooms in a small care home

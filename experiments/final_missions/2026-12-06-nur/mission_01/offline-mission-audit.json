@@ -1,0 +1,246 @@
+{
+  "mission_id": "mission_01",
+  "frozen_commit": "993d4d345f67cdfec36c7ea147eedd452080e2bc",
+  "robot": "carehome_delivery_robot",
+  "mission_clock_origin_sim_s": 0.0,
+  "delivery_clock_origin_sim_s": 0.0,
+  "phase_transitions": [
+    {
+      "run_id": "f639a0661c5346c78361c0205bb3d0b4",
+      "map_session_id": "7f92324759074eb9bf2548eef080e631",
+      "phase": "WAITING",
+      "exploration_outcome": "",
+      "reason": "",
+      "health": "map-to-odom TF publisher not observed",
+      "destinations": "[Errno 2] No such file or directory: '/evidence/mission_01/manual-destinations.json'",
+      "navigation_quiescent": true,
+      "clock_origin": 0.0,
+      "last_readiness_rejection": "",
+      "receipt_sim_absolute_s": 0.246
+    },
+    {
+      "run_id": "f639a0661c5346c78361c0205bb3d0b4",
+      "map_session_id": "7f92324759074eb9bf2548eef080e631",
+      "phase": "EXPLORING",
+      "exploration_outcome": "",
+      "reason": "",
+      "health": "",
+      "destinations": "[Errno 2] No such file or directory: '/evidence/mission_01/manual-destinations.json'",
+      "navigation_quiescent": true,
+      "clock_origin": 0.0,
+      "last_readiness_rejection": "",
+      "receipt_sim_absolute_s": 15.158
+    },
+    {
+      "run_id": "f639a0661c5346c78361c0205bb3d0b4",
+      "map_session_id": "7f92324759074eb9bf2548eef080e631",
+      "phase": "STOPPED",
+      "exploration_outcome": "STOPPED",
+      "reason": "required navigation/localisation health lost",
+      "health": "odom missing, stale or future-dated (stamp_age_s=-0.560, received_age_s=0.005)",
+      "destinations": "[Errno 2] No such file or directory: '/evidence/mission_01/manual-destinations.json'",
+      "navigation_quiescent": true,
+      "clock_origin": 0.0,
+      "last_readiness_rejection": "required same-session manual room labels not valid",
+      "receipt_sim_absolute_s": 432.622
+    }
+  ],
+  "exploration_finished": [],
+  "exploration_outcome": "STOPPED",
+  "exploration_goals_attempted": 26,
+  "exploration_goal_poses": 26,
+  "exploration_goal_results_by_nav2_status": {
+    "6": 18,
+    "4": 8
+  },
+  "exploration_goals_rejected": 0,
+  "handover": false,
+  "requests": [],
+  "terminal_statuses": {},
+  "delivered_count": 0,
+  "matching_nav2_success": [],
+  "physical_arrivals": {},
+  "full_mission_success": false,
+  "missing_required_topics": [],
+  "startup_alignment_available": true,
+  "scan_configuration": [
+    {
+      "range_max": 8.0,
+      "range_min": 0.11999999731779099,
+      "beams": 360,
+      "frame": "base_scan"
+    }
+  ],
+  "recording_bytes": 179568013,
+  "topic_manifest": {
+    "/tf_static": {
+      "type": "tf2_msgs/msg/TFMessage",
+      "count": 1,
+      "first_receipt_sim_s": 0.004,
+      "last_receipt_sim_s": 0.004
+    },
+    "/delivery/events": {
+      "type": "carehome_interfaces/msg/DecisionEvent",
+      "count": 2,
+      "first_receipt_sim_s": 0.004,
+      "last_receipt_sim_s": 0.004
+    },
+    "/delivery/ownership": {
+      "type": "carehome_interfaces/msg/NavigationOwnership",
+      "count": 512,
+      "first_receipt_sim_s": 0.004,
+      "last_receipt_sim_s": 511.062
+    },
+    "/mission/tf_ownership": {
+      "type": "std_msgs/msg/String",
+      "count": 7,
+      "first_receipt_sim_s": 0.004,
+      "last_receipt_sim_s": 0.43
+    },
+    "/clock": {
+      "type": "rosgraph_msgs/msg/Clock",
+      "count": 255820,
+      "first_receipt_sim_s": 0.004,
+      "last_receipt_sim_s": 511.644
+    },
+    "/scan": {
+      "type": "sensor_msgs/msg/LaserScan",
+      "count": 2559,
+      "first_receipt_sim_s": 0.006,
+      "last_receipt_sim_s": 511.614
+    },
+    "/odom": {
+      "type": "nav_msgs/msg/Odometry",
+      "count": 25582,
+      "first_receipt_sim_s": 0.02,
+      "last_receipt_sim_s": 511.64
+    },
+    "/tf": {
+      "type": "tf2_msgs/msg/TFMessage",
+      "count": 64142,
+      "first_receipt_sim_s": 0.026,
+      "last_receipt_sim_s": 511.64
+    },
+    "/simulation/ground_truth": {
+      "type": "tf2_msgs/msg/TFMessage",
+      "count": 15048,
+      "first_receipt_sim_s": 0.036,
+      "last_receipt_sim_s": 511.632
+    },
+    "/mission/state": {
+      "type": "std_msgs/msg/String",
+      "count": 1259,
+      "first_receipt_sim_s": 0.246,
+      "last_receipt_sim_s": 511.568
+    },
+    "/mission/events": {
+      "type": "carehome_interfaces/msg/DecisionEvent",
+      "count": 27387,
+      "first_receipt_sim_s": 0.296,
+      "last_receipt_sim_s": 510.77
+    },
+    "/pose": {
+      "type": "geometry_msgs/msg/PoseWithCovarianceStamped",
+      "count": 505,
+      "first_receipt_sim_s": 0.422,
+      "last_receipt_sim_s": 431.034
+    },
+    "/map": {
+      "type": "nav_msgs/msg/OccupancyGrid",
+      "count": 571,
+      "first_receipt_sim_s": 1.186,
+      "last_receipt_sim_s": 511.53
+    },
+    "/mission/transition_state": {
+      "type": "std_msgs/msg/String",
+      "count": 31124,
+      "first_receipt_sim_s": 15.634,
+      "last_receipt_sim_s": 431.532
+    },
+    "/plan": {
+      "type": "nav_msgs/msg/Path",
+      "count": 447,
+      "first_receipt_sim_s": 16.59,
+      "last_receipt_sim_s": 432.62
+    },
+    "/mission/preflight_path": {
+      "type": "nav_msgs/msg/Path",
+      "count": 26,
+      "first_receipt_sim_s": 16.612,
+      "last_receipt_sim_s": 429.568
+    },
+    "/navigate_to_pose/_action/status": {
+      "type": "action_msgs/msg/GoalStatusArray",
+      "count": 52,
+      "first_receipt_sim_s": 16.616,
+      "last_receipt_sim_s": 431.202
+    },
+    "/navigate_to_pose/_action/feedback": {
+      "type": "nav2_msgs/action/NavigateToPose_FeedbackMessage",
+      "count": 26459,
+      "first_receipt_sim_s": 16.762,
+      "last_receipt_sim_s": 431.15
+    },
+    "/received_global_plan": {
+      "type": "nav_msgs/msg/Path",
+      "count": 4236,
+      "first_receipt_sim_s": 16.834,
+      "last_receipt_sim_s": 431.12
+    },
+    "/cmd_vel_nav": {
+      "type": "geometry_msgs/msg/Twist",
+      "count": 4266,
+      "first_receipt_sim_s": 16.834,
+      "last_receipt_sim_s": 511.644
+    },
+    "/cmd_vel_smoothed": {
+      "type": "geometry_msgs/msg/Twist",
+      "count": 9149,
+      "first_receipt_sim_s": 16.86,
+      "last_receipt_sim_s": 432.196
+    },
+    "/mission/path_validation": {
+      "type": "std_msgs/msg/String",
+      "count": 2219,
+      "first_receipt_sim_s": 16.862,
+      "last_receipt_sim_s": 431.178
+    },
+    "/cmd_vel": {
+      "type": "geometry_msgs/msg/Twist",
+      "count": 9057,
+      "first_receipt_sim_s": 16.872,
+      "last_receipt_sim_s": 432.21
+    },
+    "/mission/validated_path": {
+      "type": "nav_msgs/msg/Path",
+      "count": 415,
+      "first_receipt_sim_s": 16.874,
+      "last_receipt_sim_s": 430.526
+    },
+    "/transition_controller/events": {
+      "type": "std_msgs/msg/String",
+      "count": 179,
+      "first_receipt_sim_s": 207.914,
+      "last_receipt_sim_s": 225.282
+    }
+  },
+  "delivery_order": [],
+  "exploration_start_sim_absolute_s": 15.144,
+  "first_stopped_state": {
+    "run_id": "f639a0661c5346c78361c0205bb3d0b4",
+    "map_session_id": "7f92324759074eb9bf2548eef080e631",
+    "phase": "STOPPED",
+    "exploration_outcome": "STOPPED",
+    "reason": "required navigation/localisation health lost",
+    "health": "odom missing, stale or future-dated (stamp_age_s=-0.560, received_age_s=0.005)",
+    "destinations": "[Errno 2] No such file or directory: '/evidence/mission_01/manual-destinations.json'",
+    "navigation_quiescent": true,
+    "clock_origin": 0.0,
+    "last_readiness_rejection": "required same-session manual room labels not valid"
+  },
+  "first_stop_sim_absolute_s": 431.96,
+  "observed_exploration_until_stop_sim_s": 416.816,
+  "exploration_duration_censored": true,
+  "last_observed_frontier_cells": 377,
+  "latest_delivery_statuses": {}
+}
