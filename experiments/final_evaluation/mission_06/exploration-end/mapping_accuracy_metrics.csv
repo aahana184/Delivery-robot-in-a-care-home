@@ -1,0 +1,10 @@
+Metric,Value
+Occupied cells,3235.0
+Mean error (cm),5.106
+Median error (cm),3.1794
+RMSE (cm),6.6937
+Standard deviation (cm),4.3284
+Maximum error (cm),23.6434
+Within 5 cm (%),60.8655
+Within 10 cm (%),86.9552
+Within 15 cm (%),95.6105

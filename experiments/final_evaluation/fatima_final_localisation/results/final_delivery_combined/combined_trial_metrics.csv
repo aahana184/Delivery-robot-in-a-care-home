@@ -1,0 +1,22 @@
+metric,final_room_2_trial_1,final_room_2_trial_2,final_room_2_trial_3,mean,sample_std,minimum,maximum,valid_trials,total_trials,successful_outcomes
+Navigation status,SUCCEEDED,SUCCEEDED,SUCCEEDED,N/A,N/A,N/A,N/A,3,3,3
+Mean localisation error (cm),1.7697,0.9088,1.4724,1.3836,0.4372,0.9088,1.7697,3,3,N/A
+Localisation RMSE (cm),2.0104,1.0656,1.6069,1.5609,0.474,1.0656,2.0104,3,3,N/A
+Maximum localisation error (cm),3.5208,2.1547,3.1965,2.9573,0.7138,2.1547,3.5208,3,3,N/A
+Mean orientation error (deg),0.2007,0.1257,0.0821,0.1362,0.06,0.0821,0.2007,3,3,N/A
+Orientation RMSE (deg),0.2367,0.1545,0.1096,0.1669,0.0645,0.1096,0.2367,3,3,N/A
+Mean ground-truth path deviation (cm),1.4669,1.3682,2.0823,1.6391,0.3869,1.3682,2.0823,3,3,N/A
+Ground-truth path deviation RMSE (cm),1.9935,1.8939,2.6953,2.1942,0.4368,1.8939,2.6953,3,3,N/A
+Maximum ground-truth path deviation (cm),5.0657,7.2655,6.7958,6.3756,1.1585,5.0657,7.2655,3,3,N/A
+Mean estimated path deviation (cm),1.7114,1.4959,1.8705,1.6926,0.188,1.4959,1.8705,3,3,N/A
+Estimated path deviation RMSE (cm),2.2396,1.9872,2.3993,2.2087,0.2078,1.9872,2.3993,3,3,N/A
+Maximum estimated path deviation (cm),6.8466,7.6948,6.8846,7.142,0.4791,6.8466,7.6948,3,3,N/A
+Mean obstacle clearance (cm),59.9645,60.803,60.7451,60.5042,0.4683,59.9645,60.803,3,3,N/A
+Minimum obstacle clearance (cm),31.2934,31.8557,31.241,31.4634,0.3408,31.241,31.8557,3,3,N/A
+Estimated final goal error (cm),20.8783,20.869,19.7382,20.4952,0.6555,19.7382,20.8783,3,3,N/A
+Ground-truth final goal error (cm),20.5206,21.8897,20.6767,21.029,0.7495,20.5206,21.8897,3,3,N/A
+Physical goal attainment (%),0.0,0.0,0.0,0.0,0.0,0.0,0.0,3,3,0
+Room entry (%),100.0,100.0,100.0,100.0,0.0,100.0,100.0,3,3,3
+Simulation duration (s),56.408,57.198,57.612,57.0727,0.6117,56.408,57.612,3,3,N/A
+Pose matching (%),100.0,100.0,100.0,100.0,0.0,100.0,100.0,3,3,N/A
+Zero-clearance samples,0.0,0.0,0.0,0.0,0.0,0.0,0.0,3,3,N/A

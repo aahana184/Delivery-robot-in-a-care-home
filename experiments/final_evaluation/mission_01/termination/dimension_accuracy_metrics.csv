@@ -1,0 +1,11 @@
+Metric,Value
+Eligible measurement locations,26.0
+Successful measurements,26.0
+Measurement availability (%),100.0
+Mean actual width (m),2.4
+Mean SLAM width (m),2.3846
+Mean signed error (cm),-1.5385
+Mean absolute error (cm),1.5385
+RMSE (cm),2.7735
+Maximum absolute error (cm),5.0
+Mean percentage error (%),0.641

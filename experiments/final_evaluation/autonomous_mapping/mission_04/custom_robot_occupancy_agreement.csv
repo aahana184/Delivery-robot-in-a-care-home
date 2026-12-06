@@ -1,0 +1,13 @@
+Metric,Value
+True positive cells,1842
+False positive cells,1436
+False negative cells,450
+True negative cells,37083
+Total evaluated cells,40811
+Unknown cells excluded,8679
+Occupied-space IoU,0.4941
+Free-space IoU,0.9516
+Mean IoU,0.7229
+Classification accuracy (%),95.3787
+Occupied-space precision (%),56.1928
+Occupied-space recall (%),80.3665
