@@ -6,6 +6,12 @@ The five official fresh S1 missions achieved **2/5 confirmed handovers and 2/5 f
 
 Every attempt used `experiments-final` at commit [`993d4d345f67cdfec36c7ea147eedd452080e2bc`](https://github.com/aahana184/Delivery-robot-in-a-care-home/commit/993d4d345f67cdfec36c7ea147eedd452080e2bc), the custom robot, fresh SLAM state and unchanged production configuration. This publication adds results and offline evaluation material only.
 
+## Final demonstration
+
+[Watch presentation-demo-v2.mp4 — 2 minutes 55 seconds](https://drive.google.com/drive/folders/1njpYzDpGR9ENbQEY_7guJtXy0v-Zo7Ym?usp=sharing). The 1920×1080 edit uses only mission_02 footage recorded on `experiments-final` at `993d4d345f67cdfec36c7ea147eedd452080e2bc`. It shows 3/3 physical room arrivals; the official five-mission full-success rate remains 2/5 (40%). [Video and thumbnail provenance](demo/video-v2-provenance.json) records the local file hash and extracted frame.
+
+## Official and supplementary outcomes
+
 | Official attempt | Outcome | Confirmed handover | Deliveries | Independent room arrivals |
 |---|---|---|---:|---:|
 | mission_01 | Failed: odometry health guard | No | 0/3 | 0/3 |
@@ -50,6 +56,6 @@ These are unchanged live-map figures used for semantic labelling, not final cove
 
 Nurmuhammad Nazmi's experimental contribution covers mission execution/validation, evidence preparation and report/presentation material, with Codex assisting orchestration, the approved semantic labels and curation. SLAM Toolbox/Nav2 provide mapping/navigation; the frozen repository identifies the student-developed integration and exploration/task-management work. Fatima retains final mapping/localisation analysis and Jinda the comparative delivery analysis.
 
-The raw archive remains external and unchanged. No bag, video, build/install/log directory, saved SLAM state, credential or large event stream is committed here. Existing historical experiments are separate. Imported archive documents retain their original archive-relative paths; use RAW_RECORDINGS.md to locate files beyond this compact extract. The published file checksum set and the full archive checksum set have separate roots, described in REPRODUCIBILITY.md. [Fatima's evaluation bundle is now shared](RAW_RECORDINGS.md). Its public listing includes all six mission recordings and evaluation inputs. Archived handover/provenance documents retain the earlier pre-sharing status. Demonstration and original screen-video sharing remain unverified.
+The raw archive remains external and unchanged. No bag, video, build/install/log directory, saved SLAM state, credential or large event stream is committed here. Existing historical experiments are separate. Imported archive documents retain their original archive-relative paths; use RAW_RECORDINGS.md to locate files beyond this compact extract. The published file checksum set and the full archive checksum set have separate roots, described in REPRODUCIBILITY.md. [Fatima's evaluation bundle is now shared](RAW_RECORDINGS.md). Its public listing includes all six mission recordings and evaluation inputs. Archived handover/provenance documents retain the earlier pre-sharing status. The [final demonstration video is now shared](https://drive.google.com/drive/folders/1njpYzDpGR9ENbQEY_7guJtXy0v-Zo7Ym?usp=sharing); sharing of the original unedited screen recordings remains unverified.
 
 Archived CSVs and command outputs retain their exact original bytes, including line endings and output whitespace. Directory-local Git attributes preserve that formatting and mark the long generated occupancy arrays for folding in GitHub review. Exact duplicate label-history copies and incidental desktop screenshots are omitted from this extract; every original remains in the complete archive.

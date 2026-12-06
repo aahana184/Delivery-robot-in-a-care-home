@@ -11,4 +11,5 @@ mission_05,official,rosbag_mcap,mission_05/bag/bag_0.mcap,179043250,1e4129dedc51
 mission_05,official,original_screen_video,mission_05/screen-original.mkv,13934788,58b0ba6a3dc496e6107536cb9f479cd7d89ae039ca4d87bef7ad96c7bbb90f81,TODO: not uploaded
 mission_06,supplementary,rosbag_mcap,mission_06/bag/bag_0.mcap,170623585,fcf14af5f0f4101e9705448e10a0cb5a4c41ecf23d3d176b3f809cc7d75d1924,https://drive.google.com/drive/folders/1uDUEXb_gT-157SY0VXne5-4Dr-lOzC_j?usp=sharing
 mission_06,supplementary,original_screen_video,mission_06/screen-original.mkv,13350268,ae8892a969e3655db661033635714601807444082f6af2e496800e7c926ea075,TODO: not uploaded
-mission_02,official,edited_presentation_video,demo/presentation-demo.mp4,9556354,2f3e486fc387ee8417ba10f82026285be9f51d78f2a0530aedf20b8b3db5a4ce,TODO: not uploaded
+mission_02,official,edited_presentation_video,demo/presentation-demo.mp4,9556354,2f3e486fc387ee8417ba10f82026285be9f51d78f2a0530aedf20b8b3db5a4ce,Local archive; superseded by presentation-demo-v2.mp4
+mission_02,official,final_presentation_video,demo/presentation-demo-v2.mp4,17744166,f4aa2f0c025c33e735d4726be9fc5b081610d636e7cbcef851d73fb52bd01763,https://drive.google.com/drive/folders/1njpYzDpGR9ENbQEY_7guJtXy0v-Zo7Ym?usp=sharing

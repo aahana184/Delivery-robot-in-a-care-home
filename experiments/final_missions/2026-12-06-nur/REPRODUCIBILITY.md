@@ -43,7 +43,7 @@ Map availability is 1/3/2/2/3 stages for official missions 01–05 and three sta
 
 ## 2. Verify the external recordings
 
-Obtain the full archive or the relevant files through [RAW_RECORDINGS.md](RAW_RECORDINGS.md). The local collection root, available evaluation-bundle link and remaining unverified video links are there. The shared folder contains `fatima_evaluation_bundle/`; verify a downloaded bundle with its own `SHA256SUMS` from that directory. The full-archive/raw-media commands below also expect files outside the evaluation bundle, including videos, so the bundle alone cannot satisfy those manifests. Preserve the archive's layout. From its evidence root, verify either the complete original archive manifest or the smaller raw-media manifest copied from this publication:
+Obtain the full archive or the relevant files through [RAW_RECORDINGS.md](RAW_RECORDINGS.md). The local collection root, available evaluation-bundle and final-demonstration links, and remaining unverified original-recording links are there. The shared folder contains `fatima_evaluation_bundle/`; verify a downloaded bundle with its own `SHA256SUMS` from that directory. The full-archive/raw-media commands below also expect files outside the evaluation bundle, including videos, so the bundle alone cannot satisfy those manifests. Preserve the archive's layout. From its evidence root, verify either the complete original archive manifest or the smaller raw-media manifest copied from this publication:
 
 ```bash
 cd /absolute/path/to/full-archive/evidence
@@ -59,7 +59,7 @@ In the built ROS 2 Jazzy environment, source `/opt/ros/jazzy/setup.bash` and the
 ```bash
 ros2 bag info /absolute/path/to/full-archive/evidence/mission_02/bag
 ffmpeg -v error -i /absolute/path/to/full-archive/evidence/mission_02/screen-original.mkv -f null -
-ffmpeg -v error -i /absolute/path/to/full-archive/evidence/demo/presentation-demo.mp4 -f null -
+ffmpeg -v error -i /absolute/path/to/full-archive/evidence/demo/presentation-demo-v2.mp4 -f null -
 ```
 
 An empty FFmpeg error stream and zero exit status indicate full decoding. Repeat the original-video check for the other five recordings if independently auditing the full archive. Startup registration must be present: recording began before motion and initial mapping.
