@@ -1,0 +1,7 @@
+# Preserve byte-identical archived CLI output, parameter dumps and CSV line ends.
+mission_*/bag-info.txt -whitespace
+mission_*/runtime/*.yaml -whitespace
+mission_*/safe-stop.log -whitespace
+*.csv whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# Keep occupancy arrays available while folding generated grids in GitHub review.
+mission_*/*-map-verified.json linguist-generated=true

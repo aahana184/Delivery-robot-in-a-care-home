@@ -1,0 +1,68 @@
+{
+  "mission": "mission_03",
+  "actual_labels": {
+    "room_1": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.75,
+        "y": 0.1,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [],
+      "helper_acknowledged": true,
+      "recorded_goal_pose_match": false,
+      "acceptance_authorities": [
+        "production label log",
+        "actual same-session destination file",
+        "destination-file SHA256 in recorded mission events"
+      ],
+      "raw_input_gap_disclosed": true
+    },
+    "room_2": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.85,
+        "y": 4.15,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [
+        259.956
+      ],
+      "helper_acknowledged": true,
+      "recorded_goal_pose_match": true,
+      "acceptance_authorities": [
+        "production label log",
+        "actual same-session destination file",
+        "destination-file SHA256 in recorded mission events",
+        "recorded /goal_pose"
+      ],
+      "raw_input_gap_disclosed": false
+    },
+    "room_3": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.8,
+        "y": 8.3,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [
+        332.206
+      ],
+      "helper_acknowledged": true,
+      "recorded_goal_pose_match": true,
+      "acceptance_authorities": [
+        "production label log",
+        "actual same-session destination file",
+        "destination-file SHA256 in recorded mission events",
+        "recorded /goal_pose"
+      ],
+      "raw_input_gap_disclosed": false
+    }
+  },
+  "no_labels_submitted": false,
+  "destination_file_sha256": "cd1ce73643360b5ea6d448fd9eb3469fb2883ae86924e64d98d164aa331c7680",
+  "destination_file_hash_verified_in_bag": true,
+  "missing_raw_goal_pose_inputs": [
+    "room_1"
+  ]
+}

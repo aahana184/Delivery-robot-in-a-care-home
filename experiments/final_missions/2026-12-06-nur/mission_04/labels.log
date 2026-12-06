@@ -1,0 +1,13 @@
+{"room": "room_1", "status": "armed", "wall_utc": "2026-12-06T01:16:13.973309+00:00", "instruction": "Observe the actual room in RViz, then select 2D Goal Pose and click-drag on free interior floor with a 0.62 m clear disc."}
+[INFO] [1796519774.683560841] [label_destination]: Use RViz 2D Goal Pose inside room_1; this tool only labels the map
+[INFO] [1796519913.259079794] [label_destination]: saved room_1 in /evidence/mission_04/manual-destinations.json
+ACCEPTED room_1
+{"room": "room_2", "status": "armed", "wall_utc": "2026-12-06T01:18:33.539221+00:00", "instruction": "Observe the actual room in RViz, then select 2D Goal Pose and click-drag on free interior floor with a 0.62 m clear disc."}
+[INFO] [1796519914.665152962] [label_destination]: Use RViz 2D Goal Pose inside room_2; this tool only labels the map
+[INFO] [1796520038.221695047] [label_destination]: saved room_2 in /evidence/mission_04/manual-destinations.json
+ACCEPTED room_2
+{"room": "room_3", "status": "armed", "wall_utc": "2026-12-06T01:20:38.467038+00:00", "instruction": "Observe the actual room in RViz, then select 2D Goal Pose and click-drag on free interior floor with a 0.62 m clear disc."}
+[INFO] [1796520039.329972589] [label_destination]: Use RViz 2D Goal Pose inside room_3; this tool only labels the map
+[ERROR] [1796520041.117114715] [label_destination]: wait for fresh mission/map data in the exploration or label phase
+[INFO] [1796520147.816943917] [label_destination]: saved room_3 in /evidence/mission_04/manual-destinations.json
+ACCEPTED room_3

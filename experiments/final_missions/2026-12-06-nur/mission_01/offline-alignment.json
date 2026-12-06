@@ -1,0 +1,27 @@
+{
+  "world_from_map": [
+    -3.100115878304725,
+    -4.000000000000012,
+    -2.293326040724373e-12
+  ],
+  "registration_sim_absolute_s": 0.612,
+  "truth": {
+    "stamp": 0.612,
+    "receipt": 0.612,
+    "x": -3.100139894264453,
+    "y": -4.0000000000000115,
+    "yaw": -1.6989570372098835e-11
+  },
+  "mapped_pose": [
+    -2.401595972813366e-05,
+    8.788211818164708e-16,
+    -1.469624433137446e-11
+  ],
+  "odom_sample": [
+    0.62,
+    2.708133738961449e-15,
+    1.809570387316005e-16
+  ],
+  "first_navigation_goal_sim_absolute_s": 16.612,
+  "method": "Earliest recorded stationary same-stamp ground truth and map->base_footprint before first navigation goal. Frozen once; no later fitting."
+}

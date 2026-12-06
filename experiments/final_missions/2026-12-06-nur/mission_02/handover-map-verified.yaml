@@ -1,0 +1,7 @@
+image: handover-map-verified.pgm
+mode: trinary
+resolution: 0.05000000074505806
+origin: [-2.003326755917402, -2.072360800526517, 0.0]
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.25

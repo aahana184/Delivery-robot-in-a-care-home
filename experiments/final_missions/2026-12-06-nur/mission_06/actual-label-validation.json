@@ -1,0 +1,48 @@
+{
+  "mission": "mission_06",
+  "cohort": "supplementary",
+  "destination_file_sha256": "efe62762138cf22dc77c74e2226edfa69c262b823ed4937abde364c65790d97a",
+  "destination_file_hash_verified_in_bag": true,
+  "actual_labels": {
+    "room_1": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.666733106168005,
+        "y": -0.0066424999968783816,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [
+        117.222
+      ],
+      "recorded_goal_pose_match": true,
+      "helper_acknowledged": true
+    },
+    "room_2": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.62708115169726,
+        "y": 4.006793510746036,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [
+        275.34
+      ],
+      "recorded_goal_pose_match": true,
+      "helper_acknowledged": true
+    },
+    "room_3": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.727081153187376,
+        "y": 8.25679357407597,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [
+        281.11
+      ],
+      "recorded_goal_pose_match": true,
+      "helper_acknowledged": true
+    }
+  },
+  "missing_raw_goal_pose_inputs": []
+}

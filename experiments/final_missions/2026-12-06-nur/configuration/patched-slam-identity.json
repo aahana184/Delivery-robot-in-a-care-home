@@ -1,0 +1,13 @@
+{
+  "revision": "ec8f7635dea317b531c419f798f87d90a336f32e",
+  "patch_sha256": {
+    "slam_toolbox-2.8.5-no-return-rays.patch": "78b494e805f250d8c38162e5283c2619f72d29fbc091b8482e34a14072bc14b8",
+    "slam_toolbox-2.8.5-startup-evidence.patch": "8266c617601c26a83e34ec6e2b054409d070881b5dac91babdaaff38c16d7ac1"
+  },
+  "files": {
+    "lib/karto_sdk/include/karto_sdk/Karto.h": "ca3874328f3531a6312c69f4d7087d33d1fe4895ea07cc00c0ed20c9ff4d3853",
+    "lib/karto_sdk/src/Mapper.cpp": "b14db8704febf62da7a5d1161e039ddcaf3edf7fd7a090f0ffba4ff48ed55c01",
+    "include/slam_toolbox/slam_toolbox_common.hpp": "5b1a53ba81a40609b4626ada166a91ed86cb3b52885503d7ce39baaf7539b323",
+    "src/slam_toolbox_common.cpp": "363a290fe5a6a89a6729b10ad67763c0b0d8f9cf4ad175447173b4f9690b706d"
+  }
+}

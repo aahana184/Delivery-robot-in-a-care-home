@@ -1,0 +1,22 @@
+/exploration_path_check:
+  ros__parameters:
+    clearance_m: 0.42
+    goal_position_tolerance_m: 0.2
+    qos_overrides:
+      /clock:
+        subscription:
+          depth: 1
+          durability: volatile
+          history: keep_last
+          reliability: best_effort
+      /parameter_events:
+        publisher:
+          depth: 1000
+          durability: volatile
+          history: keep_last
+          reliability: reliable
+    start_transition_max_m: 0.5
+    start_type_description_service: true
+    tracking_allowance_m: 0.1
+    use_sim_time: true
+

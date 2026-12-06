@@ -1,0 +1,47 @@
+{
+  "operator": "Codex agent, user-approved semantic labelling",
+  "selection_basis": "Visual inspection of this run's live SLAM map and observed room layout; no ground-truth/fixture destination coordinates",
+  "wall_utc": "2026-12-06T01:03:50.986451+00:00",
+  "map_stamp": {
+    "sec": 251,
+    "nanosec": 0
+  },
+  "mission_state": {
+    "run_id": "807d72ac81024a1abac2370038bfa603",
+    "map_session_id": "f5916c72e0c8454aaebf35a92e88609c",
+    "phase": "EXPLORING",
+    "exploration_outcome": "",
+    "reason": "",
+    "health": "",
+    "destinations": "label required rooms in RViz before handover",
+    "navigation_quiescent": false,
+    "clock_origin": 0.0,
+    "last_readiness_rejection": "required same-session manual room labels not valid"
+  },
+  "known_free_clearance_0_62_m": true,
+  "room": "room_3",
+  "goal_pose": {
+    "header": {
+      "stamp": {
+        "sec": 251,
+        "nanosec": 334000000
+      },
+      "frame_id": "map"
+    },
+    "pose": {
+      "position": {
+        "x": 5.85,
+        "y": 8.2,
+        "z": 0.0
+      },
+      "orientation": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "w": 1.0
+      }
+    }
+  },
+  "interface": "One volatile /goal_pose PoseStamped to existing label_destination process",
+  "accepted": false
+}

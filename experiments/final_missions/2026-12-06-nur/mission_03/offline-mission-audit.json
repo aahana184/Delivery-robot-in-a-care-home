@@ -1,0 +1,556 @@
+{
+  "mission_id": "mission_03",
+  "frozen_commit": "993d4d345f67cdfec36c7ea147eedd452080e2bc",
+  "robot": "carehome_delivery_robot",
+  "mission_clock_origin_sim_s": 0.0,
+  "delivery_clock_origin_sim_s": 0.0,
+  "phase_transitions": [
+    {
+      "run_id": "6a76749954b94f61ba393f3ecf6182d1",
+      "map_session_id": "3e83da5d167645e2bb8482aae3ed19c0",
+      "phase": "WAITING",
+      "exploration_outcome": "",
+      "reason": "",
+      "health": "controller_server lifecycle not active/fresh",
+      "destinations": "[Errno 2] No such file or directory: '/evidence/mission_03/manual-destinations.json'",
+      "navigation_quiescent": true,
+      "clock_origin": 0.0,
+      "last_readiness_rejection": "",
+      "receipt_sim_absolute_s": 1.056
+    },
+    {
+      "run_id": "6a76749954b94f61ba393f3ecf6182d1",
+      "map_session_id": "3e83da5d167645e2bb8482aae3ed19c0",
+      "phase": "EXPLORING",
+      "exploration_outcome": "",
+      "reason": "",
+      "health": "",
+      "destinations": "[Errno 2] No such file or directory: '/evidence/mission_03/manual-destinations.json'",
+      "navigation_quiescent": true,
+      "clock_origin": 0.0,
+      "last_readiness_rejection": "",
+      "receipt_sim_absolute_s": 15.118
+    },
+    {
+      "run_id": "6a76749954b94f61ba393f3ecf6182d1",
+      "map_session_id": "3e83da5d167645e2bb8482aae3ed19c0",
+      "phase": "WAITING_DESTINATIONS",
+      "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS",
+      "reason": "exploration ready_for_delivery_with_residuals",
+      "health": "",
+      "destinations": "",
+      "navigation_quiescent": true,
+      "clock_origin": 0.0,
+      "last_readiness_rejection": "",
+      "receipt_sim_absolute_s": 356.182
+    },
+    {
+      "run_id": "6a76749954b94f61ba393f3ecf6182d1",
+      "map_session_id": "3e83da5d167645e2bb8482aae3ed19c0",
+      "phase": "STOPPED",
+      "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS",
+      "reason": "required navigation/localisation health lost",
+      "health": "ROS clock unavailable or paused",
+      "destinations": "current fresh coherent mapping/sensor evidence unavailable",
+      "navigation_quiescent": true,
+      "clock_origin": 0.0,
+      "last_readiness_rejection": "",
+      "receipt_sim_absolute_s": 356.198
+    }
+  ],
+  "exploration_finished": [
+    {
+      "schema_version": 1,
+      "run_id": "6a76749954b94f61ba393f3ecf6182d1",
+      "source": "mission",
+      "sequence": 26478,
+      "timestamp": 354.584,
+      "event_type": "exploration_finished",
+      "request_id": "",
+      "attempt_id": "",
+      "details_json": "{\"outcome\": \"READY_FOR_DELIVERY_WITH_RESIDUALS\", \"reason\": \"observed destinations have current known-free routes; remaining exploration is explicitly unresolved\", \"residual_frontier_cells\": 465, \"readiness_evidence\": {\"readiness_policy\": \"observed_destinations_v1\", \"readiness_scope\": \"required_observed_destinations\", \"coverage_complete\": false, \"unknown_space_traversable\": false, \"required_destinations\": [\"room_1\", \"room_2\", \"room_3\"], \"mapping_evidence_age_s\": 0.0, \"residual_frontier_cells\": 465, \"residual_unknown_m2\": 18.850000561773783, \"frontier_information_upper_bound_m2\": 18.527500552162532, \"information_unbounded\": true, \"unknown_frontier_components\": [{\"cells\": 832, \"area_m2\": 2.080000061988831, \"touches_extent\": true}, {\"cells\": 1078, \"area_m2\": 2.6950000803172593, \"touches_extent\": true}, {\"cells\": 1088, \"area_m2\": 2.7200000810623175, \"touches_extent\": true}, {\"cells\": 1163, \"area_m2\": 2.907500086650253, \"touches_extent\": true}, {\"cells\": 228, \"area_m2\": 0.5700000169873238, \"touches_extent\": true}, {\"cells\": 698, \"area_m2\": 1.745000052005053, \"touches_extent\": true}, {\"cells\": 1071, \"area_m2\": 2.6775000797957187, \"touches_extent\": true}, {\"cells\": 2, \"area_m2\": 0.005000000149011613, \"touches_extent\": true}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 140, \"area_m2\": 0.3500000104308129, \"touches_extent\": true}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1067, \"area_m2\": 2.6675000794976955, \"touches_extent\": true}, {\"cells\": 2, \"area_m2\": 0.005000000149011613, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 2, \"area_m2\": 0.005000000149011613, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": true}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 2, \"area_m2\": 0.005000000149011613, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}, {\"cells\": 1, \"area_m2\": 0.0025000000745058065, \"touches_extent\": false}], \"useful_exploration_may_remain\": true}}",
+      "receipt_sim_absolute_s": 355.992,
+      "details": {
+        "outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS",
+        "reason": "observed destinations have current known-free routes; remaining exploration is explicitly unresolved",
+        "residual_frontier_cells": 465,
+        "readiness_evidence": {
+          "readiness_policy": "observed_destinations_v1",
+          "readiness_scope": "required_observed_destinations",
+          "coverage_complete": false,
+          "unknown_space_traversable": false,
+          "required_destinations": [
+            "room_1",
+            "room_2",
+            "room_3"
+          ],
+          "mapping_evidence_age_s": 0.0,
+          "residual_frontier_cells": 465,
+          "residual_unknown_m2": 18.850000561773783,
+          "frontier_information_upper_bound_m2": 18.527500552162532,
+          "information_unbounded": true,
+          "unknown_frontier_components": [
+            {
+              "cells": 832,
+              "area_m2": 2.080000061988831,
+              "touches_extent": true
+            },
+            {
+              "cells": 1078,
+              "area_m2": 2.6950000803172593,
+              "touches_extent": true
+            },
+            {
+              "cells": 1088,
+              "area_m2": 2.7200000810623175,
+              "touches_extent": true
+            },
+            {
+              "cells": 1163,
+              "area_m2": 2.907500086650253,
+              "touches_extent": true
+            },
+            {
+              "cells": 228,
+              "area_m2": 0.5700000169873238,
+              "touches_extent": true
+            },
+            {
+              "cells": 698,
+              "area_m2": 1.745000052005053,
+              "touches_extent": true
+            },
+            {
+              "cells": 1071,
+              "area_m2": 2.6775000797957187,
+              "touches_extent": true
+            },
+            {
+              "cells": 2,
+              "area_m2": 0.005000000149011613,
+              "touches_extent": true
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 140,
+              "area_m2": 0.3500000104308129,
+              "touches_extent": true
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1067,
+              "area_m2": 2.6675000794976955,
+              "touches_extent": true
+            },
+            {
+              "cells": 2,
+              "area_m2": 0.005000000149011613,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 2,
+              "area_m2": 0.005000000149011613,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": true
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 2,
+              "area_m2": 0.005000000149011613,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            },
+            {
+              "cells": 1,
+              "area_m2": 0.0025000000745058065,
+              "touches_extent": false
+            }
+          ],
+          "useful_exploration_may_remain": true
+        }
+      }
+    }
+  ],
+  "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS",
+  "exploration_goals_attempted": 25,
+  "exploration_goal_poses": 25,
+  "exploration_goal_results_by_nav2_status": {
+    "4": 13,
+    "6": 12
+  },
+  "exploration_goals_rejected": 0,
+  "handover": false,
+  "requests": [],
+  "terminal_statuses": {},
+  "delivered_count": 0,
+  "matching_nav2_success": [],
+  "physical_arrivals": {},
+  "full_mission_success": false,
+  "missing_required_topics": [],
+  "startup_alignment_available": true,
+  "scan_configuration": [
+    {
+      "range_max": 8.0,
+      "range_min": 0.11999999731779099,
+      "beams": 360,
+      "frame": "base_scan"
+    }
+  ],
+  "recording_bytes": 139545090,
+  "topic_manifest": {
+    "/mission/tf_ownership": {
+      "type": "std_msgs/msg/String",
+      "count": 7,
+      "first_receipt_sim_s": 0.004,
+      "last_receipt_sim_s": 0.22
+    },
+    "/tf_static": {
+      "type": "tf2_msgs/msg/TFMessage",
+      "count": 1,
+      "first_receipt_sim_s": 0.004,
+      "last_receipt_sim_s": 0.004
+    },
+    "/delivery/events": {
+      "type": "carehome_interfaces/msg/DecisionEvent",
+      "count": 3,
+      "first_receipt_sim_s": 0.004,
+      "last_receipt_sim_s": 356.186
+    },
+    "/delivery/ownership": {
+      "type": "carehome_interfaces/msg/NavigationOwnership",
+      "count": 360,
+      "first_receipt_sim_s": 0.004,
+      "last_receipt_sim_s": 359.032
+    },
+    "/clock": {
+      "type": "rosgraph_msgs/msg/Clock",
+      "count": 179921,
+      "first_receipt_sim_s": 0.006,
+      "last_receipt_sim_s": 359.844
+    },
+    "/scan": {
+      "type": "sensor_msgs/msg/LaserScan",
+      "count": 1800,
+      "first_receipt_sim_s": 0.006,
+      "last_receipt_sim_s": 359.802
+    },
+    "/odom": {
+      "type": "nav_msgs/msg/Odometry",
+      "count": 17992,
+      "first_receipt_sim_s": 0.02,
+      "last_receipt_sim_s": 359.84
+    },
+    "/tf": {
+      "type": "tf2_msgs/msg/TFMessage",
+      "count": 44020,
+      "first_receipt_sim_s": 0.02,
+      "last_receipt_sim_s": 359.84
+    },
+    "/simulation/ground_truth": {
+      "type": "tf2_msgs/msg/TFMessage",
+      "count": 10583,
+      "first_receipt_sim_s": 0.034,
+      "last_receipt_sim_s": 359.822
+    },
+    "/pose": {
+      "type": "geometry_msgs/msg/PoseWithCovarianceStamped",
+      "count": 438,
+      "first_receipt_sim_s": 0.206,
+      "last_receipt_sim_s": 352.628
+    },
+    "/map": {
+      "type": "nav_msgs/msg/OccupancyGrid",
+      "count": 378,
+      "first_receipt_sim_s": 0.302,
+      "last_receipt_sim_s": 359.252
+    },
+    "/mission/state": {
+      "type": "std_msgs/msg/String",
+      "count": 853,
+      "first_receipt_sim_s": 1.056,
+      "last_receipt_sim_s": 359.84
+    },
+    "/mission/events": {
+      "type": "carehome_interfaces/msg/DecisionEvent",
+      "count": 26484,
+      "first_receipt_sim_s": 1.056,
+      "last_receipt_sim_s": 359.352
+    },
+    "/mission/transition_state": {
+      "type": "std_msgs/msg/String",
+      "count": 29380,
+      "first_receipt_sim_s": 15.624,
+      "last_receipt_sim_s": 354.092
+    },
+    "/plan": {
+      "type": "nav_msgs/msg/Path",
+      "count": 348,
+      "first_receipt_sim_s": 16.498,
+      "last_receipt_sim_s": 353.526
+    },
+    "/mission/preflight_path": {
+      "type": "nav_msgs/msg/Path",
+      "count": 25,
+      "first_receipt_sim_s": 16.504,
+      "last_receipt_sim_s": 320.854
+    },
+    "/navigate_to_pose/_action/status": {
+      "type": "action_msgs/msg/GoalStatusArray",
+      "count": 50,
+      "first_receipt_sim_s": 16.506,
+      "last_receipt_sim_s": 353.818
+    },
+    "/navigate_to_pose/_action/feedback": {
+      "type": "nav2_msgs/action/NavigateToPose_FeedbackMessage",
+      "count": 25656,
+      "first_receipt_sim_s": 16.552,
+      "last_receipt_sim_s": 353.802
+    },
+    "/mission/path_validation": {
+      "type": "std_msgs/msg/String",
+      "count": 1704,
+      "first_receipt_sim_s": 16.586,
+      "last_receipt_sim_s": 353.57
+    },
+    "/mission/validated_path": {
+      "type": "nav_msgs/msg/Path",
+      "count": 322,
+      "first_receipt_sim_s": 16.586,
+      "last_receipt_sim_s": 353.562
+    },
+    "/received_global_plan": {
+      "type": "nav_msgs/msg/Path",
+      "count": 3203,
+      "first_receipt_sim_s": 16.598,
+      "last_receipt_sim_s": 353.684
+    },
+    "/cmd_vel_nav": {
+      "type": "geometry_msgs/msg/Twist",
+      "count": 3233,
+      "first_receipt_sim_s": 16.6,
+      "last_receipt_sim_s": 359.846
+    },
+    "/cmd_vel_smoothed": {
+      "type": "geometry_msgs/msg/Twist",
+      "count": 6963,
+      "first_receipt_sim_s": 16.64,
+      "last_receipt_sim_s": 354.776
+    },
+    "/cmd_vel": {
+      "type": "geometry_msgs/msg/Twist",
+      "count": 6923,
+      "first_receipt_sim_s": 16.642,
+      "last_receipt_sim_s": 354.804
+    },
+    "/transition_controller/events": {
+      "type": "std_msgs/msg/String",
+      "count": 262,
+      "first_receipt_sim_s": 48.792,
+      "last_receipt_sim_s": 263.538
+    },
+    "/goal_pose": {
+      "type": "geometry_msgs/msg/PoseStamped",
+      "count": 2,
+      "first_receipt_sim_s": 259.956,
+      "last_receipt_sim_s": 332.206
+    }
+  },
+  "delivery_order": [],
+  "first_stopped_state": {
+    "run_id": "6a76749954b94f61ba393f3ecf6182d1",
+    "map_session_id": "3e83da5d167645e2bb8482aae3ed19c0",
+    "phase": "STOPPED",
+    "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS",
+    "reason": "required navigation/localisation health lost",
+    "health": "ROS clock unavailable or paused",
+    "destinations": "current fresh coherent mapping/sensor evidence unavailable",
+    "navigation_quiescent": true,
+    "clock_origin": 0.0,
+    "last_readiness_rejection": "",
+    "receipt_sim_absolute_s": 356.198
+  },
+  "last_observed_frontier_cells": 465,
+  "exploration_start_sim_absolute_s": 15.116,
+  "exploration_duration_sim_s": 339.468,
+  "latest_delivery_statuses": {}
+}

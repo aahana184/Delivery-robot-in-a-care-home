@@ -1,0 +1,227 @@
+{
+  "matched_results": 23,
+  "total_adapter_results": 23,
+  "mismatches": [],
+  "event_sequence_inventory": {
+    "mission": {
+      "mission": {
+        "first": 1,
+        "last": 30006,
+        "unique_count": 30006,
+        "missing_in_observed_range": 0
+      }
+    },
+    "delivery": {
+      "task_manager": {
+        "first": 1,
+        "last": 38,
+        "unique_count": 38,
+        "missing_in_observed_range": 0
+      },
+      "task_manager_ros": {
+        "first": 1,
+        "last": 4,
+        "unique_count": 4,
+        "missing_in_observed_range": 0
+      }
+    }
+  },
+  "latest_delivery_statuses": {
+    "s1-r1": {
+      "run_id": "8fa581a4edef4ca480bd3f555c8f4fb0",
+      "timestamp": 395.724,
+      "request_id": "s1-r1",
+      "destination_id": "room_2",
+      "priority": 3,
+      "state": "POSTPONED",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/1",
+      "reason": "readiness_revoked",
+      "receipt_sim_absolute_s": 395.728
+    },
+    "s1-r2": {
+      "run_id": "8fa581a4edef4ca480bd3f555c8f4fb0",
+      "timestamp": 395.402,
+      "request_id": "s1-r2",
+      "destination_id": "room_1",
+      "priority": 2,
+      "state": "PENDING",
+      "attempt_id": "",
+      "reason": "admitted",
+      "receipt_sim_absolute_s": 395.404
+    },
+    "s1-r3": {
+      "run_id": "8fa581a4edef4ca480bd3f555c8f4fb0",
+      "timestamp": 395.404,
+      "request_id": "s1-r3",
+      "destination_id": "room_3",
+      "priority": 1,
+      "state": "PENDING",
+      "attempt_id": "",
+      "reason": "admitted",
+      "receipt_sim_absolute_s": 395.406
+    }
+  },
+  "checks": [
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/1",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/2",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/3",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/4",
+      "adapter_status": 6,
+      "recorded_action_status": 6,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/5",
+      "adapter_status": 6,
+      "recorded_action_status": 6,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/6",
+      "adapter_status": 6,
+      "recorded_action_status": 6,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/7",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/8",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/9",
+      "adapter_status": 6,
+      "recorded_action_status": 6,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/10",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/11",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/12",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/13",
+      "adapter_status": 6,
+      "recorded_action_status": 6,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/14",
+      "adapter_status": 6,
+      "recorded_action_status": 6,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/15",
+      "adapter_status": 6,
+      "recorded_action_status": 6,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/16",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/17",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/18",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/19",
+      "adapter_status": 6,
+      "recorded_action_status": 6,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/20",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/21",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "mission",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/22",
+      "adapter_status": 4,
+      "recorded_action_status": 4,
+      "matches": true
+    },
+    {
+      "source": "delivery",
+      "attempt_id": "8fa581a4edef4ca480bd3f555c8f4fb0/navigation/1",
+      "adapter_status": 5,
+      "recorded_action_status": 5,
+      "matches": true
+    }
+  ]
+}

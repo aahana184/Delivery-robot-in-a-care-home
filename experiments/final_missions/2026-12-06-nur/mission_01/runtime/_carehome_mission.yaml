@@ -1,0 +1,22 @@
+/carehome_mission:
+  ros__parameters:
+    clearance_m: 0.42
+    corridor_first: true
+    destinations_file: /evidence/mission_01/manual-destinations.json
+    exploration_timeout_s: 1200.0
+    frontier_timeout_s: 90.0
+    goal_position_tolerance_m: 0.2
+    goal_yaw_tolerance_rad: 0.4
+    map_session_id: 7f92324759074eb9bf2548eef080e631
+    minimum_sensing_turn_rad: 0.1
+    required_destinations:
+    - room_1
+    - room_2
+    - room_3
+    run_id: f639a0661c5346c78361c0205bb3d0b4
+    start_transition_max_m: 0.5
+    start_type_description_service: true
+    startup_timeout_s: 300.0
+    tracking_allowance_m: 0.1
+    use_sim_time: true
+

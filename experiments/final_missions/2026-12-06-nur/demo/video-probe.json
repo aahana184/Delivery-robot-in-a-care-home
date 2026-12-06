@@ -1,0 +1,18 @@
+{
+    "programs": [
+
+    ],
+    "streams": [
+        {
+            "codec_name": "h264",
+            "width": 1280,
+            "height": 800,
+            "pix_fmt": "yuv420p",
+            "r_frame_rate": "25/1"
+        }
+    ],
+    "format": {
+        "duration": "211.960000",
+        "size": "9556354"
+    }
+}

@@ -4,6 +4,10 @@ This folder holds the paired experiment tools and the evaluations. Jinda owns
 the logger, fixed-order baseline and runner; Aahana supplies repeatable
 scenarios, with Nur handling integration.
 
+## Final autonomous missions (Nur)
+
+The [6 December 2026 final mission evidence](final_missions/2026-12-06-nur/README.md) records five fresh end-to-end S1 attempts at `experiments-final` (`993d4d345f67cdfec36c7ea147eedd452080e2bc`): 2/5 succeeded, with all failures retained. A successful supplementary mission_06 is reported separately. These use live exploration, observed-map labels and autonomous readiness; they are separate from the delivery-only paired experiments below.
+
 | File | What it does |
 | --- | --- |
 | `ros_pair.py` | Runs matched Gazebo pairs (one `fixed_order` leg, one `adaptive` leg), one pair or a batch. |

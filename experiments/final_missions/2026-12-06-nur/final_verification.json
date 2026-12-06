@@ -1,0 +1,106 @@
+{
+  "verified_wall_utc": "2026-12-06T02:10:48.900966+00:00",
+  "frozen_commit": "993d4d345f67cdfec36c7ea147eedd452080e2bc",
+  "frozen_tree_clean": true,
+  "tracked_files_identical_to_tag": 395,
+  "original_checkout_preservation": {
+    "original_head_unchanged": true,
+    "original_status_unchanged": true,
+    "original_tracked_diff_unchanged": true,
+    "original_stash_list_unchanged": true,
+    "dirty_file_content_changes": []
+  },
+  "historical_provenance_artifacts_unchanged": true,
+  "official_attempts_accounted_for": 5,
+  "trials": [
+    {
+      "mission": "mission_01",
+      "outcome": "failed",
+      "handover": false,
+      "delivered": 0,
+      "bag_bytes": 179568013,
+      "required_topics_present": true,
+      "recording_and_video_verified": true
+    },
+    {
+      "mission": "mission_02",
+      "outcome": "passed",
+      "handover": true,
+      "delivered": 3,
+      "bag_bytes": 181018817,
+      "required_topics_present": true,
+      "recording_and_video_verified": true
+    },
+    {
+      "mission": "mission_03",
+      "outcome": "failed",
+      "handover": false,
+      "delivered": 0,
+      "bag_bytes": 139545090,
+      "required_topics_present": true,
+      "recording_and_video_verified": true
+    },
+    {
+      "mission": "mission_04",
+      "outcome": "failed",
+      "handover": false,
+      "delivered": 0,
+      "bag_bytes": 155114573,
+      "required_topics_present": true,
+      "recording_and_video_verified": true
+    },
+    {
+      "mission": "mission_05",
+      "outcome": "passed",
+      "handover": true,
+      "delivered": 3,
+      "bag_bytes": 179068319,
+      "required_topics_present": true,
+      "recording_and_video_verified": true
+    }
+  ],
+  "full_mission_successes": 2,
+  "handovers": 2,
+  "adapter_action_result_matches": 128,
+  "event_sequence_gaps_observed": 0,
+  "canonical_mapping_stages_verified": 11,
+  "missing_raw_label_inputs_disclosed": [
+    {
+      "mission": "mission_03",
+      "room": "room_1"
+    },
+    {
+      "mission": "mission_05",
+      "room": "room_3"
+    }
+  ],
+  "all_actual_label_files_bound_to_recorded_fingerprints": true,
+  "fatima_existing_loader_checks_passed": true,
+  "fatima_existing_cli_smoke_check_passed": true,
+  "presentation_video_duration_s": 211.96,
+  "presentation_video_full_decode_passed": true,
+  "original_videos_full_decode_passed": 5,
+  "container_running": false,
+  "simulation_and_recording_processes_stopped": true,
+  "per_run_checksum_files_verified": {
+    "mission_01": 41,
+    "mission_02": 59,
+    "mission_03": 55,
+    "mission_04": 59,
+    "mission_05": 69
+  },
+  "package_checksum_entries_verified": 308,
+  "no_source_configuration_tests_or_navigation_parameters_changed": true,
+  "no_commit_push_or_merge_performed": true,
+  "no_drive_upload_or_message_sent": true,
+  "archive": {
+    "archive_root": "/Users/nurmuhdnazmi/Documents/uni/carehome-final-experiments-2026-12-06-993d4d3",
+    "evidence_root": "/Users/nurmuhdnazmi/Documents/uni/carehome-final-experiments-2026-12-06-993d4d3/evidence",
+    "frozen_worktree": "/Users/nurmuhdnazmi/Documents/uni/carehome-final-experiments-2026-12-06-993d4d3/frozen",
+    "collection_path_alias": "/private/tmp/carehome-final-experiments-20261206",
+    "moved_by_same_filesystem_rename": true,
+    "hardlinks_preserved": true,
+    "worktree_gitdir": "/Users/nurmuhdnazmi/Documents/uni/carehome-final-experiments-2026-12-06-993d4d3/frozen/.git"
+  },
+  "global_checksum_manifest": "SHA256SUMS"
+}

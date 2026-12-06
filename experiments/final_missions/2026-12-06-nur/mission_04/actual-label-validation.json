@@ -1,0 +1,70 @@
+{
+  "mission": "mission_04",
+  "actual_labels": {
+    "room_1": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.926139913354592,
+        "y": 0.13717777249679663,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [
+        132.764
+      ],
+      "helper_acknowledged": true,
+      "recorded_goal_pose_match": true,
+      "acceptance_authorities": [
+        "production label log",
+        "actual same-session destination file",
+        "destination-file SHA256 in recorded mission events",
+        "recorded /goal_pose"
+      ],
+      "raw_input_gap_disclosed": false
+    },
+    "room_2": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.626139908884244,
+        "y": 4.086817614233144,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [
+        254.662
+      ],
+      "helper_acknowledged": true,
+      "recorded_goal_pose_match": true,
+      "acceptance_authorities": [
+        "production label log",
+        "actual same-session destination file",
+        "destination-file SHA256 in recorded mission events",
+        "recorded /goal_pose"
+      ],
+      "raw_input_gap_disclosed": false
+    },
+    "room_3": {
+      "accepted_by_production_tool": true,
+      "actual_pose": {
+        "x": 5.676139909629302,
+        "y": 8.936817686503776,
+        "yaw": 0.0
+      },
+      "matching_recorded_goal_pose_receipts_sim_s": [
+        257.536,
+        361.5
+      ],
+      "helper_acknowledged": true,
+      "recorded_goal_pose_match": true,
+      "acceptance_authorities": [
+        "production label log",
+        "actual same-session destination file",
+        "destination-file SHA256 in recorded mission events",
+        "recorded /goal_pose"
+      ],
+      "raw_input_gap_disclosed": false
+    }
+  },
+  "no_labels_submitted": false,
+  "destination_file_sha256": "f38fda14f1de9f8e7a730770cf2c787b8897c9fc758fd688bc622bec6d2b6c7b",
+  "destination_file_hash_verified_in_bag": true,
+  "missing_raw_goal_pose_inputs": []
+}

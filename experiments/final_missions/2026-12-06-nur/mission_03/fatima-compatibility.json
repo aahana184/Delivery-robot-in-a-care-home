@@ -1,0 +1,44 @@
+{
+  "status": "compatible",
+  "unmodified_helper": "experiments/autonomous_mapping_evaluation/load_maps.py:load_map",
+  "checks": [
+    {
+      "map": "exploration-end-map-verified.json",
+      "width": 201,
+      "height": 244,
+      "resolution": 0.05000000074505806,
+      "world_from_map": [
+        -3.100115876505622,
+        -4.000000000000012,
+        -2.108588161737186e-12
+      ],
+      "occupancy_values": [
+        -1,
+        0,
+        100
+      ],
+      "header_sim_s": 353.8,
+      "receipt_sim_s": 353.984,
+      "cutoff_sim_s": 354.584
+    },
+    {
+      "map": "termination-map-verified.json",
+      "width": 201,
+      "height": 244,
+      "resolution": 0.05000000074505806,
+      "world_from_map": [
+        -3.100115876505622,
+        -4.000000000000012,
+        -2.108588161737186e-12
+      ],
+      "occupancy_values": [
+        -1,
+        0,
+        100
+      ],
+      "header_sim_s": 353.8,
+      "receipt_sim_s": 353.984,
+      "cutoff_sim_s": 354.584
+    }
+  ]
+}

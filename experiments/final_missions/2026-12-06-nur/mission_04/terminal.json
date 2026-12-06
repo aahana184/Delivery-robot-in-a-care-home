@@ -1,0 +1,16 @@
+{
+  "condition": "mission_stopped",
+  "state": {
+    "run_id": "8fa581a4edef4ca480bd3f555c8f4fb0",
+    "map_session_id": "f2a6c01e2ff3459d8fea11e65bdfe84f",
+    "phase": "STOPPED",
+    "exploration_outcome": "READY_FOR_DELIVERY_WITH_RESIDUALS",
+    "reason": "readiness changed during grant; revoke accepted ownership",
+    "health": "",
+    "destinations": "waiting for fresh dual-grid route validation before handover",
+    "navigation_quiescent": true,
+    "clock_origin": 0.0,
+    "last_readiness_rejection": ""
+  },
+  "wall_utc": "2026-12-06T01:23:04.877529+00:00"
+}

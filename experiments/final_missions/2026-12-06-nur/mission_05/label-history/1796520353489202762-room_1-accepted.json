@@ -1,0 +1,13 @@
+{
+  "map_session_id": "767567ad68654b3ba07cee4264262654",
+  "frame_id": "map",
+  "test_fixture": false,
+  "provenance": "Operator-labelled RViz 2D Goal Pose in the current live SLAM map",
+  "destinations": {
+    "room_1": {
+      "x": 5.8818431514308,
+      "y": -0.08979420959363305,
+      "yaw": 0.0
+    }
+  }
+}

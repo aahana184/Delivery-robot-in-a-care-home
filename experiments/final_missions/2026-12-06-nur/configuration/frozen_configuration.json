@@ -1,0 +1,47 @@
+{
+  "commit": "993d4d345f67cdfec36c7ea147eedd452080e2bc",
+  "robot": "carehome_delivery_robot",
+  "world": "care_home",
+  "sensor": {
+    "max_range_m": 8.0,
+    "min_range_m": 0.12,
+    "samples": 360,
+    "rate_hz": 5
+  },
+  "slam": {
+    "loaded_max_laser_range_m": 8.0,
+    "shared_yaml_max_range_m": 3.5,
+    "startup_scan_count": 3,
+    "occupancy_threshold": 0.1,
+    "resolution_m": 0.05,
+    "minimum_travel_distance_m": 0.1,
+    "minimum_travel_heading_rad": 0.1
+  },
+  "mission": {
+    "corridor_first": true,
+    "clearance_m": 0.42,
+    "tracking_allowance_m": 0.1,
+    "goal_position_tolerance_m": 0.2,
+    "goal_yaw_tolerance_rad": 0.4,
+    "exploration_timeout_sim_s": 1200,
+    "frontier_timeout_sim_s": 90,
+    "request_timeout_sim_s": 900,
+    "max_attempts": 3,
+    "retry_cooldown_s": 20,
+    "attempt_timeout_s": 180,
+    "enforce_adaptive_attempt_timeout": false,
+    "result_timeout_s": 300
+  },
+  "runtime_evidence": [
+    "mission_01/runtime/_carehome_mission.yaml",
+    "mission_01/runtime/_delivery_task_manager.yaml",
+    "mission_01/runtime/_controller_server.yaml",
+    "mission_01/runtime/_global_costmap_global_costmap.yaml",
+    "mission_01/runtime/_exploration_path_check.yaml",
+    "mission_01/runtime/slam-max-laser-range.txt",
+    "mission_01/runtime/slam-startup-scan-count.txt",
+    "mission_05/runtime/slam-occupancy-threshold.txt",
+    "mission_05/runtime/slam-startup-scan-count.txt"
+  ],
+  "all_runs_sensor_range_verified": true
+}

@@ -1,0 +1,7 @@
+image: exploration-end-map-verified.pgm
+mode: trinary
+resolution: 0.05000000074505806
+origin: [-2.0029175424473746, -2.0724027094784088, 0.0]
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.25

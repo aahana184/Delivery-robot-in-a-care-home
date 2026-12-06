@@ -1,0 +1,217 @@
+{
+  "source_mission": "mission_02",
+  "source_commit": "993d4d345f67cdfec36c7ea147eedd452080e2bc",
+  "original": "mission_02-original.mkv",
+  "original_sha256": "3ae8a419d27d3f89f20b70c16515b816b09d6e5b2d216c3b700285c81fbfbb0f",
+  "screen_recording_start_wall_utc": "2026-12-06T00:59:21.557313+00:00",
+  "source_duration_wall_s": 532.2,
+  "parts": [
+    {
+      "source_start_s": 0.0,
+      "source_end_s": 20.0,
+      "speed": 1.0,
+      "edited_start_s": 0.0,
+      "edited_duration_s": 20.0,
+      "command": [
+        "ffmpeg",
+        "-nostdin",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "warning",
+        "-ss",
+        "0.0",
+        "-i",
+        "/evidence/demo/mission_02-original.mkv",
+        "-t",
+        "20.0",
+        "-an",
+        "-vf",
+        "setpts=(PTS-STARTPTS)/1.0,fps=25,subtitles=/evidence/demo/segments/part_0.ass",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "20",
+        "-threads",
+        "2",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "/evidence/demo/segments/part_0.mp4"
+      ]
+    },
+    {
+      "source_start_s": 20.0,
+      "source_end_s": 333.655533,
+      "speed": 3.5,
+      "edited_start_s": 20.0,
+      "edited_duration_s": 89.61586657142857,
+      "command": [
+        "ffmpeg",
+        "-nostdin",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "warning",
+        "-ss",
+        "20.0",
+        "-i",
+        "/evidence/demo/mission_02-original.mkv",
+        "-t",
+        "89.61586657142857",
+        "-an",
+        "-vf",
+        "setpts=(PTS-STARTPTS)/3.5,fps=25,subtitles=/evidence/demo/segments/part_1.ass",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "20",
+        "-threads",
+        "2",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "/evidence/demo/segments/part_1.mp4"
+      ]
+    },
+    {
+      "source_start_s": 333.655533,
+      "source_end_s": 524.389727,
+      "speed": 2.0,
+      "edited_start_s": 109.61586657142857,
+      "edited_duration_s": 95.367097,
+      "command": [
+        "ffmpeg",
+        "-nostdin",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "warning",
+        "-ss",
+        "333.655533",
+        "-i",
+        "/evidence/demo/mission_02-original.mkv",
+        "-t",
+        "95.367097",
+        "-an",
+        "-vf",
+        "setpts=(PTS-STARTPTS)/2.0,fps=25,subtitles=/evidence/demo/segments/part_2.ass",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "20",
+        "-threads",
+        "2",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "/evidence/demo/segments/part_2.mp4"
+      ]
+    },
+    {
+      "source_start_s": 524.389727,
+      "source_end_s": 531.389727,
+      "speed": 1.0,
+      "edited_start_s": 204.98296357142857,
+      "edited_duration_s": 7.0,
+      "command": [
+        "ffmpeg",
+        "-nostdin",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "warning",
+        "-ss",
+        "524.389727",
+        "-i",
+        "/evidence/demo/mission_02-original.mkv",
+        "-t",
+        "7.0",
+        "-an",
+        "-vf",
+        "setpts=(PTS-STARTPTS)/1.0,fps=25,subtitles=/evidence/demo/segments/part_3.ass",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "20",
+        "-threads",
+        "2",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "/evidence/demo/segments/part_3.mp4"
+      ]
+    }
+  ],
+  "captions": [
+    {
+      "at": 0.0,
+      "duration": 8.0,
+      "text": "Adaptive care-home delivery robot | Official mission_02\nFrozen experiments-final: 993d4d345f67 | Genuine continuous RViz footage"
+    },
+    {
+      "at": 8.0,
+      "duration": 9.0,
+      "text": "Custom differential drive; fresh SLAM with no saved map\nLiDAR sensor range 8 m; loaded SLAM maximum range 8 m"
+    },
+    {
+      "at": 21.465730857142855,
+      "duration": 8.0,
+      "text": "Autonomous corridor-first exploration begins\nStudent frontier logic uses SLAM Toolbox maps and Nav2 navigation"
+    },
+    {
+      "at": 49.178966571428575,
+      "duration": 7.0,
+      "text": "Room 1 semantic label accepted in the live map\nAgent operator; existing label tool and 0.62 m readiness clearance retained"
+    },
+    {
+      "at": 66.86870742857144,
+      "duration": 7.0,
+      "text": "Room 2 semantic label accepted in the live map\nAgent operator; existing label tool and 0.62 m readiness clearance retained"
+    },
+    {
+      "at": 91.45516571428571,
+      "duration": 7.0,
+      "text": "Room 3 semantic label accepted in the live map\nAgent operator; existing label tool and 0.62 m readiness clearance retained"
+    },
+    {
+      "at": 109.61586657142857,
+      "duration": 8.0,
+      "text": "Genuine exploration-to-delivery handover: simulation 315.154 s\nResidual readiness; 371 frontier cells and 19.105 m\u00b2 unknown remain"
+    },
+    {
+      "at": 117.61586657142857,
+      "duration": 6.0,
+      "text": "Production S1 requests accepted after handover\nRoom 2 urgent, then Room 1 and Room 3; no manual driving or readiness grant"
+    },
+    {
+      "at": 124.80696807142857,
+      "duration": 7.0,
+      "text": "Room 2 DELIVERED at simulation 345.308 s\nRecorded ground truth confirms room arrival; target error 0.195 m"
+    },
+    {
+      "at": 158.28828757142858,
+      "duration": 7.0,
+      "text": "Room 1 DELIVERED at simulation 411.646 s\nRecorded ground truth confirms room arrival; target error 0.196 m"
+    },
+    {
+      "at": 204.98296357142857,
+      "duration": 7.0,
+      "text": "Room 3 delivered at simulation 503.990 s; mission_02 completes 3/3 room arrivals\nFive official trials: 2/5 missions passed (40%). Failed trials 01, 03 and 04 are retained.\nThis footage is mission_02 only; the original full recording is preserved."
+    }
+  ],
+  "notes": "One source mission in chronological order. Speed changes explicitly captioned. Semantic labels were selected by the approved agent operator through the existing interface. Caption timings use observed wall-clock receipts; simulation values come from recorded events. Aggregate outcome caption identifies all five trials; no other mission footage is used.",
+  "edited_expected_duration_s": 211.98296357142857
+}

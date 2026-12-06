@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/evidence/orchestration/submit_observed_label.py", line 71, in <module>
+    else:raise RuntimeError('Production tool did not confirm the label; inspect its log before another submission')
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: Production tool did not confirm the label; inspect its log before another submission
