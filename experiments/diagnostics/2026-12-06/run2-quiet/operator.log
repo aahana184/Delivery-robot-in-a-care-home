@@ -1,0 +1,39 @@
+[INFO] [1796566089.778844838] [label_destination]: Use RViz 2D Goal Pose inside room_1; this tool only labels the map
+[INFO] [1796566092.931020465] [label_destination]: saved room_1 in /workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-140637/manual-destinations.json
+{"operator": "room_1", "labelled": true, "clicks": 2, "after_s": 8}
+[INFO] [1796566097.731458634] [label_destination]: Use RViz 2D Goal Pose inside room_2; this tool only labels the map
+[ERROR] [1796566100.932877844] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566104.978548137] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566108.955600208] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566112.955090210] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566116.964652629] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566120.975409839] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566124.980892799] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566128.981018301] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566132.977128803] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566136.988616430] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566140.988251167] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566144.993341836] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566148.997301254] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566152.998156131] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566156.997108175] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566160.996561594] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566165.000450637] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566169.000332625] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566172.998740627] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566177.001344670] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566181.007847589] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[INFO] [1796566185.010475757] [label_destination]: saved room_2 in /workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-140637/manual-destinations.json
+[WARN] [1796566185.011339549] [label_destination]: room_2: readiness needs 0.62 m clear around a label (clearance 0.42 m + Nav2 stop tolerance 0.20 m) and the current map does not show that yet. If the spot is near a wall or furniture the mission will never be ready; pick a spot further away.
+{"operator": "room_2", "labelled": true, "clicks": 23, "after_s": 92}
+[INFO] [1796566191.031895677] [label_destination]: Use RViz 2D Goal Pose inside room_3; this tool only labels the map
+[ERROR] [1796566193.020071303] [label_destination]: wait for fresh mission/map data in the exploration or label phase
+[ERROR] [1796566197.022607888] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566201.035165501] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566205.036548753] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566209.038302796] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566213.067509215] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566217.041055633] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796566221.042874135] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[INFO] [1796566225.055037387] [label_destination]: saved room_3 in /workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-140637/manual-destinations.json
+{"operator": "room_3", "labelled": true, "clicks": 10, "after_s": 40}

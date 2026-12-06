@@ -1,0 +1,48 @@
+[INFO] [1796565517.426729962] [label_destination]: Use RViz 2D Goal Pose inside room_1; this tool only labels the map
+[ERROR] [1796565519.915365255] [label_destination]: wait for fresh mission/map data in the exploration or label phase
+[INFO] [1796565523.630414049] [label_destination]: saved room_1 in /workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-135704/manual-destinations.json
+{"operator": "room_1", "labelled": true, "clicks": 3, "after_s": 12}
+[INFO] [1796565531.329080302] [label_destination]: Use RViz 2D Goal Pose inside room_2; this tool only labels the map
+[ERROR] [1796565531.651952011] [label_destination]: wait for fresh mission/map data in the exploration or label phase
+[ERROR] [1796565535.706727513] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565540.387063959] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565544.310981127] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565548.326639004] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565553.482671840] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565557.457699592] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565561.464508844] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565565.534489179] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565570.142431459] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565573.755794086] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565577.791697921] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565582.030895964] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565586.165744925] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565590.090584635] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565594.472997595] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565598.400850875] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565602.411795418] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565606.417612962] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565610.418693089] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565614.420888424] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565618.427450842] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565622.434511803] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565626.436411805] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565630.444828751] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565634.485317252] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565638.466973671] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565642.468601215] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[INFO] [1796565646.505971925] [label_destination]: saved room_2 in /workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-135704/manual-destinations.json
+[WARN] [1796565646.515924758] [label_destination]: room_2: readiness needs 0.62 m clear around a label (clearance 0.42 m + Nav2 stop tolerance 0.20 m) and the current map does not show that yet. If the spot is near a wall or furniture the mission will never be ready; pick a spot further away.
+{"operator": "room_2", "labelled": true, "clicks": 30, "after_s": 123}
+[INFO] [1796565653.147631261] [label_destination]: Use RViz 2D Goal Pose inside room_3; this tool only labels the map
+[ERROR] [1796565658.506419083] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565662.514864085] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565666.516925462] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565670.528036547] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565674.528539757] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565678.530486009] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565682.537603844] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565686.642755430] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[ERROR] [1796565690.619703251] [label_destination]: label requires a finite pose with footprint clearance in known free space
+[INFO] [1796565694.625958711] [label_destination]: saved room_3 in /workspaces/Robot-carehome/ros2_ws/log/robot_probe/diag-light-135704/manual-destinations.json
+{"operator": "room_3", "labelled": true, "clicks": 12, "after_s": 48}
