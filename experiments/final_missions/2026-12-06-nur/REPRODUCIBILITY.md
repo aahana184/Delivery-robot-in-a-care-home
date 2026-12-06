@@ -43,7 +43,7 @@ Map availability is 1/3/2/2/3 stages for official missions 01–05 and three sta
 
 ## 2. Verify the external recordings
 
-Obtain the full archive or the relevant files through [RAW_RECORDINGS.md](RAW_RECORDINGS.md). The local collection root and all pending shared Drive links are there. Preserve the archive's layout. From its evidence root, verify either the complete original archive manifest or the smaller raw-media manifest copied from this publication:
+Obtain the full archive or the relevant files through [RAW_RECORDINGS.md](RAW_RECORDINGS.md). The local collection root, available evaluation-bundle link and remaining unverified video links are there. The shared folder contains `fatima_evaluation_bundle/`; verify a downloaded bundle with its own `SHA256SUMS` from that directory. The full-archive/raw-media commands below also expect files outside the evaluation bundle, including videos, so the bundle alone cannot satisfy those manifests. Preserve the archive's layout. From its evidence root, verify either the complete original archive manifest or the smaller raw-media manifest copied from this publication:
 
 ```bash
 cd /absolute/path/to/full-archive/evidence

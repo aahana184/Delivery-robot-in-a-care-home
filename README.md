@@ -5,7 +5,7 @@ ROS 2 Jazzy, Gazebo Harmonic, Nav2 and SLAM Toolbox.
 
 ## Final autonomous mission evidence (Nur)
 
-[Final frozen-configuration mission results](experiments/final_missions/2026-12-06-nur/README.md): five official attempts, **2/5 full successes (40%)**, plus a separately reported successful supplementary mission_06. Includes failed trials, actual labels, map extracts, configuration provenance, checksums and reproduction instructions. Raw bags/videos are external; shared Drive links are pending.
+[Final frozen-configuration mission results](experiments/final_missions/2026-12-06-nur/README.md): five official attempts, **2/5 full successes (40%)**, plus a separately reported successful supplementary mission_06. Includes failed trials, actual labels, map extracts, configuration provenance, checksums and reproduction instructions. Raw recordings are external; see [Fatima's shared evaluation bundle and media availability](experiments/final_missions/2026-12-06-nur/RAW_RECORDINGS.md).
 
 ## Summary
 
