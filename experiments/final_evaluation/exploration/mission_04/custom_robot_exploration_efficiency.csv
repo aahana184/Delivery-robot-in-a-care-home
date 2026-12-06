@@ -1,0 +1,10 @@
+Metric,Value
+Exploration start (s),18.296
+Exploration end (s),393.27
+Exploration duration (s),374.974
+Exploration duration (min),6.2496
+Cumulative distance travelled (m),32.0414
+Net displacement (m),9.1493
+Mean translational speed (m/s),0.0854
+Recorded exploration pose samples,11028
+Maximum ground-truth sample gap (s),0.034

@@ -1,0 +1,7 @@
+Mission,Stage,Cohort,Coverage (%),Observed area (m2),Mean error (cm),Mapping RMSE (cm),Maximum error (cm),Within 10 cm (%),Occupied IoU,Free IoU,Accuracy (%),Precision (%),Recall (%),SLAM corridor width (m),Corridor MAE (cm),Measurement availability (%)
+mission_01,termination,Early termination,92.6403,97.05,3.9548,4.6994,12.8092,97.881,0.5243,0.9576,95.9506,56.9025,86.9524,2.3846,1.5385,100.0
+mission_02,exploration-end,Primary exploration-end,94.8406,99.355,4.1928,5.1159,14.7403,97.4915,0.462,0.9528,95.4642,50.2323,85.1891,2.3827,1.7308,100.0
+mission_03,exploration-end,Primary exploration-end,94.0459,98.5225,3.7205,4.4034,11.5949,99.4165,0.5271,0.9582,96.0076,56.726,88.1623,2.3654,3.4615,100.0
+mission_04,exploration-end,Primary exploration-end,91.922,96.2975,4.6485,5.6598,18.7602,91.3667,0.4941,0.9516,95.3787,56.1928,80.3665,2.3635,3.6538,100.0
+mission_05,exploration-end,Primary exploration-end,90.4043,94.7075,3.4996,4.0739,14.0454,99.9668,0.5631,0.964,96.562,58.4799,93.8232,2.3827,1.7308,100.0
+mission_06,exploration-end,Supplementary,94.1772,98.66,5.106,6.6937,23.6434,86.9552,0.407,0.9437,94.5781,49.6164,69.3786,2.375,2.5,100.0
